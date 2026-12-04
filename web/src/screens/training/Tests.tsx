@@ -7,7 +7,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import {
   Activity, Anchor, Brain, Check, ChevronLeft, ChevronRight, ChevronsRight, CircleCheck, ClipboardList, Compass, HeartHandshake, Info, Keyboard,
-  Lightbulb, ListChecks, Lock, Megaphone, MessagesSquare, Minus, PartyPopper, Play, RotateCcw, Ruler, Sparkles, Target, ThumbsDown, ThumbsUp, X,
+  Lightbulb, ListChecks, Lock, Megaphone, MessagesSquare, PartyPopper, Play, RotateCcw, Ruler, Sparkles, Target, ThumbsDown, ThumbsUp,
   type LucideIcon,
 } from 'lucide-react'
 import '../../styles/screens/hr.css'
@@ -33,7 +33,20 @@ const LOOK: Record<string, Look> = {
 }
 const lookOf = (key: string): Look => LOOK[key] ?? [ClipboardList]
 /** The five marks, from «not like me» to «like me», in two hues that say neither good nor bad: no answer is wrong */
-const MARK_LOOK: Look[] = [[X, 'purple'], [X, 'purple'], [Minus], [Check, 'teal'], [Check, 'teal']]
+const MARK_HUE = ['purple', 'purple', undefined, 'teal', 'teal']
+/**
+ * The marks' pictures: the moon from new to full, the more of it lit the more a statement fits. No phase of it is good
+ * or bad. Each is the lit side's outline in a box of 40 that fills the round badge: the moon a circle of 11 in its
+ * middle, three small stars about it.
+ */
+const LIT = ['', 'M20 9a11 11 0 0 1 0 22 6 11 0 0 0 0-22z', 'M20 9a11 11 0 0 1 0 22z', 'M20 9a11 11 0 0 1 0 22 6 11 0 0 1 0-22z', 'M20 9a11 11 0 1 1 0 22 11 11 0 1 1 0-22z']
+const Moon = ({ lit }: { lit: string }) => (
+  <svg className="ico" viewBox="0 0 40 40" fill="none" stroke="currentColor" aria-hidden="true">
+    <path className="tq__stars" d="M7.5 7.7v3.6M5.7 9.5h3.6M32.2 6.6v2.4M31 7.8h2.4M32 31v3M30.5 32.5h3" />
+    <circle cx="20" cy="20" r="11" fill="currentColor" fillOpacity=".16" strokeDasharray={lit ? undefined : '2.6 3.16'} />
+    {lit && <path d={lit} fill="currentColor" stroke="none" />}
+  </svg>
+)
 /** The two picks of a group, each with what the page asks while it is still to make */
 const PICKS = [
   { word: 'Хамгийн их', look: [ThumbsUp, 'teal'], ask: 'Танд хамгийн их тохирохыг сонгоно уу' },
@@ -163,8 +176,12 @@ let fresh = ''
  * not left in the browser's store. Keep them on the server if people ask to go on another day.
  */
 const drafts = new Map<Id, Draft>()
-/** How long a chosen answer stays in sight before the next screen comes by itself, in ms */
-const PAUSE = 420
+/**
+ * How long a chosen answer stays in sight before the next screen comes by itself, in ms: long enough to see what was
+ * pressed, and no longer (the owner found 420 «very slow», 2026-12-05). A second press of a double one finds the new
+ * screen not yet to be pressed (training.css, tr-hold).
+ */
+const PAUSE = 140
 
 /** Taking a test: what it is, then one statement (or one group) to a screen, and handing it in */
 function Take({ t, me }: { t: Test; me: Id }) {
@@ -254,7 +271,8 @@ function Take({ t, me }: { t: Test; me: Id }) {
   // The keys 1 to 5 answer a statement while the keyboard is in its card (it is taken there on every new screen)
   const onKey = (e: KeyboardEvent) => {
     const v = Number(e.key)
-    if (t.kind === 'scale' && i !== undefined && v >= 1 && v <= 5 && !e.altKey && !e.ctrlKey && !e.metaKey) answer(v)
+    // A key held down repeats: it would answer statement after statement
+    if (t.kind === 'scale' && i !== undefined && v >= 1 && v <= 5 && !e.repeat && !e.altKey && !e.ctrlKey && !e.metaKey) answer(v)
   }
   const part = d.at / n
   const cheer = part >= 1 ? '' : part >= 0.75 ? 'Бараг дууслаа' : part >= 0.5 ? 'Хагасыг нь давлаа' : part >= 0.25 ? 'Сайн явж байна' : ''
@@ -278,8 +296,8 @@ function Take({ t, me }: { t: Test; me: Id }) {
         <h2 className="tr-step__text" id="tr-ask-h" aria-describedby="tr-ask-n" tabIndex={-1} ref={head}>{t.items[i].text}</h2>
         <div className="tq__marks" role="group" aria-label="Энэ өгүүлбэр танд хэр тохирох вэ">
           {MARKS.map((m, v) => (
-            <button type="button" key={m} className={`tq__mark${hueOf(MARK_LOOK[v][1])}`} aria-pressed={d.answers[i] === v + 1} onClick={() => answer(v + 1)}>
-              <Badge look={[MARK_LOOK[v][0]]} /><b>{m}</b><small>{v + 1}</small>
+            <button type="button" key={m} className={`tq__mark${hueOf(MARK_HUE[v])}`} aria-pressed={d.answers[i] === v + 1} onClick={() => answer(v + 1)}>
+              <span className="tr-badge" aria-hidden="true"><Moon lit={LIT[v]} /></span><b>{m}</b><small>{v + 1}</small>
             </button>
           ))}
         </div>
