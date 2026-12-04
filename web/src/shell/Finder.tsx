@@ -13,6 +13,7 @@ import { EMP_STATUS, fullName } from '../lib/hr'
 import { docView, hrView } from '../lib/access'
 import { DOC_KIND, sharedWith } from '../lib/docs'
 import { STAGE } from '../lib/contracts'
+import { TESTS } from '../lib/tests'
 import { EmpAvatar } from '../screens/Hr'
 
 interface Hit {
@@ -108,6 +109,10 @@ function FinderDialog() {
     // Сургалт: the ХХК's lessons by title and topic
     add(s.lessons.filter(l => l.company === s.company && has(l.title, l.topic)).map(l => ({
       id: l.id, group: 'Сургалт', title: l.title, sub: l.topic, lead: <span className="lead"><GraduationCap className="ico" /></span>, run: () => go('training', l.id),
+    })))
+    // …and its tests: «тест», or a test's name
+    add(TESTS.filter(x => has(x.title, 'Тест')).map(x => ({
+      id: `test-${x.id}`, group: 'Сургалт', title: x.title, sub: 'Тест', lead: <span className="lead"><GraduationCap className="ico" /></span>, run: () => go('training', `test-${x.id}`),
     })))
     // HR records, also by code, registration number and phone
     add(hr.employees.filter(x => has(x.given, x.family, short(x), fullName(x), x.code, x.regNo, x.phone)).map(x => ({

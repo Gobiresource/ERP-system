@@ -5,6 +5,7 @@ import { all, type Db, type Row, type Stmt } from './db.ts'
 import { NO, ORG, cols, ctxOf, may, scopeOf, see, type Ctx, type Org } from './rules.ts'
 import { apply, safe, type Op } from '../src/lib/patch.ts'
 import { TABLES, idOf, isList, isTable, type Table } from '../src/lib/tables.ts'
+import { readsResultsOf } from '../src/lib/tests.ts'
 import type { Chat, Id, Person } from '../src/lib/types.ts'
 
 type OrgTable = (typeof ORG)[number]
@@ -37,9 +38,13 @@ function orgOf(recs: World['recs']): Org {
 /** The person asking, by today's organisation; null when they may not sign in (any more) */
 export const ctxFor = (w: World, me: Id) => ctxOf(w.org, me, (c, id) => w.recs.get(c)?.get(id) as never)
 
-/** Tables whose records never change hands: what is not the person's never was, so they need not hear of it */
-const QUIET: Table[] = ['messages', 'notices', 'drafts', 'focusLog', 'toursDone']
-const reach = (x: Ctx, c: Table, r: Row) => (c === 'messages' ? x.chats.has(r.k) : c === 'toursDone' ? r.id === x.me : r.k === x.me)
+/**
+ * Tables whose records never change hands: what is not the person's never was, so they need not hear of it. A test's
+ * result is one of them, though whoever sees results gets it too: who that is changes only with the rights or the
+ * people of a ХХК, and then everything comes afresh (rules.ts scopeOf). So nobody else learns who has taken which test.
+ */
+const QUIET: Table[] = ['messages', 'notices', 'drafts', 'focusLog', 'toursDone', 'testResults']
+const reach = (x: Ctx, c: Table, r: Row) => (c === 'messages' ? x.chats.has(r.k) : c === 'toursDone' ? r.id === x.me : r.k === x.me || (c === 'testResults' && readsResultsOf(x.s, x.me, r.k)))
 
 /**
  * A row as the browser gets it: [table, id, place in its list, the record or null when it is gone or not theirs]. In an

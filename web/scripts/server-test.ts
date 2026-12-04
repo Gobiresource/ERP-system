@@ -1,5 +1,6 @@
 // Checks the server (server/api.ts) by itself, with a database in memory: founding, signing in, who gets which records,
-// who may change what, two people changing one record, Ирц by rights (Timely is made up here), and the browser's side of
+// who may change what, two people changing one record, Ирц by rights (Timely is made up here), the tests of Сургалт and
+// AI's reading of them (OpenRouter is made up here), and the browser's side of
 // sharing (src/lib/merge.ts) against it. No browser and no network:
 //   node web/scripts/server-test.ts
 // Before a deploy that changes a query, the same checks against Cloudflare's own database (scripts/d1-rest.ts), in an
@@ -15,7 +16,9 @@ import { PRESETS, NO_ACCESS } from '../src/lib/access.ts'
 import { Mirror, type Answer, type Change } from '../src/lib/merge.ts'
 import { diff, type Op } from '../src/lib/patch.ts'
 import { LISTS, MAPS, type Shared, type Table } from '../src/lib/tables.ts'
-import type { Access, Employee, Person } from '../src/lib/types.ts'
+import type { Access, Employee, Person, TestResult } from '../src/lib/types.ts'
+import { TESTS, answered, askOrder, profileOf, scoresOf, shuffled, type ChoiceTest, type ScaleTest } from '../src/lib/tests.ts'
+import { tidyReading } from '../server/assess.ts'
 
 let failed = 0
 let passed = 0
@@ -764,6 +767,115 @@ async function main() {
     await worker.pull()
     ok(worker.ids('companies').join() === 'c1,c2' && !worker.get<Person>('people', 'u31')!.account!.access.c2.docsEdit, 'rejoining starts as staff instead of reviving the old company rights')
     ok((await new Browser(env).login('members-staff', 'pass1234')).status === 200, 'adding or removing companies leaves the account login and password unchanged')
+  }
+
+  console.log('Тест: the points, whose results, AI\'s reading')
+  {
+    const big = TESTS[0] as ScaleTest, disc = TESTS[1] as ChoiceTest
+    // The owner's example: most D 8, I 5, S 2, C 1; least I 3, S 6, C 7 is D 8, I 2, S -4, C -6: 75, 56, 38, 31, «D/I»
+    const hand = [...Array(7).fill('DC'), 'DS', ...Array(5).fill('IS'), 'SI', 'SI', 'CI']
+    const got = scoresOf(disc, hand)
+    ok(got.map(x => x.points).join() === '8,2,-4,-6' && got.map(x => x.pct).join() === '75,56,38,31' && profileOf(got).map(x => x.key).join('/') === 'D/I', "DISC: the owner's example comes to the owner's points, percents and profile")
+    ok(profileOf(scoresOf(disc, Array(16).fill('DC'))).map(x => x.key).join() === 'D', 'the second style is named only from 55%')
+    const top = big.items.map(it => (it.reverse ? 1 : 5))
+    ok(scoresOf(big, Array(50).fill(3)).every(x => x.points === 30 && x.pct === 50) && scoresOf(big, top).every(x => x.points === 50 && x.pct === 100) && scoresOf(big, top.map(v => 6 - v)).every(x => x.points === 10 && x.pct === 0), 'Big Five: a reverse statement counts the other way round, from 10 points to 50')
+    ok(scoresOf(big, Array(50).fill(5)).every(x => x.points === 30), 'marking everything 5 gains nothing')
+    const order = askOrder(big)
+    ok(new Set(order).size === 50 && order.every((x, i) => !i || big.items[x].trait !== big.items[order[i - 1]].trait), 'every statement is asked once, no two of a trait side by side')
+    const mixed = new Set(disc.groups.map((_, i) => shuffled(['D', 'I', 'S', 'C'], `u50.${i}`).join('')))
+    ok(mixed.size > 4 && [...mixed].every(o => [...o].sort().join('') === 'CDIS') && shuffled(['D', 'I', 'S', 'C'], 'u50.3').join() === shuffled(['D', 'I', 'S', 'C'], 'u50.3').join(), "a group's statements stand in an order of the person's own, the same each time")
+    ok(answered(disc, hand) && !answered(disc, [...hand.slice(1), 'DD']) && !answered(disc, hand.slice(1)) && !answered(big, [...top.slice(1), 6]) && !answered(big, [...top.slice(1), 2.5]), 'answers count only whole: 1 to 5 each, or two different statements of a group')
+    const tidied = tidyReading({ summary: ' Та\nшийдэмгий. ', strong: ['1. Нэг', '- Хоёр', 7, '', 'Гурав', 'Дөрөв', 'Тав'], watch: 'үгүй', tips: ['x'.repeat(900)] })
+    ok(tidied.summary === 'Та шийдэмгий.' && tidied.strong.join() === 'Нэг,Хоёр,Гурав,Дөрөв' && tidied.watch.length === 0 && tidied.tips[0].length === 300, "a model's slips are tidied: numbers before a line, what is not text, a line or a list too long")
+
+    await invite(admin, person('u50', 'Бөглөгч', 'c1', 'taker', NO_ACCESS))
+    await invite(admin, person('u51', 'Хамтрагч', 'c1', 'peer', NO_ACCESS))
+    await invite(admin, person('u52', 'Салбарын захирал', 'c1', 'tests-head', preset('head')))
+    await invite(admin, person('u53', 'Нөөцийн ажилтан', 'c1', 'tests-hr', preset('hr')))
+    await invite(admin, person('u54', 'Өөр компанийн захирал', 'c2', 'tests-other', preset('director')))
+    const taker = new Browser(env), peer = new Browser(env), head = new Browser(env), keeper = new Browser(env), other = new Browser(env)
+    for (const [b, login] of [[taker, 'taker'], [peer, 'peer'], [head, 'tests-head'], [keeper, 'tests-hr'], [other, 'tests-other']] as const) {
+      await b.login(login, 'pass1234')
+      await b.pull()
+    }
+    const all = [taker, peer, head, keeper, other, admin]
+    const pulls = async () => { for (const b of all) await b.pull() }
+    const sees = (b: Browser, id: string) => !!b.get('testResults', id)
+    const result = (by: string, test: string, answers: unknown, more: object = {}) => ({ id: `${by}.${test}`, by, test, at: new Date().toISOString(), answers, ...more })
+    const refuses = async (b: Browser, rec: { id: string }) => (await b.put('testResults', rec)).j.refused.length === 1
+
+    ok(await refuses(peer, result('u50', 'disc', hand)), "nobody hands in a test in someone else's name")
+    ok(await refuses(taker, { ...result('u50', 'disc', hand), id: 'x1' }), 'nor under an id of their choosing, so there is one result for a person and a test')
+    ok(await refuses(taker, result('u50', 'disc', [...hand.slice(1), 'DD'])), 'nor with answers that are not whole')
+    ok(await refuses(taker, result('u50', 'nosuch', hand)), 'nor of a test there is not')
+    ok(await refuses(taker, result('u50', 'disc', hand, { ai: { summary: 'Би хамгийн шилдэг.', strong: [], watch: [], tips: [], model: 'x', at: '' } })), "nor with AI's reading written by themself")
+    r = await taker.put('testResults', result('u50', 'disc', hand))
+    await pulls()
+    ok(r.j.refused.length === 0 && sees(taker, 'u50.disc'), 'a person hands in their own test')
+    ok(sees(keeper, 'u50.disc') && sees(admin, 'u50.disc'), 'it reaches whoever sees all of the ХХК\'s Хүний нөөц, and whoever runs it')
+    ok(!sees(peer, 'u50.disc') && !sees(head, 'u50.disc') && !sees(other, 'u50.disc'), "not a colleague, not a head who sees only their own people, not another ХХК's director")
+    ok(await refuses(taker, result('u50', 'disc', Array(16).fill('IC'))), 'a test is taken once: a second hand-in is refused')
+    ok((await taker.push([{ c: 'testResults', id: 'u50.disc', ops: [[['answers', '0'], 'ID']] }])).j.refused.length === 1 && (await keeper.push([{ c: 'testResults', id: 'u50.disc', ops: [[['answers'], Array(16).fill('IC')]] }])).j.refused.length === 1, 'nobody changes an answer afterwards, not even Хүний нөөц')
+    ok((await keeper.push([{ c: 'testResults', id: 'u50.disc', ops: [[['ai'], { summary: 'Муу ажилтан.' }]] }])).j.refused.length === 1, "nor writes AI's reading in its place")
+    ok((await taker.push([{ c: 'testResults', id: 'u50.disc', gone: true }])).j.refused.length === 1 && (await peer.push([{ c: 'testResults', id: 'u50.disc', gone: true }])).j.refused.length === 1, 'the person cannot clear their own result to try again, nor can a colleague')
+
+    // AI's reading: OpenRouter, made up; what it is sent is looked at
+    const sent: { provider: Record<string, unknown>; models: string[]; text: string }[] = []
+    let answer: () => Response = () => new Response(JSON.stringify({ model: 'made/up', usage: { cost: 0.01 }, choices: [{ message: { content: JSON.stringify({ summary: 'Та шийдэмгий хандлагатай.', strong: ['1. Шийдвэрээ хурдан гаргадаг.', 'Хүмүүстэй амархан ойлголцдог.', 'Шинэ зүйлээс айдаггүй.'], watch: ['Жижиг зүйлийг орхиж магадгүй.'], tips: ['Эхлэхээсээ өмнө нэг удаа шалгаарай.'] }) } }] }), { headers: { 'content-type': 'application/json' } })
+    const real = globalThis.fetch
+    globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+      if (new URL(String(input instanceof Request ? input.url : input)).hostname !== 'openrouter.ai') return real(input, init)
+      const body = JSON.parse(String(init?.body))
+      sent.push({ provider: body.provider, models: body.models, text: JSON.stringify(body.messages) })
+      return answer()
+    }) as typeof fetch
+    const keyed = { ...env, OPENROUTER_API_KEY: 'made-up-key', OPENROUTER_TEXT_MODELS: 'made/up, made/other' }
+    const ask = (b: Browser, id: unknown, e: ApiEnv = keyed) => { const k = new Browser(e); k.cookie = b.cookie; return k.call('POST', 'assess', { id }) }
+    ok((await ask(taker, 'u50.disc', env)).status === 503 && sent.length === 0, 'without a key AI is not asked, and the page is told so')
+    ok((await ask(peer, 'u50.disc')).status === 404 && (await ask(taker, 'u50.big5')).status === 404 && (await ask(taker, 7)).status === 404 && (await ask(new Browser(env), 'u50.disc')).status === 401 && sent.length === 0, "nobody has a result read that they may not see: one answer for «not there» and «not yours»")
+    answer = () => new Response(JSON.stringify({ error: { message: 'no credits' } }), { status: 402, headers: { 'content-type': 'application/json' } })
+    r = await ask(taker, 'u50.disc')
+    await taker.pull()
+    ok(r.status === 502 && /үлдэгдэл/.test(r.j.error) && !taker.get<TestResult>('testResults', 'u50.disc')!.ai, 'AI refusing says why in our words and leaves the result as it was')
+    sent.length = 0
+    answer = () => new Response(JSON.stringify({ model: 'made/up', choices: [{ message: { content: JSON.stringify({ summary: 'Та шийдэмгий хандлагатай.', strong: ['1. Шийдвэрээ хурдан гаргадаг.', 'Хүмүүстэй амархан ойлголцдог.'], watch: ['Жижиг зүйлийг орхиж магадгүй.'], tips: ['Эхлэхээсээ өмнө нэг удаа шалгаарай.'] }) } }] }), { headers: { 'content-type': 'application/json' } })
+    r = await ask(taker, 'u50.disc')
+    await pulls()
+    const read = taker.get<TestResult>('testResults', 'u50.disc')!
+    ok(r.status === 200 && sent.length === 1 && read.ai?.summary === 'Та шийдэмгий хандлагатай.' && read.ai.strong[0] === 'Шийдвэрээ хурдан гаргадаг.' && read.ai.model === 'made/up' && read.answers.join() === hand.join(), "AI's reading is kept in the result by the server, the answers untouched")
+    ok(sent[0].provider.zdr === true && sent[0].provider.data_collection === 'deny' && sent[0].models.join() === 'made/up,made/other', 'asked only of routes that keep nothing and train on nothing, of the models set')
+    ok(/75%/.test(sent[0].text) && !/u50|Бөглөгч|taker|Туршилт|c1/.test(sent[0].text), 'AI is sent the points, and nothing that tells whose they are: no id, name, login or ХХК')
+    ok(keeper.get<TestResult>('testResults', 'u50.disc')?.ai?.summary === read.ai.summary && !sees(peer, 'u50.disc'), 'the reading reaches those who see the result, and nobody else')
+    ok((await ask(keeper, 'u50.disc')).status === 200 && sent.length === 1, 'a result is read once: asking again costs nothing')
+    globalThis.fetch = real
+
+    // Cleared by Хүний нөөц, the test is taken again
+    r = await keeper.push([{ c: 'testResults', id: 'u50.disc', gone: true }])
+    await pulls()
+    ok(r.j.refused.length === 0 && !sees(taker, 'u50.disc') && !sees(admin, 'u50.disc'), 'whoever sees a result may clear it, and it is gone for everyone')
+    r = await taker.put('testResults', result('u50', 'disc', Array(16).fill('IC')))
+    await pulls()
+    ok(r.j.refused.length === 0 && keeper.get<TestResult>('testResults', 'u50.disc')?.answers[0] === 'IC' && !keeper.get<TestResult>('testResults', 'u50.disc')?.ai, 'then the person takes it again, and the old reading does not come back')
+
+    // A result goes with its person: into a second ХХК, and out of it again
+    await admin.edit<Person>('people', 'u50', p => ({ ...p, companies: ['c1', 'c2'], account: { ...p.account!, access: { ...p.account!.access, c2: { ...NO_ACCESS } } } }))
+    r = await other.pull()
+    ok(r.j.full === true && sees(other, 'u50.disc'), "joining a second ХХК, a person's results show to whoever runs that one too")
+    await admin.edit<Person>('people', 'u50', p => {
+      const { c2: _, ...access } = p.account!.access
+      return { ...p, companies: ['c1'], account: { ...p.account!, access } }
+    })
+    await other.pull()
+    ok(!sees(other, 'u50.disc'), 'and no longer once they have left it')
+    // Rights taken away
+    await admin.edit<Person>('people', 'u53', p => ({ ...p, account: { ...p.account!, access: { c1: { ...NO_ACCESS } } } }))
+    r = await keeper.pull()
+    ok(r.j.full === true && !sees(keeper, 'u50.disc') && (await keeper.push([{ c: 'testResults', id: 'u50.disc', gone: true }])).j.refused.length === 1, 'whoever loses the right loses the results, and cannot clear one whose id they remember')
+    // Whoever set the system up shows to nobody else
+    await admin.edit<Person>('people', 'u53', p => ({ ...p, account: { ...p.account!, access: { c1: preset('hr') } } }))
+    r = await admin.put('testResults', result('u1', 'big5', top))
+    await pulls()
+    ok(r.j.refused.length === 0 && sees(admin, 'u1.big5') && sees(keeper, 'u50.disc') && !sees(keeper, 'u1.big5'), "the system admin's own result is theirs alone")
   }
 
   console.log(`\n${passed} passed, ${failed} failed`)

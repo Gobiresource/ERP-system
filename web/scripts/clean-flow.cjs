@@ -113,7 +113,7 @@ const TWO = [...ONE, { id: 78, name: 'Хоёр дахь байгууллага �
   ok(filled.length === 0, `every list starts empty${filled.length ? ' (not: ' + filled.join(', ') + ')' : ''}`);
 
   // ---- Every page: nothing made up, nothing odd
-  const pages = ['home', 'tasks', 'requests', 'chat', 'calendar', 'projects', 'draft', 'insights', 'insights-reports', 'team', 'hr', 'hr-employees', 'hr-structure', 'hr-attendance', 'docs', 'docs-contracts', 'docs-scans', 'docs-pdf', 'training', 'training-erp', 'admin', 'preferences'];
+  const pages = ['home', 'tasks', 'requests', 'chat', 'calendar', 'projects', 'draft', 'insights', 'insights-reports', 'team', 'hr', 'hr-employees', 'hr-structure', 'hr-attendance', 'docs', 'docs-contracts', 'docs-scans', 'docs-pdf', 'training', 'training-erp', 'training-tests', 'training-test-big5', 'training-test-disc', 'admin', 'preferences'];
   const bad = [];
   for (const h of pages) {
     await go(h);
@@ -122,7 +122,7 @@ const TWO = [...ONE, { id: 78, name: 'Хоёр дахь байгууллага �
     const made = t.match(MADE_UP);
     if (odd || made || await p.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)) bad.push(`${h}: ${odd?.[0] ?? made?.[0] ?? 'sideways'}`);
   }
-  ok(bad.length === 0, `22 pages: nothing made up, nothing odd${bad.length ? ' (' + bad.join('; ') + ')' : ''}`);
+  ok(bad.length === 0, `25 pages: nothing made up, nothing odd${bad.length ? ' (' + bad.join('; ') + ')' : ''}`);
 
   // ---- The example data's tools are gone
   await go('home'); await p.locator('.side__me').click(); await wait(300);

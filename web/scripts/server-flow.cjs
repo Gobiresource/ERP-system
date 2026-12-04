@@ -357,6 +357,46 @@ async function up(url) {
   ok(await anon.p.evaluate(async id => (await fetch(`/api/files/${id}`)).status, doc.file.id) === 401, 'nobody who is not signed in gets the file, even with its id');
   await anon.ctx.close();
 
+  // ---- Сургалт → Тест: taken once, counted, seen by whoever runs the ХХК, cleared to be taken again
+  await b.go('training-tests');
+  const bRights = (await b.rows()).people[nominId].account.access[co];
+  ok(await b.p.locator('.tr-tests a').count() === 2 && (await b.main()).includes('Бөглөсөн тест') && (await b.p.locator('.tr-people').count() === 1) === (bRights.admin || bRights.hr === 'all'), 'the tests show to everyone; the people\'s results only to whoever runs the ХХК or its Хүний нөөц');
+  await b.p.locator('.tr-tests a[href="#training-test-disc"]').click(); await b.wait(700);
+  ok((await b.main()).includes('Эхлэхээс өмнө') && (await b.main()).includes('16 бүлэг'), 'a test opens on what it is and how it is taken');
+  await b.p.getByRole('button', { name: 'Эхлэх' }).click(); await b.wait(400);
+  const where = () => b.p.locator('#tr-ask-n').innerText();
+  const card = n => b.p.locator('.tg__card').nth(n);
+  ok(await where() === 'Бүлэг 1 / 16' && await card(0).count() === 1 && await card(4).count() === 0 && await b.p.evaluate(() => document.activeElement?.id === 'tr-ask-h'), 'one group shows to a screen, and the keyboard is taken to what it asks');
+  await card(1).click(); await b.wait(200);
+  ok((await b.p.locator('#tr-ask-h').innerText()).includes('хамгийн бага') && await where() === 'Бүлэг 1 / 16', 'with the most picked the page asks for the least, and stays on the group');
+  await card(1).click(); await b.wait(200);
+  ok(await b.p.locator('.tg__card[aria-pressed="true"]').count() === 0, 'one statement cannot be both the most and the least: pressed again, it is taken back');
+  for (let g = 1; g <= 16; g++) {
+    await card(0).click(); await card(2).click();
+    await b.p.waitForFunction(was => document.getElementById('tr-ask-n')?.textContent !== was || document.querySelector('.tr-step.tr-end'), `Бүлэг ${g} / 16`);
+  }
+  ok(await b.p.locator('.tr-step.tr-end').count() === 1 && !(await b.rows()).testResults?.[`${nominId}.disc`], 'a group answered, the next comes by itself; after the last nothing is handed in until the person says so');
+  await b.p.getByRole('button', { name: 'Дуусгах' }).click();
+  await b.wait(1500);
+  const mine = (await b.rows()).testResults?.[`${nominId}.disc`];
+  ok(await b.p.locator('.tr-result').count() === 1 && await b.p.locator('.tr-scores').count() === 0 && mine?.answers.length === 16 && mine.by === nominId && !mine.ai, 'handed in, it is on the server without a reading yet; who took it is told so, and shown no points');
+  ok(!(await b.stored()).includes('.disc'), 'and none of it stays in the browser');
+  await b.p.locator('.tr-ai__no, .tr-ai .tr-text').first().waitFor({ timeout: 120000 }).catch(() => {});
+  if (!REMOTE) ok((await b.p.locator('.tr-ai__no').innerText().catch(() => '')).includes('AI түлхүүр тохируулаагүй байна.') && await b.p.getByRole('button', { name: 'Дахин оролдох' }).count() === 1, 'with no AI key on the server the page says so, and offers to try again');
+  ok(await b.p.getByRole('button', { name: /Дахин бөглө/ }).count() === ((bRights.admin || bRights.hr === 'all') ? 1 : 0), 'the person cannot clear their own result unless they are the one who may');
+  await b.go('training-tests');
+  ok((await b.p.locator('.tr-tests a[href="#training-test-disc"]').innerText()).includes('Бөглөсөн'), 'the list marks the test as taken');
+  await a.sync(); await a.go('training-tests');
+  const theirRow = a.p.locator('.tr-people tbody tr', { hasText: 'Номин' });
+  ok((await theirRow.innerText()).includes('Үр дүн үзэх') && (await theirRow.innerText()).includes('Бөглөөгүй'), 'whoever runs the ХХК sees who has taken which test');
+  await theirRow.getByRole('link', { name: /үр дүн үзэх/ }).click(); await a.wait(900);
+  ok((await a.main()).includes('Б.Номин') && (await a.main()).includes('Хэв маяг:') && await a.p.locator('.tr-scores li').count() === 4, 'and opens a person\'s result: the four styles with their points');
+  await a.p.getByRole('button', { name: 'Дахин бөглүүлэх' }).click(); await a.wait(300);
+  await a.p.getByRole('button', { name: 'Үр дүнг устгах' }).click(); await a.wait(1500);
+  ok(!(await a.rows()).testResults?.[`${nominId}.disc`] && (await a.p.evaluate(() => location.hash)) === '#training-tests', 'cleared after a question, the result is gone from the server');
+  await b.sync(); await b.go('training-test-disc');
+  ok(await b.p.locator('.tr-intro').count() === 1, 'and the person may take the test again');
+
   // ---- The look is the device's own, and stays
   await a.p.locator('.tbtn--theme').click(); await a.wait(400);
   await a.p.reload({ waitUntil: 'networkidle' }); await a.wait(900);
