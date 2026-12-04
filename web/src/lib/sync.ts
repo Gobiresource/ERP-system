@@ -33,14 +33,14 @@ const say = (next: Saving) => {
 export const useSaving = () => useSyncExternalStore(f => (subs.add(f), () => void subs.delete(f)), () => saving)
 
 const JSON_TYPE = { 'Content-Type': 'application/json' }
-const post = (path: string, body: unknown, keepalive = false) => fetch(`/api/${path}`, { method: 'POST', headers: JSON_TYPE, body: JSON.stringify(body), keepalive, signal: AbortSignal.timeout(30_000) })
+const post = (path: string, body: unknown, keepalive = false, wait = 30_000) => fetch(`/api/${path}`, { method: 'POST', headers: JSON_TYPE, body: JSON.stringify(body), keepalive, signal: AbortSignal.timeout(wait) })
 const NO_ANSWER = 'Сервертэй холбогдож чадсангүй. Интернэтээ шалгаад дахин оролдоно уу.'
 /** Why the server said no, in words to show the person; `status` 0 when it did not answer */
 export interface Refusal { error: string; field?: string; status: number }
 /** A request: what the server answered, or what to tell the person */
-async function call<T extends object>(path: string, body: unknown): Promise<T | Refusal> {
+async function call<T extends object>(path: string, body: unknown, wait?: number): Promise<T | Refusal> {
   try {
-    const r = await post(path, body)
+    const r = await post(path, body, false, wait)
     const j = await r.json().catch(() => null)
     return r.ok ? (j ?? {}) : { error: j?.error ?? NO_ANSWER, field: j?.field, status: r.status }
   } catch {
@@ -48,8 +48,8 @@ async function call<T extends object>(path: string, body: unknown): Promise<T | 
   }
 }
 /** A request whose answer is only yes or why not: null, or what to tell the person */
-async function ask(path: string, body: unknown): Promise<Refusal | null> {
-  const j = await call(path, body)
+async function ask(path: string, body: unknown, wait?: number): Promise<Refusal | null> {
+  const j = await call(path, body, wait)
   return 'error' in j ? (j as Refusal) : null
 }
 
@@ -249,4 +249,15 @@ export async function passwordRemote(who: Id, login: string, password: string, n
     old = await hashOf(now, s.salt)
   }
   return ask('password', { who, salt, hash: await hashOf(password, salt), old })
+}
+
+/**
+ * AI's reading of a test result (server/assess.ts). The result goes up first; the server asks AI, which may take a
+ * minute, and keeps what it wrote in the result, which the next round brings here. Null, or what to tell the person.
+ */
+export async function assessRemote(id: Id) {
+  await sync()
+  const no = await ask('assess', { id }, 110_000)
+  if (!no) await sync()
+  return no
 }

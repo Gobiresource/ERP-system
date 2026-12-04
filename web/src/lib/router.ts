@@ -24,7 +24,8 @@ export function parse(hash: string): Route {
   if (h.startsWith('chat-')) return { page: 'chat', id: h.slice(5) }
   // Ноорог: #draft, #draft-<board>
   if (h.startsWith('draft-')) return { page: 'draft', id: h.slice(6) }
-  // Сургалт: #training, #training-erp (the ERP's guided tours), #training-<lesson>
+  // Сургалт: #training, #training-erp (the ERP's guided tours), #training-<lesson>, #training-tests,
+  // #training-test-<test> (one's own), #training-test-<test>-<person> (someone's result, for those who may see it)
   if (h.startsWith('training-')) return { page: 'training', id: h.slice(9) }
   // Удирдлага: #admin, #admin-<user>
   if (h.startsWith('admin-')) return { page: 'admin', id: h.slice(6) }

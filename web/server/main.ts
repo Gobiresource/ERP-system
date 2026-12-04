@@ -1,5 +1,5 @@
-// The ERP's server on a machine of our own: /api (api.ts) with the shared database, the scan reader (scan.ts) and Ирц
-// (timely.ts). Runs on Node 22.5 or newer, with nothing to install:
+// The ERP's server on a machine of our own: /api (api.ts) with the shared database, the scan reader (scan.ts), AI's
+// reading of a test's points (assess.ts) and Ирц (timely.ts). Runs on Node 22.5 or newer, with nothing to install:
 //   ERP_DB=erp.sqlite OPENROUTER_API_KEY=… TIMELY_API_KEYS=… node server/main.ts
 // ERP_DB is the database's file (made when missing): with it people sign in here and share their data, and the files
 // they add are kept in the folder beside it (ERP_DB with ".files", or ERP_FILES). Without it the server only reads

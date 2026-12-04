@@ -1,7 +1,7 @@
 // App state: one object. Components read it with useApp() and change it with the actions below. It is saved in the
 // browser, or, with a server behind the app, shared through it (lib/sync.ts): the actions are the same either way.
 import { useSyncExternalStore } from 'react'
-import type { Access, Account, BoardFile, CalEvent, Chat, Clause, Company, Contract, ContractEvent, ContractStage, Department, Doc, DocRequest, Draft, DraftCard, Employee, FileItem, HrRequest, HrRequestDraft, Id, KpiRules, Lesson, Message, Milestone, MonthReport, Person, Position, Presence, ProcessRole, Project, ReqStatus, ScanItem, Settings, State, Task, TaskStatus } from './types'
+import type { Access, Account, BoardFile, CalEvent, Chat, Clause, Company, Contract, ContractEvent, ContractStage, Department, Doc, DocRequest, Draft, DraftCard, Employee, FileItem, HrRequest, HrRequestDraft, Id, KpiRules, Lesson, Message, Milestone, MonthReport, Person, Position, Presence, ProcessRole, Project, ReqStatus, ScanItem, Settings, State, Task, TaskStatus, TestResult } from './types'
 import { blank, seed } from './seed'
 import { DEMO } from './demo'
 import { seedDrafts } from './draft'
@@ -13,6 +13,7 @@ import { NO_ACCESS, PRESETS, accessOf, demoAccounts, hashOf, loginKey, managesAc
 import { companyMark, today } from './format'
 import { docTypesFor } from './seedHr'
 import { seedLessons, teaches } from './training'
+import { answered, readsResultsOf, resultId, testOf } from './tests'
 import { STEPS, firstStep, leaveMove, mayAct, mayCancel, mayReturn, orderLines, ORDER_NAME, seedHrRequests, seedPurchases, stepOf, withMove } from './hrRequests'
 import { attach, changed, found, inviteRemote, link, passwordRemote } from './sync'
 
@@ -23,6 +24,8 @@ function load(): State | null {
   try {
     let s = JSON.parse(localStorage.getItem(KEY) ?? 'null')
     if (s?.version !== 1) return null
+    // Saved before Сургалт had tests
+    if (!s.testResults) s = { ...s, testResults: [] }
     // The real system's data starts complete (version 53) and holds nothing made up. Everything below brings example
     // data saved by older versions up to date, some of it by adding example records and example accounts: never for
     // real data. A change to the saved shape made after version 53 goes above this line, for both.
@@ -907,6 +910,22 @@ export const actions = {
     if (!was || !teaches(state, state.me, was.company)) return undefined
     set(s => ({ ...s, lessons: s.lessons.filter(l => l.id !== id) }))
     return () => set(s => ({ ...s, lessons: [...s.lessons.slice(0, i), was, ...s.lessons.slice(i)] }))
+  },
+  /** The signed-in person hands a test in: once, whole (lib/tests.ts). With a server, AI's reading of it comes after (lib/sync.ts assessRemote). */
+  addTestResult(test: string, answers: TestResult['answers']) {
+    const t = testOf(test)
+    const id = resultId(state.me, test)
+    if (!t || !answered(t, answers) || state.testResults.some(r => r.id === id)) return null
+    const r: TestResult = { id, by: state.me, test, at: new Date().toISOString(), answers }
+    set(s => ({ ...s, testResults: [...s.testResults, r] }))
+    return r
+  },
+  /** Cleared by whoever sees the person's results, for the test to be taken again */
+  removeTestResult(id: Id) {
+    const r = state.testResults.find(x => x.id === id)
+    if (!r || !readsResultsOf(state, state.me, r.by)) return false
+    set(s => ({ ...s, testResults: s.testResults.filter(x => x.id !== id) }))
+    return true
   },
   /** The signed-in person went through a guided tour to its end */
   tourDone: (tour: string) =>

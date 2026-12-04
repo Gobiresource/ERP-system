@@ -693,6 +693,22 @@ export interface Lesson {
   updated?: string // ISO
 }
 
+// Сургалт → Тест: what a person answered in one of the tests (lib/tests.ts). One for each person and test, under
+// `<person>.<test>`: handed in once, whole, by the person; nobody changes it after. It goes with the person, not with a
+// ХХК: whoever sees results in any ХХК they work in sees it (server/rules.ts).
+export interface TestResult {
+  id: Id
+  by: Id
+  /** Which of lib/tests.ts TESTS */
+  test: string
+  at: string // ISO
+  /** A «scale» test: each statement's mark, 1 to 5, in the statements' own order. A «choice» test: for each group the
+   *  trait picked most and the trait picked least, as two letters ("DC"). */
+  answers: number[] | string[]
+  /** What AI made of the points: written by the server alone, never told whose they are (server/assess.ts) */
+  ai?: { summary: string; strong: string[]; watch: string[]; tips: string[]; model: string; at: string }
+}
+
 export interface State {
   version: 1
   me: Id
@@ -730,5 +746,6 @@ export interface State {
   lessons: Lesson[]
   /** The ERP's guided tours each person has gone through to the end */
   toursDone: Record<Id, string[]>
+  testResults: TestResult[]
   settings: Settings
 }

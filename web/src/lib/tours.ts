@@ -7,7 +7,7 @@
 // Every part of the ERP has a tour except Тохиргоо (the user's request, docs/decisions.md, 2026-11-14).
 import {
   CalendarCheck, CalendarDays, ChartColumn, ClipboardCheck, Compass, FilePen, FileText, Files, Folder, GraduationCap, House, IdCard, Inbox,
-  MessagesSquare, Network, NotebookPen, ScanLine, ShieldCheck, SquareCheck, SquareKanban, Users,
+  ListChecks, MessagesSquare, Network, NotebookPen, ScanLine, ShieldCheck, SquareCheck, SquareKanban, Users,
 } from 'lucide-react'
 import type { State } from './types'
 import { getState, scoped } from './store'
@@ -15,6 +15,7 @@ import { getUi, type Dialog } from './ui'
 import { accessOf, docView, hrView } from './access'
 import { myChats } from './chat'
 import { teaches } from './training'
+import { seesResults } from './tests'
 import { today } from './format'
 
 export interface Step {
@@ -313,6 +314,16 @@ export const TOURS: Tour[] = [
       { when: () => teaches(s(), s().me, s().company), at: '.field:has(#lf-text)', title: 'Заавар', text: 'Алхам бүрийг шинэ мөрөнд бичнэ. «1.» гэж эхэлсэн мөрүүд дугаартай жагсаалт болно.' },
       { when: () => teaches(s(), s().me, s().company), at: '.field:has(#lf-files)', title: 'Зураг, бичлэг, файл', text: `Зураг, бичлэг, PDF файлаа сонгоно. Бичлэг 200 MB хүртэл байж болно. ${nothingSaved}` },
       { win: null, at: '.subnav a[href="#training-erp"]', title: 'ERP заавар', text: 'Системийг ашиглах заавруудыг «ERP заавар» хэсгээс хүссэн үедээ дахин үзэж болно.' },
+    ],
+  },
+  {
+    id: 'tests', group: START, icon: ListChecks, title: 'Тест бөглөх', sub: 'Зан төлөв, ажлын хэв маягийн тест бөглөж, үр дүнгээ үзэх.',
+    steps: [
+      { page: 'training-tests', at: '.tr-tests', title: 'Тестүүд', text: 'Өөрийгөө таних тестүүд энд байна. Тест бүрийг нэг удаа бөглөнө. Бөглөсөн тестийн ард «Бөглөсөн» гэж гарна.' },
+      { at: 'main .sbar', title: 'Үр дүнг хэн харах вэ', text: 'Үр дүнг та өөрөө, мөн удирдлага болон хүний нөөцийн ажилтан харна. Оноог систем тооцно. Тайлбар бичдэг AI-д таны нэр очихгүй.' },
+      { when: () => seesResults(s(), s().me, s().company), at: '.tr-people', optional: true, title: 'Ажилтнуудын үр дүн', text: 'Удирдлага болон хүний нөөцийн ажилтанд ажилтнуудын үр дүн энд харагдана. «Үр дүн үзэх» дээр дарж дэлгэрэнгүйг нээнэ.' },
+      { at: '.tr-tests a', click: true, title: 'Тест нээх', text: 'Тестийг дарж нээнэ.' },
+      { page: 'training-test-big5', at: ['.tr-intro', '.tr-ask', '.tr-result'], title: 'Эхлэхээс өмнө', text: 'Хэрхэн бөглөх, хэдэн минут болохыг уншаад «Эхлэх» товчийг дарна. Бөглөсөн бол үр дүн тань энд харагдана. Энэ зааварт юу ч хадгалахгүй.' },
     ],
   },
 ]

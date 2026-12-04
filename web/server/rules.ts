@@ -4,12 +4,13 @@
 //
 // Reading follows the screens exactly. Changing is checked by who may touch a record at all (its ХХК, its owner, its
 // part in a process); the finer order of a process's steps is still the browser's to keep (docs/decisions.md, 2026-11-15).
-import type { Chat, Contract, Doc, DocRequest, Draft, Employee, HrRequest, Id, Message, MonthReport, Person, Project, ScanItem, State, Task } from '../src/lib/types.ts'
+import type { Chat, Contract, Doc, DocRequest, Draft, Employee, HrRequest, Id, Message, MonthReport, Person, Project, ScanItem, State, Task, TestResult } from '../src/lib/types.ts'
 import { accessOf, changesTask, docView, inProject, managesAccount, managesCompanies, seer, seesTask, teamOf } from '../src/lib/access.ts'
 import { rolesOf } from '../src/lib/contracts.ts'
 import { actorsOf, involves } from '../src/lib/hrRequests.ts'
 import { managerOf, seesAll } from '../src/lib/reports.ts'
 import { teaches } from '../src/lib/training.ts'
+import { handedIn, readsResultsOf, seesResults } from '../src/lib/tests.ts'
 import type { Op } from '../src/lib/patch.ts'
 import type { Table } from '../src/lib/tables.ts'
 
@@ -69,7 +70,7 @@ export const card = (e: Employee): Employee => ({
 export function cols(c: Table, id: Id, r: unknown): { co: string; k: string } {
   const x = r as { company?: Id; to?: unknown; who?: Id; owner?: Id; chat?: Id; by?: Id }
   const co = c === 'companies' || c === 'roles' || c === 'kpi' || c === 'timely' ? id : c === 'scans' ? ((x.to as ScanItem['to'] | undefined)?.company ?? '') : (x.company ?? '')
-  const k = c === 'notices' ? x.to : c === 'focusLog' ? x.who : c === 'drafts' ? x.owner : c === 'messages' ? x.chat : c === 'requests' || c === 'scans' ? x.by : ''
+  const k = c === 'notices' ? x.to : c === 'focusLog' ? x.who : c === 'drafts' ? x.owner : c === 'messages' ? x.chat : c === 'requests' || c === 'scans' || c === 'testResults' ? x.by : ''
   return { co: String(co), k: typeof k === 'string' ? k : '' }
 }
 
@@ -93,6 +94,9 @@ export function see(x: Ctx, c: Table, r: { id: Id; co: string; k: string; data: 
       return ok(r.k === x.me)
     case 'toursDone':
       return ok(r.id === x.me)
+    // A test's result is its person's, and of whoever sees results in a ХХК they work in (lib/tests.ts)
+    case 'testResults':
+      return ok(r.k === x.me || readsResultsOf(x.s, x.me, r.k))
     case 'people': {
       const p = x.rec<Person>('people', r.id)
       // Whoever set the system up is the owner's own way in, out of everyone else's sight (the owner's wish,
@@ -146,6 +150,8 @@ export function scopeOf(x: Ctx): string {
       actorsOf(x.s, { company: c }, 'hr').includes(x.me),
       // Whose project tasks come: being added to a project brings its tasks so far
       x.s.projects.filter(p => p.company === c && inProject(p, x.me)).map(p => p.id).sort(),
+      // Whose test results come: someone joining a ХХК where the person sees results brings theirs so far
+      seesResults(x.s, x.me, c) && x.s.people.filter(q => q.companies.includes(c)).map(q => q.id).sort(),
     ]
   })
   const text = JSON.stringify([x.sys, per])
@@ -280,5 +286,12 @@ export function may(x: Ctx, c: Table, id: Id, old: unknown, next: unknown, ops: 
       return both<{ company: Id }>(r => teaches(x.s, x.me, co(r)))
     case 'toursDone':
       return id === x.me ? null : NO
+    case 'testResults': {
+      // Handed in once by its person, whole (lib/tests.ts), and never changed after: what AI makes of it is the
+      // server's own to add (server/assess.ts). Whoever sees the person's results clears one, to be taken again.
+      const r = (old ?? next) as TestResult
+      if (!old) return r.by === x.me && handedIn(r, id) ? null : NO
+      return !next && readsResultsOf(x.s, x.me, r.by) ? null : NO
+    }
   }
 }
