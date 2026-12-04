@@ -362,21 +362,24 @@ async function up(url) {
   const bRights = (await b.rows()).people[nominId].account.access[co];
   ok(await b.p.locator('.tr-tests a').count() === 2 && (await b.main()).includes('Бөглөсөн тест') && (await b.p.locator('.tr-people').count() === 1) === (bRights.admin || bRights.hr === 'all'), 'the tests show to everyone; the people\'s results only to whoever runs the ХХК or its Хүний нөөц');
   await b.p.locator('.tr-tests a[href="#training-test-disc"]').click(); await b.wait(700);
-  ok((await b.main()).includes('Эхлэхээс өмнө') && (await b.main()).includes('16 бүлэг'), 'a test opens on what it is and who will see the result');
-  await b.p.getByRole('button', { name: 'Эхлэх' }).click(); await b.wait(300);
-  await b.p.getByRole('button', { name: 'Үргэлжлүүлэх' }).click(); await b.wait(300);
-  ok(await b.p.locator('.mform__errors li').count() === 4 && await b.p.evaluate(() => document.activeElement?.classList.contains('mform__errors')), 'going on with nothing picked names each group left, and takes the keyboard there');
-  const one = b.p.locator('fieldset.tq').first();
-  await one.locator('li').nth(1).locator('.tg__pick').nth(0).click(); await one.locator('li').nth(1).locator('.tg__pick').nth(1).click();
-  ok(await one.locator('input:checked').count() === 1, 'one statement cannot be both the most and the least like the person');
-  for (let page = 0; page < 4; page++) {
-    const sets = b.p.locator('fieldset.tq');
-    for (let i = 0, n = await sets.count(); i < n; i++) { await sets.nth(i).locator('li').nth(0).locator('.tg__pick').nth(0).click(); await sets.nth(i).locator('li').nth(2).locator('.tg__pick').nth(1).click(); }
-    await b.p.getByRole('button', { name: page === 3 ? 'Дуусгах' : 'Үргэлжлүүлэх' }).click(); await b.wait(300);
+  ok((await b.main()).includes('Эхлэхээс өмнө') && (await b.main()).includes('16 бүлэг'), 'a test opens on what it is and how it is taken');
+  await b.p.getByRole('button', { name: 'Эхлэх' }).click(); await b.wait(400);
+  const where = () => b.p.locator('#tr-ask-n').innerText();
+  const card = n => b.p.locator('.tg__card').nth(n);
+  ok(await where() === 'Бүлэг 1 / 16' && await card(0).count() === 1 && await card(4).count() === 0 && await b.p.evaluate(() => document.activeElement?.id === 'tr-ask-h'), 'one group shows to a screen, and the keyboard is taken to what it asks');
+  await card(1).click(); await b.wait(200);
+  ok((await b.p.locator('#tr-ask-h').innerText()).includes('хамгийн бага') && await where() === 'Бүлэг 1 / 16', 'with the most picked the page asks for the least, and stays on the group');
+  await card(1).click(); await b.wait(200);
+  ok(await b.p.locator('.tg__card[aria-pressed="true"]').count() === 0, 'one statement cannot be both the most and the least: pressed again, it is taken back');
+  for (let g = 1; g <= 16; g++) {
+    await card(0).click(); await card(2).click();
+    await b.p.waitForFunction(was => document.getElementById('tr-ask-n')?.textContent !== was || document.querySelector('.tr-step.tr-end'), `Бүлэг ${g} / 16`);
   }
+  ok(await b.p.locator('.tr-step.tr-end').count() === 1 && !(await b.rows()).testResults?.[`${nominId}.disc`], 'a group answered, the next comes by itself; after the last nothing is handed in until the person says so');
+  await b.p.getByRole('button', { name: 'Дуусгах' }).click();
   await b.wait(1500);
   const mine = (await b.rows()).testResults?.[`${nominId}.disc`];
-  ok(await b.p.locator('.tr-result').count() === 1 && mine?.answers.length === 16 && mine.by === nominId && !mine.ai, 'handed in, the result shows at once and is on the server, without a reading yet');
+  ok(await b.p.locator('.tr-result').count() === 1 && await b.p.locator('.tr-scores').count() === 0 && mine?.answers.length === 16 && mine.by === nominId && !mine.ai, 'handed in, it is on the server without a reading yet; who took it is told so, and shown no points');
   ok(!(await b.stored()).includes('.disc'), 'and none of it stays in the browser');
   await b.p.locator('.tr-ai__no, .tr-ai .tr-text').first().waitFor({ timeout: 120000 }).catch(() => {});
   if (!REMOTE) ok((await b.p.locator('.tr-ai__no').innerText().catch(() => '')).includes('AI түлхүүр тохируулаагүй байна.') && await b.p.getByRole('button', { name: 'Дахин оролдох' }).count() === 1, 'with no AI key on the server the page says so, and offers to try again');

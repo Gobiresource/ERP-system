@@ -59,8 +59,10 @@
   .tr-tour:hover { translate: none; }
 }
 
-/* Тест: its tiles are the tours'; the people's results are a table of Хүний нөөц (.etable), its rows not to be pressed */
+/* Тест: its tiles are the tours', each with its test's icon in its hue; the people's results are a table of Хүний нөөц
+   (.etable), its rows not to be pressed */
 .tr-tests { margin-bottom: var(--gap); }
+.tr-tests .lead { color: var(--ink); background: var(--tint); }
 .tr-people { margin-top: var(--gap); }
 .tr-people .etable tbody tr { cursor: default; }
 .tr-people .etable tbody tr:hover { background: none; }
@@ -68,71 +70,134 @@
 .tr-people td a:hover { text-decoration: underline; text-underline-offset: 3px; }
 .tr-people td small { display: block; font-size: 12.5px; color: var(--text-2); }
 
+/* What a thing of a test is drawn in: an ink and a tint of its hue (the lessons' thumb), and a round badge with its icon */
+.tr-hue { --ink: color-mix(in srgb, var(--hue) 72%, #000); --tint: color-mix(in srgb, var(--hue) 15%, var(--glass-solid)); --tint-2: color-mix(in srgb, var(--hue) 26%, var(--glass-solid)); }
+[data-mode="dark"] .tr-hue { --ink: color-mix(in srgb, var(--hue) 70%, #fff); --tint: color-mix(in srgb, var(--hue) 22%, var(--glass-solid)); --tint-2: color-mix(in srgb, var(--hue) 34%, var(--glass-solid)); }
+.tr-badge { display: grid; place-items: center; flex: none; width: 44px; height: 44px; border-radius: 50%; color: var(--ink, var(--text-2)); background: var(--tint, var(--fill)); }
+.tr-badge--lg { width: 72px; height: 72px; }
+.tr-badge--lg .ico { width: 34px; height: 34px; stroke-width: 1.6; }
+
 /* One test: a column no wider than is easy to read */
 .tr-test { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--gap); max-width: 760px; }
-.tr-test > .mform__errors, .tr-test > .confirm, .tr-test > .sbar { margin: 0; }
-.tr-test :is(input, .mform__errors) { scroll-margin: 90px 0 120px; }
-.tr-intro p, .tr-intro li { max-width: 68ch; font-size: 15px; line-height: 1.55; }
-.tr-intro p { margin-top: 10px; }
-.tr-intro ul { display: grid; gap: 6px; margin: 10px 0 18px; padding-left: 22px; list-style: disc; }
-.tr-ask__head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; margin-bottom: 10px; }
-.tr-ask__head .card__title:focus-visible { outline-offset: 4px; border-radius: 6px; }
-.tr-ask__head span { font-size: 13px; color: var(--text-2); font-variant-numeric: tabular-nums; }
-.tr-bar { height: 6px; overflow: hidden; border-radius: 999px; background: var(--fill); }
-.tr-bar i { display: block; height: 100%; border-radius: inherit; background: var(--accent-ink); transition: width .3s var(--ease); }
-.tr-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; }
-.tr-foot span { font-size: 13px; color: var(--text-2); }
+.tr-test > .confirm, .tr-test > .sbar { margin: 0; }
+.tr-intro { display: grid; justify-items: start; gap: 14px; }
+.tr-intro p { max-width: 68ch; font-size: 15px; line-height: 1.55; }
+.tr-facts { display: grid; gap: 10px; margin-bottom: 6px; }
+.tr-facts li { display: flex; align-items: flex-start; gap: 10px; max-width: 68ch; font-size: 15px; line-height: 1.45; }
+.tr-facts .ico { margin-top: 1px; color: var(--ink, var(--text-2)); }
 
-/* A statement and its five marks, or a group of four statements with «most» and «least» beside each */
-.tq { min-width: 0; margin: 0; padding: 18px 0; border: 0; }
-.tq + .tq { border-top: 1px solid var(--sep); }
-.tq:last-child { padding-bottom: 4px; }
-/* A legend sits on its fieldset's top border unless floated: then the line between two statements stays a line */
-.tq__text { float: left; width: 100%; margin-bottom: 12px; padding: 0; font-size: 15.5px; font-weight: 600; line-height: 1.45; }
-.tq__text + * { clear: left; }
-.tq__n { color: var(--text-2); font-variant-numeric: tabular-nums; }
-.tq .field__error { margin-top: 8px; }
-.tq__marks { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
-.tq__mark, .tg__pick {
-  position: relative; display: grid; place-items: center; align-content: center; gap: 2px; min-height: 52px; padding: 6px 4px; border-radius: 14px;
-  background: var(--fill); text-align: center; cursor: pointer; transition: background .2s, box-shadow .2s;
+/* Taking it: where the person is, then one statement (or one group) to a screen. A new screen slides in from the side
+   it was asked from. */
+.tr-ask { scroll-margin-top: 90px; }
+/* Which statement of how many, in the test's hue, with a word of cheer on the way */
+.tr-ask__head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; min-height: 24px; margin-bottom: 10px; font-size: 14px; font-weight: 650; color: var(--ink, var(--text-2)); font-variant-numeric: tabular-nums; }
+.tr-ask__head > span { display: inline-flex; align-items: center; gap: 8px; }
+.tr-ask__head .ico { width: 18px; height: 18px; }
+.tr-bar { height: 8px; overflow: hidden; border-radius: 999px; background: var(--fill); }
+.tr-bar i { display: block; height: 100%; border-radius: inherit; background: var(--ink, var(--accent-ink)); transition: width .3s var(--ease); }
+.tr-step { display: grid; gap: 22px; padding-top: 28px; animation: tr-step .28s var(--ease) both; }
+.tr-step[data-back] { --from: -20px; }
+@keyframes tr-step { from { opacity: 0; translate: var(--from, 20px) 0; } }
+/* Three lines are kept for a statement, so the answers stay where they were from one statement to the next */
+.tr-step__text {
+  display: grid; align-content: center; min-height: calc(3 * 1.35em); max-width: 34ch; margin-inline: auto;
+  font-size: clamp(19px, .8vw + 14px, 24px); font-weight: 650; line-height: 1.35; letter-spacing: -.01em; text-align: center; text-wrap: balance;
 }
-.tq__mark:hover, .tg__pick:hover { background: var(--fill-2); }
-.tq__mark input, .tg__pick input { position: absolute; opacity: 0; pointer-events: none; }
-.tq__mark:has(input:checked), .tg__pick:has(input:checked) { background: var(--accent-soft); box-shadow: inset 0 0 0 2px var(--accent-ink); }
-.tq__mark:has(input:focus-visible), .tg__pick:has(input:focus-visible) { outline: 2.5px solid var(--accent-ink); outline-offset: 2px; }
-.tq__mark b { font-size: 16px; font-weight: 650; font-variant-numeric: tabular-nums; }
-.tq__mark small { font-size: 12px; line-height: 1.25; color: var(--text-2); }
-/* On the chosen one's tint the softer ink falls under 4.5:1 in the dark look */
-.tq__mark:has(input:checked) small { color: var(--text); }
-.tq__ends { display: none; justify-content: space-between; gap: 12px; margin-top: 6px; font-size: 12px; color: var(--text-2); }
-.tg { display: grid; }
-.tg li:first-child { padding-top: 0; }
-.tg li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px 16px; padding: 10px 0; font-size: 15px; line-height: 1.45; }
-.tg li + li { border-top: 1px dashed var(--sep); }
-.tg__picks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
-.tg__pick { min-height: 40px; padding: 6px 14px; font-size: 13.5px; font-weight: 600; white-space: nowrap; }
+.tr-step__ask { display: flex; align-items: center; gap: 12px; min-height: 52px; font-size: clamp(17px, .5vw + 14px, 20px); font-weight: 650; line-height: 1.3; letter-spacing: -.01em; }
+/* The page takes the keyboard to a new screen's heading, for it to be read out; a heading is nothing to press */
+.tr-step :is(.tr-step__text, .tr-step__ask):focus { outline: none; }
+.tr-step__hint { font-size: 13px; color: var(--text-2); }
+.tr-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; min-height: 42px; margin-top: 22px; }
+.tr-foot__next { margin-left: auto; }
+.tr-foot__keys { display: inline-flex; align-items: center; gap: 6px; margin-inline: auto; font-size: 13px; color: var(--text-2); }
+.tr-foot__keys .ico { width: 16px; height: 16px; }
 
-/* The result: each trait's points on a bar with what the trait is, then what AI made of them */
+/* A statement's five marks and a group's four statements are to press: the glass buttons' own look, large */
+.tq__mark, .tg__card {
+  border-radius: var(--r-md); background: linear-gradient(180deg, var(--gel-hi), var(--gel-lo));
+  box-shadow: inset 0 1px 1px var(--gel-rim), inset 0 -1px 2px var(--gel-under), inset 0 0 0 .5px var(--gel-edge), 0 4px 10px -6px rgb(10 20 60 / .3);
+  transition: background .2s, box-shadow .2s, translate .25s var(--ease);
+}
+/* The five marks, the two ends larger; chosen, a mark fills with its hue */
+.tq__marks { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+.tq__mark { display: grid; justify-items: center; align-content: start; gap: 6px; padding: 16px 4px 12px; text-align: center; }
+.tq__mark .tr-badge { width: 48px; height: 48px; margin-block: 4px; background: var(--tint-2, var(--fill-2)); transition: color .2s, background .2s; }
+.tq__mark .ico { width: 22px; height: 22px; stroke-width: 2.2; }
+.tq__mark:is(:first-child, :last-child) .tr-badge { width: 56px; height: 56px; margin-block: 0; }
+.tq__mark:is(:first-child, :last-child) .ico { width: 28px; height: 28px; stroke-width: 2.5; }
+.tq__mark b { font-size: 13.5px; font-weight: 600; line-height: 1.25; }
+.tq__mark small { font-size: 12px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.tq__mark[aria-pressed="true"] { background: var(--tint, var(--fill-2)); box-shadow: inset 0 0 0 2px var(--ink, var(--text)), 0 4px 10px -6px rgb(10 20 60 / .3); }
+.tq__mark[aria-pressed="true"] .tr-badge { color: var(--glass-solid); background: var(--ink, var(--text)); animation: tr-pop .3s var(--ease); }
+/* On the chosen one's tint the softer ink falls under 4.5:1 in the dark look */
+.tq__mark[aria-pressed="true"] small { color: var(--text); }
+@keyframes tr-pop { 40% { scale: 1.14; } }
+
+/* A group's four statements, each a card to press; a picked one wears what it was picked as on its top edge, so
+   nothing moves under the finger when it is picked */
+.tg { display: grid; gap: 12px; }
+.tg__card { position: relative; display: block; width: 100%; min-height: 56px; padding: 16px; font-size: 15.5px; line-height: 1.45; text-align: left; }
+.tg__card[aria-pressed="true"] { background: var(--tint); box-shadow: inset 0 0 0 2px var(--ink), 0 4px 10px -6px rgb(10 20 60 / .3); }
+/* Both picked: the other two lie flat, as nothing more is to pick */
+.tg__card[aria-disabled="true"] { background: var(--fill); box-shadow: none; cursor: default; }
+.tg__as {
+  position: absolute; top: -11px; right: 14px; display: inline-flex; align-items: center; gap: 5px; padding: 1px 10px 1px 8px; border-radius: 999px;
+  font-size: 12.5px; font-weight: 650; line-height: 20px; color: var(--glass-solid); background: var(--ink); animation: tr-pop .3s var(--ease);
+}
+.tg__as .ico { width: 14px; height: 14px; stroke-width: 2.4; }
+@media (hover: hover) {
+  .tq__mark:hover, .tg__card:not([aria-disabled="true"]):hover { translate: 0 -2px; }
+  .tq__mark:not([aria-pressed="true"]):hover, .tg__card:not([aria-pressed="true"], [aria-disabled="true"]):hover { background: linear-gradient(180deg, var(--gel-hi), var(--gel-hi)); }
+}
+
+/* All answered, and a test the person has taken: said in the middle of its card */
+.tr-end { display: grid; justify-items: center; gap: 12px; text-align: center; }
+.tr-end p { max-width: 46ch; font-size: 15px; line-height: 1.5; color: var(--text-2); }
+.tr-end .tr-step__text { min-height: 0; }
+.tr-end__do { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 6px; }
+.tr-step.tr-end { padding-bottom: 12px; }
+.tr-result.tr-end { padding-block: 28px; }
+
+/* Someone's result: each trait's points on a bar in its hue, with what the trait is; then what AI made of them */
 .tr-scores { display: grid; gap: 18px; margin-top: 14px; }
-.tr-scores li { display: grid; gap: 6px; }
+.tr-scores li { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: 12px; }
+.tr-scores li > div { display: grid; gap: 6px; }
+.tr-scores .tr-bar i { background: var(--ink, var(--accent-ink)); }
 .tr-score { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 12px; }
 .tr-score b { font-size: 15px; font-weight: 650; }
 .tr-score span { font-size: 13.5px; font-weight: 600; color: var(--text-2); font-variant-numeric: tabular-nums; }
 .tr-scores p { max-width: 68ch; font-size: 13.5px; line-height: 1.45; color: var(--text-2); }
-.tr-ai .card__title { display: flex; align-items: center; gap: 8px; }
+.tr-ai .card__title { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
 .tr-ai .card__title .ico { color: var(--accent-ink); }
 .tr-ai h3 { margin-top: 16px; font-size: 14px; font-weight: 650; color: var(--text-2); }
 .tr-ai .tr-wait { padding: 4px 0; }
 .tr-ai__no { display: grid; justify-items: start; gap: 10px; font-size: 14.5px; }
 @media (max-width: 600px) {
-  .tr-test :is(input, .mform__errors) { scroll-margin: calc(72px + env(safe-area-inset-top, 0px)) 0 calc(120px + env(safe-area-inset-bottom, 0px)); }
-  /* Five words do not fit in a row: the numbers stay, and the two ends are named under them */
-  .tq__mark small { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-  .tq__ends { display: flex; }
-  .tg li { grid-template-columns: minmax(0, 1fr); }
-  .tg__pick { min-height: 44px; }
+  /* The card comes up under the top row and ends above the bottom one; the column is tall enough for it to come up */
+  .tr-ask { scroll-margin: calc(72px + env(safe-area-inset-top, 0px)) 0 calc(96px + env(safe-area-inset-bottom, 0px)); }
+  .tr-test:has(.tr-ask) { align-content: start; min-height: calc(100dvh - 72px - env(safe-area-inset-top, 0px)); }
+  .tr-step { gap: 16px; padding-top: 18px; }
+  /* Five words do not fit in a row: the marks stand one under another, each with its word */
+  .tq__marks { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  .tq__mark { grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; justify-items: start; gap: 12px; min-height: 52px; padding: 6px 16px 6px 8px; text-align: left; }
+  .tq__mark .tr-badge, .tq__mark:is(:first-child, :last-child) .tr-badge { width: 40px; height: 40px; margin-block: 0; }
+  .tq__mark .ico { width: 20px; height: 20px; }
+  .tq__mark:is(:first-child, :last-child) .ico { width: 24px; height: 24px; }
+  .tq__mark b { font-size: 15px; }
+  .tq__mark small { font-size: 13px; }
+  .tr-foot { margin-top: 16px; }
+}
+/* The narrowest phones: the longest statement takes four lines, and the word of cheer would take a line of its own */
+@media (max-width: 380px) {
+  .tr-step__text { min-height: calc(4 * 1.35em); font-size: 17px; }
+  .tr-ask__head > span + span { display: none; }
+}
+/* The keys are a desk's: not said where there is no keyboard to hand */
+@media (max-width: 600px), (hover: none) {
+  .tr-foot__keys { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .tr-bar i, .tq__mark, .tg__pick { transition: none; }
+  .tr-bar i, .tq__mark, .tq__mark .tr-badge, .tg__card { transition: none; }
+  .tr-step, .tq__mark[aria-pressed="true"] .tr-badge, .tg__as { animation: none; }
+  .tq__mark:hover, .tg__card:hover { translate: none; }
 }
