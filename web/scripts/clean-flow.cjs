@@ -293,6 +293,23 @@ const TWO = [...ONE, { id: 78, name: 'Хоёр дахь байгууллага �
   ok(placed?.company === two.id && s.company === two.id && p.url().endsWith(`#hr-${placed.id}`), `saved in the ХХК chosen, which opens with the new employee${placed ? '' : ': ' + (await p.locator('.mform__errors li').allInnerTexts()).join(' | ')}`);
   ok((await p.locator('.island__msg').first().innerText().catch(() => '')).includes(`Компани солигдлоо: ${two.name}.`), 'and says the ХХК changed');
 
+  // ---- Хэрэглэгч нэмэх: the ХХК is chosen on the form too (docs/decisions.md, 2026-12-13)
+  await pickCompany(one); await go('admin'); await p.getByRole('button', { name: 'Хэрэглэгч нэмэх' }).first().click(); await wait(600);
+  ok((await p.locator('#inv-company option').allInnerTexts()).join('|') === `${one.name}|${two.name}` && await p.locator('#inv-company').inputValue() === one.id, 'with two ХХК the add-user form offers both, the open one chosen');
+  const oneTeams = await p.locator('#inv-team option').allInnerTexts();
+  await p.locator('#inv-company').selectOption(two.id); await wait(200);
+  const twoTeams = await p.locator('#inv-team option').allInnerTexts();
+  ok(!oneTeams.includes('Уурхай') && twoTeams.includes('Уурхай') && await p.locator('#inv-team').inputValue() === twoTeams[0], `choosing the other ХХК brings its departments (${twoTeams.join(', ')})`);
+  await p.locator('#inv-given').fill('Бат'); await p.locator('#inv-family').fill('Дорж'); await p.locator('#inv-email').fill('bat@turshilt.mn');
+  await p.locator('#inv-team').selectOption('Уурхай'); await p.locator('#inv-phone').fill('88110066'); await p.locator('#inv-password').fill('Turshilt2026');
+  await p.getByRole('button', { name: 'Нэмэх', exact: true }).click(); await wait(900);
+  s = await st();
+  const joined = s.people.find(x => x.given === 'Бат' && x.family === 'Дорж');
+  ok(joined?.companies.join() === two.id && Object.keys(joined.account.access).join() === two.id && joined.team === 'Уурхай' && s.company === two.id, 'the user is in the ХХК chosen, with rights there only, and it opens');
+  const told = await p.locator('.island__msg').first().innerText().catch(() => '');
+  ok(told.includes('Д.Бат нэмэгдлээ.') && told.includes(`Компани солигдлоо: ${two.name}.`), `and says so, and that the ХХК changed («${told}»)`);
+  ok((await p.locator('.adm-table').innerText()).includes('Д.Бат'), 'the new user is in its Удирдлага list');
+
   // ---- A browser that still holds the example data
   const old = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   const kept = JSON.stringify({ version: 1, me: 'u1', people: [{ id: 'u1', given: 'Хуучин' }], mark: 'хөндөж болохгүй' });

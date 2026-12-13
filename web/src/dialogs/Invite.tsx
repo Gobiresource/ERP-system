@@ -1,28 +1,41 @@
-// A new person in the ХХК (Баг, Удирдлага): who they are, the phone number and first password they sign in with, and
-// their rights here. Only an admin of the ХХК adds people; the password is kept only as its hash (lib/access.ts). With a
-// server nobody gives a password: the person gets a sign-in link and makes their own (docs/decisions.md, 2026-11-16).
+// A new person in an ХХК (Баг, Удирдлага): who they are, the phone number and first password they sign in with, and
+// their rights there. Only an admin of the ХХК adds people; the password is kept only as its hash (lib/access.ts). With
+// a server nobody gives a password: the person gets a sign-in link and makes their own (docs/decisions.md, 2026-11-16).
 import { useState } from 'react'
-import { actions, getState, scoped, useApp } from '../lib/store'
-import { closeOnly, open, toast } from '../lib/ui'
+import { actions, getState, useApp } from '../lib/store'
+import { closeOnly, open, setActAs, toast } from '../lib/ui'
 import { joinUrl, link } from '../lib/sync'
-import { PHONE_FORMAT, PHONE_TAKEN, PRESETS, isPhone, loginKey, strongEnough } from '../lib/access'
+import { PHONE_FORMAT, PHONE_TAKEN, PRESETS, accessOf, isPhone, loginKey, strongEnough } from '../lib/access'
 import { collator, short } from '../lib/format'
+import type { Id, State } from '../lib/types'
 import { Field, FormSheet, fieldAria, type Errors } from '../ui/FormSheet'
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 /** The choice of Хэлтэс that asks for a new one's name */
 const NEW = '+'
+/** An ХХК's departments so far: those its people are in, and those of Хүний нөөц → Бүтэц */
+const teamsOf = (s: State, co: Id) =>
+  [...new Set([...s.people.filter(p => p.companies.includes(co)).map(p => p.team), ...s.departments.filter(d => d.company === co).map(d => d.name)])].filter(Boolean).sort(collator.compare)
 
 export function Invite() {
   const s = useApp()
-  // The ХХК's departments so far: those its people are in, and those of Хүний нөөц → Бүтэц
-  const teams = [...new Set([...scoped(s).people.map(p => p.team), ...s.departments.filter(d => d.company === s.company).map(d => d.name)])].filter(Boolean).sort(collator.compare)
+  // Any ХХК the person is an admin of, picked here, not only the one open (the owner's wish, docs/decisions.md, 2026-12-13)
+  const choices = s.companies.filter(c => accessOf(s, s.me, c.id).admin)
+  const [co, setCo] = useState(s.company)
+  const teams = teamsOf(s, co)
   const [f, setF] = useState({ given: '', family: '', email: '', role: '', team: teams[0] ?? NEW, newTeam: '', phone: '', password: '', preset: 'staff' })
   const [errors, setErrors] = useState<Errors>({})
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => {
     const v = e.target.value
     setF(x => ({ ...x, [k]: v }))
     if (errors[`inv-${k}`]) setErrors(({ [`inv-${k}`]: _, ...rest }) => rest)
+  }
+  /** Another ХХК: its departments to choose from */
+  const pick = (e: { target: { value: string } }) => {
+    const next = e.target.value
+    setCo(next)
+    setF(x => ({ ...x, team: teamsOf(s, next)[0] ?? NEW }))
+    setErrors(({ 'inv-newTeam': _, ...rest }) => rest)
   }
 
   const submit = () => {
@@ -43,16 +56,27 @@ export function Invite() {
     setErrors(e)
     if (Object.keys(e).length) return false
     const access = PRESETS.find(p => p.key === f.preset)!.access
-    actions.invite({ given: f.given.trim(), family: f.family.trim(), email: f.email.trim(), role: f.role.trim() || 'Ажилтан', team }, login, f.password, { ...access })
-      .then(p => (!p ? toast('Танд хэрэглэгч нэмэх эрх алга.', { kind: 'warn' }) : 'error' in p ? toast(p.error, { kind: 'warn' })
-        : p.link ? open({ kind: 'signinLink', id: p.id, url: joinUrl(p.link) }) : toast(`${short(p)} нэмэгдлээ. ${login} дугаар, түр нууц үгээрээ нэвтэрнэ.`)))
+    const company = s.companies.find(c => c.id === co)!
+    actions.invite({ given: f.given.trim(), family: f.family.trim(), email: f.email.trim(), role: f.role.trim() || 'Ажилтан', team }, login, f.password, { ...access }, co)
+      .then(p => {
+        if (!p || 'error' in p) return toast(p ? p.error : 'Танд хэрэглэгч нэмэх эрх алга.', { kind: 'warn' })
+        // The person is in the chosen ХХК's lists: the app goes there, as from the ХХК switcher
+        const moved = co !== getState().company
+        if (moved) { setActAs(null); actions.switchCompany(co) }
+        const switched = `Компани солигдлоо: ${company.name}.`
+        if (p.link) {
+          open({ kind: 'signinLink', id: p.id, url: joinUrl(p.link) })
+          if (moved) toast(switched, { kind: 'info' })
+        } else toast(`${short(p)} нэмэгдлээ. ${login} дугаар, түр нууц үгээрээ нэвтэрнэ.${moved ? ` ${switched}` : ''}`)
+      })
     return true
   }
+  const where = choices.length > 1 ? 'сонгосон компанид' : 'энэ ХХК-д'
 
   return (
     // The link window may open before this one has finished sliding away: closing this must not close that
     <FormSheet title="Хэрэглэгч нэмэх" submit="Нэмэх" onSubmit={submit} onClose={() => closeOnly('invite')} errors={errors}
-      sub={link.on ? 'Шинэ хэрэглэгч энэ ХХК-д нэмэгдэнэ. Дараа нь үүсэх холбоосыг хэрэглэгчид илгээнэ үү: хэрэглэгч нууц үгээ өөрөө үүсгээд нэвтэрнэ.' : 'Шинэ хэрэглэгч энэ ХХК-д нэмэгдэж, доорх утасны дугаар, нууц үгээр нэвтэрнэ.'}>
+      sub={link.on ? `Шинэ хэрэглэгч ${where} нэмэгдэнэ. Дараа нь үүсэх холбоосыг хэрэглэгчид илгээнэ үү: хэрэглэгч нууц үгээ өөрөө үүсгээд нэвтэрнэ.` : `Шинэ хэрэглэгч ${where} нэмэгдэж, доорх утасны дугаар, нууц үгээр нэвтэрнэ.`}>
       <Field id="inv-given" label="Нэр" error={errors['inv-given']}>
         <input {...fieldAria('inv-given', errors['inv-given'])} value={f.given} onChange={set('given')} autoComplete="off" placeholder="Сараа" data-autofocus />
       </Field>
@@ -62,6 +86,13 @@ export function Invite() {
       <Field id="inv-email" label="Имэйл" error={errors['inv-email']} wide>
         <input {...fieldAria('inv-email', errors['inv-email'])} type="email" inputMode="email" value={f.email} onChange={set('email')} autoComplete="off" placeholder="saraa@example.mn" />
       </Field>
+      {choices.length > 1 && (
+        <Field id="inv-company" label="Компани" hint="Эрх зөвхөн энэ компанид хамаарна. Бусад компанийг дараа нь хэрэглэгчийн хуудасны «Харьяалагдах компаниуд»-аас нэмнэ." wide>
+          <select {...fieldAria('inv-company', undefined, true)} value={co} onChange={pick}>
+            {choices.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+          </select>
+        </Field>
+      )}
       <Field id="inv-role" label="Албан тушаал" optional>
         <input id="inv-role" value={f.role} onChange={set('role')} placeholder="Нягтлан бодогч" />
       </Field>

@@ -306,6 +306,22 @@ async function up(url) {
   ok(rows.people[nominId].companies.includes(co2) && rows.people[nominId].account.access[co2].docsEdit, 'Undo restores the membership and its previous rights');
   await coBox.uncheck(); await a.wait(1500); await b.sync();
 
+  // ---- Хэрэглэгч нэмэх into the second ХХК, chosen on the form (docs/decisions.md, 2026-12-13)
+  await a.go('admin'); await a.p.getByRole('button', { name: 'Хэрэглэгч нэмэх' }).first().click(); await a.wait(600);
+  ok((await a.p.locator('#inv-company option').allInnerTexts()).length === 2 && await a.p.locator('#inv-company').inputValue() === co, 'with two ХХК the add-user form offers both, the open one chosen');
+  await a.p.locator('#inv-company').selectOption(co2); await a.wait(200);
+  await a.p.locator('#inv-given').fill('Ганаа'); await a.p.locator('#inv-family').fill('Бат'); await a.p.locator('#inv-email').fill('ganaa@turshilt.mn');
+  await a.p.locator('#inv-team').selectOption({ label: 'Шинэ хэлтэс…' }); await a.p.locator('#inv-newTeam').fill('Уурхай');
+  await a.p.locator('#inv-phone').fill('88110077');
+  await a.p.getByRole('button', { name: 'Нэмэх', exact: true }).click();
+  await a.p.waitForSelector('#sl-url', { timeout: 20000 });
+  rows = await a.rows();
+  const ganaa = Object.values(rows.people).find(x => x?.given === 'Ганаа');
+  ok(ganaa?.companies.join() === co2 && Object.keys(ganaa.account.access).join() === co2 && (await a.p.locator('.brand__name').innerText()).includes('Хоёрдугаар'), 'the server adds them to the ХХК chosen, with rights there only, and the app moves there with their link open');
+  ok((await a.p.locator('.island__msg').first().innerText().catch(() => '')).includes('Компани солигдлоо: Хоёрдугаар ХХК.'), 'and says the ХХК changed');
+  await a.p.keyboard.press('Escape'); await a.wait(500);
+  await a.p.locator('button.brand').click(); await a.p.getByRole('menuitemradio', { name: 'Туршилт ХХК' }).click(); await a.wait(600);
+
   // ---- A project's milestones (Үе шат): added, changed and taken away on its page, by anyone on the project
   await a.go('projects');
   await a.p.getByRole('button', { name: 'Шинэ төсөл' }).first().click(); await a.wait(600);
