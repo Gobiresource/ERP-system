@@ -40,6 +40,7 @@ label.cell__text { cursor: pointer; }
 .cell__btn:hover .cell__chev { color: var(--text-2); transform: translateX(3px); }
 .cell__btn--danger b { color: var(--bad-ink); }
 .cell__err { flex-basis: 100%; font-size: 13px; font-weight: 600; text-align: right; color: var(--bad-ink); }
+.cell--block .cell__err { text-align: left; }
 
 .me-card { display: flex; align-items: center; gap: 18px; margin-bottom: 2px; padding: 10px 0 16px; border-bottom: 1px solid var(--sep); }
 .me-card .av { box-shadow: 0 0 0 3px var(--av-ring), var(--shadow-lift); }
@@ -52,6 +53,9 @@ label.cell__text { cursor: pointer; }
 .avpick__opt .av { transition: transform .3s var(--spring); }
 .avpick__opt:hover .av { transform: scale(1.08); }
 .avpick__opt[aria-pressed="true"] .av { outline: 2.5px solid var(--accent-ink); outline-offset: 2.5px; }
+/* Зураг оруулах: an empty circle to put one's own photo in */
+.avpick__add { border: 1.5px dashed var(--text-3); background: none; color: var(--text-2); }
+.avpick__add .ico { width: 18px; height: 18px; }
 .cell__input {
   flex: 160px; width: auto; min-width: 0; max-width: 300px; min-height: 40px; padding: 8px 12px; border: 0; border-radius: 12px;
   background: none; color: var(--text-2); font-size: 15px; text-align: right; transition: background .2s, color .2s, box-shadow .2s;

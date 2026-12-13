@@ -7,17 +7,14 @@ import { useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import { LoaderCircle, Rocket } from 'lucide-react'
 import '../styles/screens/login.css'
 import { actions } from '../lib/store'
-import { loginKey, strongEnough } from '../lib/access'
+import { isPhone, loginKey, strongEnough } from '../lib/access'
 import { enter } from '../lib/auth'
 import { link } from '../lib/sync'
 import { Wallpaper } from '../shell/Wallpaper'
 import { Field, fieldAria, type Errors } from '../ui/FormSheet'
 
-/** Latin letters, figures, dot, dash and underscore: what a login may be (as in dialogs/Invite.tsx) */
-const LOGIN = /^[a-z0-9._-]{3,32}$/
-
 export default function Setup() {
-  const [f, setF] = useState({ company: '', family: '', given: '', role: '', login: '', password: '', again: '', code: '' })
+  const [f, setF] = useState({ company: '', family: '', given: '', role: '', phone: '', password: '', again: '', code: '' })
   const [errors, setErrors] = useState<Errors>({})
   const [busy, setBusy] = useState(false)
   const summary = useRef<HTMLDivElement>(null)
@@ -34,12 +31,12 @@ export default function Setup() {
     e.preventDefault()
     if (busy) return
     const err: Errors = {}
-    const name = loginKey(f.login)
+    const phone = loginKey(f.phone)
     if (!f.company.trim()) err['su-company'] = 'ХХК-ийн нэрийг бичнэ үү.'
     if (!f.family.trim()) err['su-family'] = 'Эцэг/эхийн нэрийг бичнэ үү.'
     if (!f.given.trim()) err['su-given'] = 'Нэрийг бичнэ үү.'
-    if (!name) err['su-login'] = 'Нэвтрэх нэрийг бичнэ үү.'
-    else if (!LOGIN.test(name)) err['su-login'] = 'Нэвтрэх нэр латин үсэг, тоотой, 3-аас 32 тэмдэгт байх ёстой.'
+    if (!phone) err['su-phone'] = 'Утасны дугаараа бичнэ үү.'
+    else if (!isPhone(phone)) err['su-phone'] = 'Утасны дугаараа 8 оронтой тоогоор бичнэ үү, жишээ нь 99112233.'
     if (!f.password) err['su-password'] = 'Нууц үгээ бичнэ үү.'
     else if (!strongEnough(f.password)) err['su-password'] = 'Нууц үг 8-аас доошгүй тэмдэгттэй, үсэг, тоо хоёулаа орсон байх ёстой.'
     else if (f.again !== f.password) err['su-again'] = 'Нууц үг таарахгүй байна.'
@@ -47,7 +44,7 @@ export default function Setup() {
     setErrors(err)
     if (Object.keys(err).length) return setShown(n => n + 1)
     setBusy(true)
-    const me = await actions.setUp(f.company.trim(), { given: f.given.trim(), family: f.family.trim(), role: f.role.trim() || 'Захирал' }, name, f.password, f.code)
+    const me = await actions.setUp(f.company.trim(), { given: f.given.trim(), family: f.family.trim(), role: f.role.trim() || 'Захирал' }, phone, f.password, f.code)
     if (me && 'error' in me) {
       // The server said no: a wrong code is the code field's to fix, anything else the form's
       setBusy(false)
@@ -91,8 +88,8 @@ export default function Setup() {
             <Field id="su-role" label="Албан тушаал" optional wide>
               <input id="su-role" value={f.role} onChange={put('role')} autoComplete="organization-title" />
             </Field>
-            <Field id="su-login" label="Нэвтрэх нэр" hint="Латин үсэг, тоо. Том, жижиг үсэг ялгахгүй." error={errors['su-login']} wide>
-              <input {...fieldAria('su-login', errors['su-login'], true)} value={f.login} onChange={put('login')} autoComplete="username" autoCapitalize="none" spellCheck={false} />
+            <Field id="su-phone" label="Утасны дугаар" hint="Системд энэ дугаараар нэвтэрнэ." error={errors['su-phone']} wide>
+              <input {...fieldAria('su-phone', errors['su-phone'], true)} inputMode="tel" value={f.phone} onChange={put('phone')} autoComplete="username" spellCheck={false} />
             </Field>
             <Field id="su-password" label="Нууц үг" hint="8-аас доошгүй тэмдэгт, үсэг, тоо хоёулаа орно." error={errors['su-password']}>
               <input {...fieldAria('su-password', errors['su-password'], true)} type="password" value={f.password} onChange={put('password')} autoComplete="new-password" spellCheck={false} />
@@ -112,7 +109,7 @@ export default function Setup() {
           </button>
           <p className="login__note">
             {link.on
-              ? 'Өгөгдөл сервер дээр хадгалагдана. Таны нэмсэн хүн бүр өөрийн нэвтрэх нэр, нууц үгээр аль ч компьютер, утаснаас нэвтэрнэ.'
+              ? 'Өгөгдөл сервер дээр хадгалагдана. Таны нэмсэн хүн бүр утасны дугаар, нууц үгээрээ аль ч компьютер, утаснаас нэвтэрнэ.'
               : 'Туршилтын хувилбарт өгөгдөл зөвхөн энэ хөтөч дээр хадгалагдана. Өөр компьютер, утсан дээр харагдахгүй.'}
           </p>
         </form>

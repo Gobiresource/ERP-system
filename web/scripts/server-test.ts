@@ -225,6 +225,9 @@ async function main() {
   ok(r.status === 403, 'a person without the right adds nobody')
   ok(staff.ids('people').join() === 'u2,u3,u5' && hr.ids('people').join() === 'u2,u3,u5', 'everyone of the ХХК sees its people, but not the system admin: the owner\'s own way in')
   ok((await admin.pull()).status === 200 && admin.ids('people').join() === 'u1,u2,u3,u5', 'the system admin sees everyone')
+  const loginOf = (b: Browser, id: string) => b.get<Person>('people', id)?.account?.login
+  ok(loginOf(staff, 'u3') === 'staff' && loginOf(staff, 'u2') === '' && loginOf(hr, 'u3') === '' && loginOf(admin, 'u2') === 'keeper',
+    'a login, now the phone number, goes only to its person and whoever manages their account (docs/decisions.md, 2026-12-13)')
   r = await staff.edit<Person>('people', 'u3', p => ({ ...p, account: { ...p.account!, access: { c1: preset('director') } } }))
   ok(r.j.refused.length === 1 && !staff.get<Person>('people', 'u3')?.account?.access.c1.admin, 'nobody gives themself rights; the record comes back as it is')
   r = await staff.edit<Person>('people', 'u3', p => ({ ...p, account: { ...p.account!, sysadmin: true } }))
@@ -241,12 +244,17 @@ async function main() {
   r = await admin.edit<Person>('people', 'u1', p => ({ ...p, account: { ...p.account!, active: false } }))
   ok(r.j.refused[0]?.[2] === 'Өөрийгөө идэвхгүй болгох боломжгүй.', 'nobody stops themself from signing in')
   r = await admin.edit<Person>('people', 'u5', p => ({ ...p, account: { ...p.account!, login: 'keeper' } }))
-  ok(r.j.refused[0]?.[2] === 'Энэ нэвтрэх нэр өөр хүнд бүртгэлтэй байна.', "a login is not renamed to someone else's")
+  ok(r.j.refused[0]?.[2] === 'Энэ утасны дугаар өөр хүнд бүртгэлтэй байна.', "a login is not renamed to someone else's")
   r = await admin.edit<Person>('people', 'u5', p => ({ ...p, account: { ...p.account!, login: 'renamed' } }))
   const fake = new Browser(env)
   ok(r.j.refused.length === 0 && (await fake.login('fake', 'pass1234')).status === 401 && (await fake.login('renamed', 'pass1234')).status === 200, 'renamed, the person signs in with the new login only')
   r = await admin.edit<Person>('people', 'u5', p => ({ ...p, account: { ...p.account!, active: false } }))
   ok(r.j.refused.length === 0 && (await fake.pull()).status === 401 && (await fake.login('renamed', 'pass1234')).status === 403, 'made inactive, they are signed out at once and cannot sign in')
+  r = await invite(admin, person('u40', 'Утастай', 'c1', '88110066', NO_ACCESS))
+  ok(r.status === 200 && (await new Browser(env).login('88110066', 'pass1234')).status === 200, 'a phone number signs in as a login of the time before does')
+  await admin.pull()
+  r = await admin.edit<Person>('people', 'u40', p => ({ ...p, account: { ...p.account!, login: '9911 22' } }))
+  ok(r.j.refused[0]?.[2] === 'Утасны дугаарыг 8 оронтой тоогоор бичнэ үү, жишээ нь 99112233.', 'a number in a shape no login has is refused, said in phone words')
 
   console.log('Passwords')
   r = await staff.call('POST', 'password', { who: 'u3', salt: SALT, hash: hashOf('newpass99'), old: hashOf('wrong') })

@@ -3,6 +3,7 @@
 // change it is server/rules.ts's to say.
 import { all, type Db, type Row, type Stmt } from './db.ts'
 import { NO, ORG, cols, ctxOf, may, scopeOf, see, type Ctx, type Org } from './rules.ts'
+import { PHONE_TAKEN } from '../src/lib/access.ts'
 import { apply, safe, type Op } from '../src/lib/patch.ts'
 import { TABLES, idOf, isList, isTable, type Table } from '../src/lib/tables.ts'
 import type { Chat, Id, Person } from '../src/lib/types.ts'
@@ -123,8 +124,9 @@ async function sideOf(db: Db, c: Table, id: Id, old: unknown, next: unknown): Pr
   if (c === 'people' && old && next) {
     const [a, b] = [(old as Person).account, (next as Person).account]
     if (a && b && a.login !== b.login) {
-      // The login is what the person signs in with (accounts): it changes there with the record, and stays one person's
-      if ((await all(db, `SELECT 1 FROM accounts WHERE login = ? AND person != ?`, b.login, id)).length) return { stmts, why: 'Энэ нэвтрэх нэр өөр хүнд бүртгэлтэй байна.' }
+      // The login (the phone number) is what the person signs in with (accounts): it changes there with the record, and
+      // stays one person's
+      if ((await all(db, `SELECT 1 FROM accounts WHERE login = ? AND person != ?`, b.login, id)).length) return { stmts, why: PHONE_TAKEN }
       stmts.push(db.prepare(`UPDATE accounts SET login = ? WHERE person = ?`).bind(b.login, id))
     }
     // Stopped from signing in: signed out everywhere at once

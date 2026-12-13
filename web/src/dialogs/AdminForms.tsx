@@ -4,7 +4,7 @@ import { useRef, useState } from 'react'
 import type { Id } from '../lib/types'
 import { actions, useApp } from '../lib/store'
 import { close, toast } from '../lib/ui'
-import { strongEnough } from '../lib/access'
+import { isPhone, strongEnough } from '../lib/access'
 import { short } from '../lib/format'
 import { Field, FormSheet, fieldAria, type Errors } from '../ui/FormSheet'
 
@@ -45,7 +45,7 @@ export function SigninLink({ id, url }: { id: Id; url: string }) {
   return (
     <FormSheet title="Нэвтрэх холбоос" sub={p ? short(p) : undefined} submit="Хуулах" onSubmit={copy} onClose={close} errors={{}}>
       <Field id="sl-url" label="Холбоос" wide
-        hint={`Холбоосыг тухайн хүнд Messenger, имэйл зэргээр илгээнэ үү. Хэрэглэгч холбоосоор орж нууц үгээ өөрөө үүсгээд «${p?.account?.login ?? ''}» нэвтрэх нэрээр нэвтэрнэ. Холбоос 7 хоногийн дотор нэг удаа ажиллана. Шинэ холбоос үүсгэвэл өмнөх нь хүчингүй болно.`}>
+        hint={`Холбоосыг тухайн хүнд Messenger, имэйл зэргээр илгээнэ үү. Хэрэглэгч холбоосоор орж нууц үгээ өөрөө үүсгээд ${isPhone(p?.account?.login ?? '') ? `${p!.account!.login} дугаараар` : `«${p?.account?.login ?? ''}» нэвтрэх нэрээр`} нэвтэрнэ. Холбоос 7 хоногийн дотор нэг удаа ажиллана. Шинэ холбоос үүсгэвэл өмнөх нь хүчингүй болно.`}>
         <input id="sl-url" ref={field} value={url} readOnly onFocus={e => e.target.select()} spellCheck={false} data-autofocus />
       </Field>
     </FormSheet>

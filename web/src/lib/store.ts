@@ -9,7 +9,7 @@ import { seedDocs } from './docs'
 import { seedChats } from './chat'
 import { REVIEW, STAGE, canEdit, clausesFor, deciders, reviewsOf, rolesOf, seedContracts } from './contracts'
 import { bandOf, dueOf, empOf, findReport, kpiOf, managerOf, mayScore, nextMonth, seedReports, seesAll, total } from './reports'
-import { NO_ACCESS, PRESETS, accessOf, demoAccounts, hashOf, loginKey, managesAccount, managesCompanies, newSalt, withDocRights } from './access'
+import { NO_ACCESS, PHONE_TAKEN, PRESETS, accessOf, demoAccounts, hashOf, loginKey, managesAccount, managesCompanies, newSalt, withDocRights } from './access'
 import { companyMark, today } from './format'
 import { docTypesFor } from './seedHr'
 import { seedLessons, teaches } from './training'
@@ -406,11 +406,11 @@ export const actions = {
     }) }))
     return true
   },
-  /** Renames the login, or stops and lets again someone signing in; never oneself */
+  /** A new phone number (login) to sign in with, or stops and lets again someone signing in; never oneself */
   setAccount(who: Id, patch: Partial<Pick<Account, 'login' | 'active'>>): string | null {
     if (!manages(who)) return 'Танд энэ хэрэглэгчийг өөрчлөх эрх алга.'
     if (patch.active === false && who === state.me) return 'Өөрийгөө идэвхгүй болгох боломжгүй.'
-    if (patch.login !== undefined && !loginFree(patch.login, who)) return 'Энэ нэвтрэх нэр өөр хүнд бүртгэлтэй байна.'
+    if (patch.login !== undefined && !loginFree(patch.login, who)) return PHONE_TAKEN
     editAccount(who, { ...patch, ...(patch.login !== undefined ? { login: loginKey(patch.login) } : {}) })
     return null
   },
@@ -449,11 +449,12 @@ export const actions = {
   logFocus: (minutes: number) => set(s => ({ ...s, focusLog: [...s.focusLog, { at: new Date().toISOString(), minutes, who: s.me }] })),
 
   // Human resources
-  addEmployee(e: Omit<Employee, 'id' | 'company' | 'moves' | 'files' | 'hue'>) {
-    if (!mayEditHr()) return null
+  /** A new employee of the ХХК: the one open, or any other whose HR records the person keeps (screens/hr/EmployeeForm.tsx) */
+  addEmployee(e: Omit<Employee, 'id' | 'company' | 'moves' | 'files' | 'hue'>, company = state.company) {
+    if (!accessOf(state, state.me, company).hrEdit) return null
     const hues = ['blue', 'purple', 'pink', 'orange', 'green', 'teal', 'indigo'] as const
     const note = state.positions.find(p => p.id === e.position)?.name
-    const emp: Employee = { ...e, id: uid('e'), company: state.company, moves: [{ id: uid('m'), date: e.hired, kind: 'hired', note }], files: [], hue: hues[state.employees.length % hues.length] }
+    const emp: Employee = { ...e, id: uid('e'), company, moves: [{ id: uid('m'), date: e.hired, kind: 'hired', note }], files: [], hue: hues[state.employees.length % hues.length] }
     set(s => ({ ...s, employees: [...s.employees, emp] }))
     return emp
   },

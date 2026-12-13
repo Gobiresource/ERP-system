@@ -1,5 +1,5 @@
-import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
-import { AtSign, Bell, CalendarClock, Check, ChevronRight, Database, Download, Flag, Hourglass, Inbox, KeyRound, Layers, Mail, Minus, Moon, Palette, Play, Plus, RotateCcw, Shield, Smile, Square, Sun, SunMoon, Timer, User, BadgeCheck, Droplet } from 'lucide-react'
+import { useEffect, useLayoutEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
+import { AtSign, Bell, CalendarClock, Check, ChevronRight, Database, Download, Flag, Hourglass, ImagePlus, Inbox, KeyRound, Layers, Mail, Minus, Moon, Palette, Play, Plus, RotateCcw, Shield, Smile, Square, Sun, SunMoon, Timer, User, BadgeCheck, Droplet } from 'lucide-react'
 import '../styles/screens/settings.css'
 import type { Accent, Settings as Prefs, Wall } from '../lib/types'
 import { actions, getState, scoped, useApp } from '../lib/store'
@@ -10,11 +10,13 @@ import { applyAppearance } from '../lib/theme'
 import { DEMO } from '../lib/demo'
 import { gsap, reduced, useLens, usePageEnter } from '../lib/motion'
 import { downloadCsv } from '../lib/insights'
-import { strongEnough } from '../lib/access'
+import { isPhone, strongEnough } from '../lib/access'
 import { PageHead } from '../ui/PageHead'
 import { Seg } from '../ui/Seg'
 import { Avatar, PRIO, STATUS } from '../ui/bits'
-import { AVATARS, avatarOf, avatarUrl } from '../ui/avatars'
+import { AVATARS, avatarOf, avatarUrl, photoFrom, photoOf } from '../ui/avatars'
+import { putFile } from '../lib/files'
+import { cid } from '../lib/draft'
 import { WaveArt } from '../shell/Wallpaper'
 
 const WALLS: [Wall, string][] = [['ash', 'Үнс'], ['sand', 'Элс'], ['sage', 'Шарилж'], ['aurora', 'Туяа'], ['smoke', 'Утаа'], ['tide', 'Давалгаа'], ['bloom', 'Цэцэг'], ['ember', 'Цог'], ['grove', 'Төгөл'], ['dusk', 'Бүрэнхий']]
@@ -132,10 +134,16 @@ function SignIn() {
     </div>
   )
   return (
-    <Group id="set-login" title="Нэвтрэх" sub="Нэвтрэх нэр, нууц үг">
+    <Group id="set-login" title="Нэвтрэх" sub="Утасны дугаар, нууц үг">
       <div className="cell">
         <Icon icon={KeyRound} hue="green" />
-        <div className="cell__main"><span className="cell__text"><b>Нэвтрэх нэр</b><small>{acc.login}. Өөрчлөх бол удирдлагадаа хандана уу.</small></span></div>
+        <div className="cell__main">
+          <span className="cell__text">
+            {isPhone(acc.login)
+              ? <><b>Утасны дугаар</b><small>{acc.login}. Өөрчлөх бол удирдлагадаа хандана уу.</small></>
+              : <><b>Нэвтрэх нэр</b><small>{acc.login}. Утасны дугаараараа нэвтрэх бол удирдлагадаа хандана уу.</small></>}
+          </span>
+        </div>
       </div>
       <form className="set-pass" onSubmit={change} noValidate aria-label="Нууц үг солих">
         {input('now', 'Одоогийн нууц үг', 'current-password')}
@@ -195,6 +203,26 @@ function Profile() {
   const me = scoped(s).me
   const save = actions.setProfile
   const emoji = avatarOf(me)
+  const photo = photoOf(me)
+  const picker = useRef<HTMLInputElement>(null)
+  const [photoErr, setPhotoErr] = useState<string | null>(null)
+  // A photo of one's own: made small here, kept as a file everyone who sees the person may open (lib/files.ts)
+  const upload = async (e: ChangeEvent<HTMLInputElement>) => {
+    const f = e.target.files?.[0]
+    e.target.value = '' // the same picture can be chosen again
+    if (!f) return
+    setPhotoErr(null)
+    const blob = await photoFrom(f)
+    if (!blob) return setPhotoErr('Энэ зургийг уншиж чадсангүй. JPG эсвэл PNG зураг сонгоно уу.')
+    const id = cid()
+    try {
+      await putFile(id, blob)
+    } catch {
+      return setPhotoErr('Зургийг хадгалж чадсангүй. Дахин оролдоно уу.')
+    }
+    save({ avatar: `photo:${id}` })
+    toast('Зураг хадгалагдлаа.')
+  }
   return (
     <Group id="set-profile" title="Хувийн мэдээлэл" sub="Хамтран ажиллагчид таныг ингэж харна">
       <div className="me-card">
@@ -204,9 +232,15 @@ function Profile() {
       <div className="cell cell--block">
         <Icon icon={Smile} hue="orange" />
         <div className="cell__main">
-          <div className="cell__text"><b>Дүрс</b><small>Таны нэрийн хажууд харагдана</small></div>
+          <div className="cell__text"><b>Дүрс</b><small>Таны нэрийн хажууд харагдана. Өөрийн зургаа оруулж болно.</small></div>
           <div className="avpick" role="group" aria-label="Дүрс сонгох">
-            <button type="button" className="avpick__opt" aria-pressed={!emoji} title="Нэрийн үсэг" onClick={() => save({ avatar: 'letters' })}>
+            <button type="button" className="avpick__opt" aria-pressed={!!photo} title={photo ? 'Өөр зураг оруулах' : 'Зураг оруулах'} onClick={() => picker.current?.click()}
+              aria-describedby={photoErr ? 'pf-photo-err' : undefined}>
+              {photo ? <Avatar person={me} size="md" /> : <span className="av av--md avpick__add" aria-hidden="true"><ImagePlus className="ico" /></span>}
+              <span className="sr-only">{photo ? 'Өөр зураг оруулах' : 'Зураг оруулах'}</span>
+            </button>
+            <input ref={picker} type="file" accept="image/*" hidden onChange={upload} />
+            <button type="button" className="avpick__opt" aria-pressed={!emoji && !photo} title="Нэрийн үсэг" onClick={() => save({ avatar: 'letters' })}>
               <span className={`av av--md hue--${me.hue}`} aria-hidden="true">{initials(me)}</span><span className="sr-only">Нэрийн үсэг</span>
             </button>
             {AVATARS.map(([key, label]) => (
@@ -215,6 +249,7 @@ function Profile() {
               </button>
             ))}
           </div>
+          {photoErr && <span className="cell__err" id="pf-photo-err" role="alert">{photoErr}</span>}
         </div>
       </div>
       <InlineField id="pf-given" icon={User} hue="blue" label="Нэр" value={me.given} onSave={v => save({ given: v })} validate={v => (v ? null : 'Нэрээ бичнэ үү.')} />

@@ -4,7 +4,8 @@ import { Boxes, Building, ClipboardList, FileText, Flag, GraduationCap, Handshak
 import type { CalEvent, EventKind, Hue, Person, Presence, Priority, Project, ProjectIcon, ProjectStatus, TaskStatus } from '../lib/types'
 import type { Scoped } from '../lib/store'
 import { initials, short } from '../lib/format'
-import { avatarOf } from './avatars'
+import { avatarOf, photoOf } from './avatars'
+import { useFileUrl } from '../lib/files'
 import { PageHead } from './PageHead'
 
 export const PRIO: Record<Priority, string> = { low: 'Бага', medium: 'Дунд', high: 'Өндөр', urgent: 'Яаралтай' }
@@ -57,9 +58,11 @@ export function Prio({ prio, always }: { prio: Priority; always?: boolean }) {
 
 export function Avatar({ person, size = 'sm', presence }: { person: Pick<Person, 'id' | 'given' | 'family' | 'hue' | 'presence' | 'avatar'>; size?: 'xs' | 'sm' | 'md' | 'lg' | 'xl'; presence?: boolean }) {
   const emoji = avatarOf(person)
+  const photo = useFileUrl(photoOf(person) ?? '')
+  const pic = photo ?? emoji
   const av = (
-    <span className={`av av--${size} hue--${person.hue}${emoji ? ' av--emoji' : ''}`} title={short(person)} aria-hidden="true">
-      {emoji ? <img src={emoji} alt="" draggable={false} /> : initials(person)}
+    <span className={`av av--${size} hue--${person.hue}${photo ? ' av--photo' : emoji ? ' av--emoji' : ''}`} title={short(person)} aria-hidden="true">
+      {pic ? <img src={pic} alt="" draggable={false} /> : initials(person)}
     </span>
   )
   if (!presence) return av

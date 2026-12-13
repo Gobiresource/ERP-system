@@ -1,14 +1,14 @@
 // Add or edit an employee. A long form, so it is a page with sections and a bar at the bottom.
 // Checks follow our rules: empty fields on save, formats when leaving a field, and again on every change once wrong.
-import { useLayoutEffect, useRef, useState, type FormEvent } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { ChevronLeft, Network } from 'lucide-react'
-import type { ContractKind, EmpStatus, Employee } from '../../lib/types'
+import type { ContractKind, EmpStatus, Employee, Id } from '../../lib/types'
 import { actions, useApp } from '../../lib/store'
 import { go } from '../../lib/router'
-import { toast } from '../../lib/ui'
+import { setActAs, toast } from '../../lib/ui'
 import { usePageEnter } from '../../lib/motion'
 import { CONTRACT, EMP_STATUS, EMP_STATUSES, ageOn, current, dots, nextCode, readRegNo } from '../../lib/hr'
-import { hrView } from '../../lib/access'
+import { accessOf, hrView, phoneDigits, type HrView } from '../../lib/access'
 import { bossOf } from '../../lib/reports'
 import { collator, short, today, ymd } from '../../lib/format'
 import { PageHead } from '../../ui/PageHead'
@@ -25,33 +25,43 @@ interface Form {
 type Key = keyof Form
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
-/** 8 digits after dropping spaces, dashes and +976; 976 only as a country code, as 9761 2345 is a number itself */
-const phoneDigits = (v: string) => v.replace(/[\s-]/g, '').replace(/^\+?976(?=\d{8}$)/, '')
 const REQUIRED: Partial<Record<Key, string>> = {
   family: 'Эцэг/эхийн нэрийг бичнэ үү.', given: 'Нэрийг бичнэ үү.', regNo: 'Регистрийн дугаарыг бичнэ үү.', phone: 'Утасны дугаарыг бичнэ үү.',
   code: 'Ажилтны кодыг бичнэ үү.', dept: 'Хэлтсийг сонгоно уу.', position: 'Албан тушаалыг сонгоно уу.', hired: 'Ажилд орсон огноог сонгоно уу.',
   cNo: 'Гэрээний дугаарыг бичнэ үү.', cStart: 'Гэрээ эхэлсэн огноог сонгоно уу.', cEnd: 'Гэрээ дуусах огноог сонгоно уу.',
 }
 
+/** Where a new employee of an ХХК starts: its first department, a free position there, and its next code */
+const startIn = (hr: HrView, prefix: string) => {
+  const dept = hr.departments[0]?.id ?? ''
+  const free = hr.positions.find(p => p.dept === dept && (hr.filled.get(p.id) ?? 0) < p.quota) ?? hr.positions.find(p => p.dept === dept)
+  return { dept, position: free?.id ?? '', manager: '', code: nextCode(prefix, hr.all) }
+}
+
 export default function EmployeeForm({ id }: { id?: string }) {
   const s = useApp()
-  const hr = hrView(s)
   const ref = useRef<HTMLDivElement>(null)
   const summary = useRef<HTMLDivElement>(null)
   usePageEnter(ref)
-  const editing = id ? hr.employee(id) : undefined
-  const company = s.companies.find(c => c.id === s.company)!
+  const editing = id ? hrView(s).employee(id) : undefined
+  // A new employee goes to any ХХК whose HR records the person keeps, picked here, not only the one open (the owner's
+  // wish, docs/decisions.md, 2026-12-13); one being edited stays in theirs
+  const choices = editing ? [] : s.companies.filter(c => accessOf(s, s.me, c.id).hrEdit)
+  const ready = (c: Id) => s.positions.some(p => p.company === c)
+  const [co, setCo] = useState(() => ready(s.company) || !choices.some(c => ready(c.id)) ? s.company : choices.find(c => ready(c.id))!.id)
+  // Хүний нөөц of the chosen ХХК: its departments, positions, people and codes
+  const at = useMemo(() => (co === s.company ? s : { ...s, company: co }), [s, co])
+  const hr = hrView(at)
+  const company = s.companies.find(c => c.id === co)!
 
   const [f, setF] = useState<Form>(() => {
     const e = editing
-    const dept = e?.dept ?? hr.departments[0]?.id ?? ''
-    const free = hr.positions.find(p => p.dept === dept && (hr.filled.get(p.id) ?? 0) < p.quota) ?? hr.positions.find(p => p.dept === dept)
     return {
       // In the order of the page, so the error list follows it too
       clan: e?.clan ?? '', family: e?.family ?? '', given: e?.given ?? '', regNo: e?.regNo ?? '', phone: e?.phone ?? '', email: e?.email ?? '',
       education: e?.education ?? '', profession: e?.profession ?? '', address: e?.address ?? '',
       cName: e?.contact?.name ?? '', cRelation: e?.contact?.relation ?? '', cPhone: e?.contact?.phone ?? '',
-      dept, position: e?.position ?? free?.id ?? '', manager: e?.manager ?? '', code: e?.code ?? nextCode(company.code, s.employees.filter(x => x.company === s.company)),
+      ...(e ? { dept: e.dept, position: e.position, manager: e.manager ?? '', code: e.code } : startIn(hr, company.code)),
       status: e?.status ?? 'active', hired: e?.hired ?? today(), probationEnd: e?.probationEnd ?? '',
       kind: e?.contract.kind ?? 'open', cNo: e?.contract.no ?? '', cStart: e?.contract.start ?? today(), cEnd: e?.contract.end ?? '',
     }
@@ -113,6 +123,13 @@ export default function EmployeeForm({ id }: { id?: string }) {
     const other = ({ kind: 'cEnd', cStart: 'cEnd', hired: 'probationEnd', cRelation: 'cName', cPhone: 'cName' } as Partial<Record<Key, Key>>)[k]
     if (other && errors[`ef-${other}`]) setError(other, check(other, next, true))
   }
+  /** Another ХХК: the work fields start afresh from its structure, and what was wrong with them goes */
+  const pick = (ev: { target: { value: string } }) => {
+    const next = ev.target.value
+    setCo(next)
+    setF(x => ({ ...x, ...startIn(hrView(next === s.company ? s : { ...s, company: next }), s.companies.find(c => c.id === next)!.code) }))
+    setErrors(({ 'ef-dept': _d, 'ef-position': _p, 'ef-code': _c, ...rest }) => rest)
+  }
   const blur = (k: Key) => () => setError(k, check(k, f, false))
   const err = (k: Key) => errors[`ef-${k}`]
   const aria = (k: Key, hint?: boolean) => ({ ...fieldAria(`ef-${k}`, err(k), hint), onBlur: blur(k) })
@@ -142,24 +159,30 @@ export default function EmployeeForm({ id }: { id?: string }) {
       toast('Өөрчлөлт хадгалагдлаа.')
       go('hr', editing.id)
     } else {
-      const emp = actions.addEmployee(data)
+      const emp = actions.addEmployee(data, co)
       if (!emp) return toast('Танд ажилтан нэмэх эрх алга.', { kind: 'warn' })
-      toast('Ажилтан нэмэгдлээ.')
+      if (co === s.company) toast('Ажилтан нэмэгдлээ.')
+      else {
+        // Their page is in their ХХК: it opens there, as from the ХХК switcher
+        setActAs(null)
+        actions.switchCompany(co)
+        toast(`Ажилтан нэмэгдлээ. Компани солигдлоо: ${company.name}.`)
+      }
       go('hr', emp.id)
     }
   }
 
   const reg = readRegNo(f.regNo)
   // Who scores the monthly report when nobody is set: the head of the chosen department, else the director
-  const found = bossOf(s, { ...(editing ?? { id: '', company: s.company }), dept: f.dept, manager: undefined } as Employee)
+  const found = bossOf(at, { ...(editing ?? { id: '', company: co }), dept: f.dept, manager: undefined } as Employee)
   const auto = found === 'none' ? undefined : found
   const bosses = hr.all.filter(x => current(x) && x.id !== editing?.id && x.id !== auto?.id).sort((a, b) => collator.compare(a.given, b.given))
   const pos = hr.positions.find(p => p.id === f.position)
   const free = pos ? pos.quota - (hr.filled.get(pos.id) ?? 0) + (editing?.position === pos.id && editing.status !== 'left' ? 1 : 0) : 0
   const back = editing ? `#hr-${editing.id}` : '#hr-employees'
 
-  // An employee belongs to a position of a department: without any, there is nothing to choose and nothing to save
-  if (!editing && hr.positions.length === 0) {
+  // An employee belongs to a position of a department: without any in any ХХК to choose, there is nothing to save
+  if (!editing && !ready(co) && !choices.some(c => ready(c.id))) {
     return (
       <div ref={ref}>
         <PageHead title="Ажилтан нэмэх" lead={<a className="ibtn ibtn--glass head__back" href={back} aria-label="Буцах"><ChevronLeft className="ico" /></a>} />
@@ -247,6 +270,14 @@ export default function EmployeeForm({ id }: { id?: string }) {
         <fieldset className="card glass eform__sec" data-enter>
           <legend className="card__title">Ажлын мэдээлэл</legend>
           <div className="eform__grid">
+            {choices.length > 1 && (
+              <Field id="ef-company" label="Компани" wide
+                hint={ready(co) ? 'Хэлтэс, албан тушаал, ажилтны код сонгосон компанийнхаар солигдоно.' : 'Энэ компанид хэлтэс, албан тушаал бүртгэгдээгүй байна. Эхлээд «Бүтэц, орон тоо» хэсэгт нэмнэ үү.'}>
+                <select {...fieldAria('ef-company', undefined, true)} value={co} onChange={pick}>
+                  {choices.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+                </select>
+              </Field>
+            )}
             <Field id="ef-dept" label="Хэлтэс" error={err('dept')}>
               <select {...aria('dept')} value={f.dept} onChange={set('dept')}>
                 {hr.departments.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
