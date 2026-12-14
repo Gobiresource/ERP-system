@@ -111,7 +111,7 @@ function shaped(c: Table, id: Id, r: unknown): boolean {
   if (c === 'roles') return Object.values(r).every(text)
   if (c === 'kpi') return Array.isArray(r.criteria) && Array.isArray(r.bands)
   if (idOf(c, r) !== id) return false
-  if (c === 'people') return texts(r.companies) && (r.account === undefined || (obj(r.account) && text(r.account.login) && typeof r.account.active === 'boolean' && obj(r.account.access) && Object.values(r.account.access).every(obj) && !('hash' in r.account) && !('salt' in r.account)))
+  if (c === 'people') return texts(r.companies) && (r.account === undefined || (obj(r.account) && text(r.account.login) && typeof r.account.active === 'boolean' && obj(r.account.access) && Object.values(r.account.access).every(obj) && (r.account.removed === undefined || text(r.account.removed)) && !('hash' in r.account) && !('salt' in r.account)))
   if (c === 'chats') return texts(r.members) && text(r.by) && obj(r.read)
   if (c === 'employees') return text(r.company) && text(r.status) && text(r.dept) && Array.isArray(r.moves) && Array.isArray(r.files) && obj(r.contract) && !r.card
   if (c === 'departments' || c === 'companies') return text(r.name)
@@ -125,9 +125,9 @@ async function sideOf(db: Db, c: Table, id: Id, old: unknown, next: unknown): Pr
     const [a, b] = [(old as Person).account, (next as Person).account]
     if (a && b && a.login !== b.login) {
       // The login (the phone number) is what the person signs in with (accounts): it changes there with the record, and
-      // stays one person's
-      if ((await all(db, `SELECT 1 FROM accounts WHERE login = ? AND person != ?`, b.login, id)).length) return { stmts, why: PHONE_TAKEN }
-      stmts.push(db.prepare(`UPDATE accounts SET login = ? WHERE person = ?`).bind(b.login, id))
+      // stays one person's. Someone removed lets theirs go: their way in keeps a login of its own, which nobody types.
+      if (b.login && (await all(db, `SELECT 1 FROM accounts WHERE login = ? AND person != ?`, b.login, id)).length) return { stmts, why: PHONE_TAKEN }
+      stmts.push(db.prepare(`UPDATE accounts SET login = ? WHERE person = ?`).bind(b.login || `removed:${id}`, id))
     }
     // Stopped from signing in: signed out everywhere at once
     if (a?.active && b && !b.active) stmts.push(db.prepare(`DELETE FROM sessions WHERE person = ?`).bind(id))

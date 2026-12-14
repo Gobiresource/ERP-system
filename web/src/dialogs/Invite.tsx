@@ -2,7 +2,7 @@
 // their rights there. Only an admin of the ХХК adds people; the password is kept only as its hash (lib/access.ts). With
 // a server nobody gives a password: the person gets a sign-in link and makes their own (docs/decisions.md, 2026-11-16).
 import { useState } from 'react'
-import { actions, getState, useApp } from '../lib/store'
+import { actions, getState, pickable, useApp } from '../lib/store'
 import { closeOnly, open, setActAs, toast } from '../lib/ui'
 import { joinUrl, link } from '../lib/sync'
 import { PHONE_FORMAT, PHONE_TAKEN, PRESETS, accessOf, isPhone, loginKey, strongEnough } from '../lib/access'
@@ -15,7 +15,7 @@ const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const NEW = '+'
 /** An ХХК's departments so far: those its people are in, and those of Хүний нөөц → Бүтэц */
 const teamsOf = (s: State, co: Id) =>
-  [...new Set([...s.people.filter(p => p.companies.includes(co)).map(p => p.team), ...s.departments.filter(d => d.company === co).map(d => d.name)])].filter(Boolean).sort(collator.compare)
+  [...new Set([...s.people.filter(p => p.companies.includes(co) && pickable(p)).map(p => p.team), ...s.departments.filter(d => d.company === co).map(d => d.name)])].filter(Boolean).sort(collator.compare)
 
 export function Invite() {
   const s = useApp()

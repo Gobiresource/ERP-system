@@ -3,7 +3,7 @@
 // person by Шууд удирдлага: what a branch director sees (lib/access.ts, docs/decisions.md, 2026-10-31). Only admins open
 // this page.
 import { useRef, useState } from 'react'
-import { ChevronLeft, EyeOff, KeyRound, Link2, Power, ShieldCheck, UserPlus, UsersRound } from 'lucide-react'
+import { ChevronLeft, Ellipsis, EyeOff, KeyRound, Link2, Power, ShieldCheck, Trash2, UserPlus, UsersRound } from 'lucide-react'
 import '../styles/screens/admin.css'
 import type { Access, Person, Scope } from '../lib/types'
 import { actions, scoped, useApp } from '../lib/store'
@@ -17,6 +17,7 @@ import { collator, dayOf, short } from '../lib/format'
 import { PageHead } from '../ui/PageHead'
 import { Seg } from '../ui/Seg'
 import { Avatar, Empty } from '../ui/bits'
+import { Menu, MenuItem, usePopover } from '../ui/Popover'
 
 export default function Admin({ id }: { id?: string }) {
   return id ? <User key={id} id={id} /> : <Users />
@@ -25,6 +26,30 @@ export default function Admin({ id }: { id?: string }) {
 const when = (iso?: string) => (iso ? dots(dayOf(iso)) : 'Нэвтэрч байгаагүй')
 const rightsOf = (p: Person, company: string) => p.account?.access[company] ?? NO_ACCESS
 const rightsName = (a: Access, sysadmin?: boolean) => (sysadmin ? 'Системийн админ' : presetOf(a)?.name ?? 'Тусгай эрх')
+
+/** Stops the person signing in, or lets them again; Буцаах undoes it */
+function toggleActive(p: Person) {
+  const was = p.account!.active
+  const e = actions.setAccount(p.id, { active: !was })
+  if (e) return toast(e, { kind: 'warn' })
+  toast(was ? `${short(p)} нэвтрэх боломжгүй боллоо.` : `${short(p)} дахин нэвтэрнэ.`, { undo: () => actions.setAccount(p.id, { active: was }) })
+}
+
+/** What can be done to a user right from their row (the owner's wish, docs/decisions.md, 2026-12-14) */
+function RowMenu({ p }: { p: Person }) {
+  const pop = usePopover()
+  return (
+    <>
+      <button ref={pop.anchor} type="button" className="ibtn ibtn--sm" aria-label={`${short(p)}: нэмэлт үйлдэл`} aria-haspopup="menu" aria-expanded={pop.open} onClick={pop.toggle}>
+        <Ellipsis className="ico" />
+      </button>
+      <Menu state={pop} label="Хэрэглэгчийн үйлдэл">
+        <MenuItem icon={<Power className="ico" />} onSelect={() => { pop.close(); toggleActive(p) }}>{p.account?.active ? 'Идэвхгүй болгох' : 'Идэвхжүүлэх'}</MenuItem>
+        <MenuItem danger icon={<Trash2 className="ico" />} onSelect={() => { pop.close(); open({ kind: 'removeUser', id: p.id }) }}>Устгах</MenuItem>
+      </Menu>
+    </>
+  )
+}
 
 function Users() {
   const s = useApp()
@@ -63,13 +88,14 @@ function Users() {
                 <th scope="col" className="hide-md">Ирц</th>
                 <th scope="col" className="hide-md">Бичиг хэрэг</th>
                 <th scope="col" className="hide-sm">Сүүлд нэвтэрсэн</th>
+                <th scope="col" className="adm-act hide-sm"><span className="sr-only">Үйлдэл</span></th>
               </tr>
             </thead>
             <tbody>
               {people.map(p => {
                 const a = accessOf(s, p.id, s.company)
                 return (
-                  <tr key={p.id} className={p.account?.active ? undefined : 'is-off'} onClick={ev => { if (!(ev.target as HTMLElement).closest('a')) go('admin', p.id) }}>
+                  <tr key={p.id} className={p.account?.active ? undefined : 'is-off'} onClick={ev => { if (!(ev.target as HTMLElement).closest('a, button, .pop')) go('admin', p.id) }}>
                     <th scope="row">
                       <span className="etable__who">
                         <Avatar person={p} size="sm" />
@@ -88,6 +114,7 @@ function Users() {
                     <td className="hide-md">{SCOPE[a.attendance]}</td>
                     <td className="hide-md">{DOC_SCOPE[a.docs]}{a.docsEdit && ', хөтөлнө'}</td>
                     <td className="hide-sm tnum">{when(p.account?.lastLogin)}</td>
+                    <td className="adm-act hide-sm">{p.account && p.id !== s.me && managesAccount(s, s.me, p.id) && <RowMenu p={p} />}</td>
                   </tr>
                 )
               })}
@@ -157,11 +184,6 @@ function User({ id }: { id: string }) {
   }
   // With a server nobody gives anyone a password: a link lets the person make their own
   const sendLink = () => linkRemote(id).then(j => ('error' in j ? toast(j.error, { kind: 'warn' }) : open({ kind: 'signinLink', id, url: joinUrl(j.link) })))
-  const toggle = () => {
-    const e = actions.setAccount(id, { active: !acc.active })
-    if (e) return toast(e, { kind: 'warn' })
-    toast(acc.active ? `${short(p)} нэвтрэх боломжгүй боллоо.` : `${short(p)} дахин нэвтэрнэ.`, { undo: () => actions.setAccount(id, { active: acc.active }) })
-  }
   const preset = presetOf(mine)
   const team = mine.hr === 'team' || mine.attendance === 'team' || mine.docs === 'team' ? [...teamOf(s, id, companyId)].map(x => s.employees.find(e => e.id === x)!).filter(e => e.user !== id) : null
   const hasRecord = s.employees.some(e => e.company === companyId && e.user === id)
@@ -261,7 +283,7 @@ function User({ id }: { id: string }) {
           <div className="card__head">
             <div>
               <h2 className="card__title" id="adl-t">Нэвтрэх</h2>
-              <p className="card__sub">Утасны дугаар, нууц үг</p>
+              <p className="card__sub">Утасны дугаар, нууц үг, идэвхгүй болгох, устгах</p>
             </div>
           </div>
           {may ? (
@@ -282,9 +304,14 @@ function User({ id }: { id: string }) {
                 {!link.on ? <button type="button" className="btn btn--glass" onClick={() => open({ kind: 'password', id })}><KeyRound className="ico" />Нууц үг шинэчлэх</button>
                   : !me && <button type="button" className="btn btn--glass" onClick={sendLink}><Link2 className="ico" />Нэвтрэх холбоос</button>}
                 {!me && (
-                  <button type="button" className={`btn ${acc.active ? 'btn--ghost adm-stop' : 'btn--glass'}`} onClick={toggle}>
-                    <Power className="ico" />{acc.active ? 'Идэвхгүй болгох' : 'Идэвхжүүлэх'}
-                  </button>
+                  <>
+                    <button type="button" className={`btn ${acc.active ? 'btn--ghost adm-stop' : 'btn--glass'}`} onClick={() => toggleActive(p)}>
+                      <Power className="ico" />{acc.active ? 'Идэвхгүй болгох' : 'Идэвхжүүлэх'}
+                    </button>
+                    <button type="button" className="btn btn--ghost adm-stop" onClick={() => open({ kind: 'removeUser', id })}>
+                      <Trash2 className="ico" />Устгах
+                    </button>
+                  </>
                 )}
               </div>
             </>

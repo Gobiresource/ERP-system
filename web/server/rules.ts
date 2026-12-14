@@ -192,14 +192,17 @@ function person(x: Ctx, old: Person, next: Person, ops: Op[]): string | null {
         if (old.id === x.me && !x.sys && !next.account.access[c]?.admin) return 'Өөрийн удирдлагын эрхийг хасах боломжгүй.'
       } else if (b === 'login' && path.length === 2) {
         if (!managesAccount(x.s, x.me, old.id)) return NO
-        if (!LOGIN.test(next.account.login)) return PHONE_FORMAT
-      } else if (b === 'active' && path.length === 2) {
+        // Someone removed lets their number go, for someone new to sign in with
+        if (!LOGIN.test(next.account.login) && !(next.account.removed && next.account.login === '')) return PHONE_FORMAT
+      } else if ((b === 'active' || b === 'removed') && path.length === 2) {
         if (!managesAccount(x.s, x.me, old.id)) return NO
+        if (old.id === x.me && next.account.removed) return 'Өөрийгөө устгах боломжгүй.'
         if (old.id === x.me && !next.account.active) return 'Өөрийгөө идэвхгүй болгох боломжгүй.'
       } else return NO
     } else return NO
   }
-  return null
+  // Someone removed (Удирдлага → Устгах) never signs in, and holds no number: they come back whole or not at all
+  return next.account?.removed && (next.account.active || next.account.login) ? NO : null
 }
 
 /**

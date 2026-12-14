@@ -487,6 +487,37 @@ async function up(url) {
   await d.p.getByRole('button', { name: 'Дахин оролдох' }).click(); await d.wait(1500);
   ok(await d.p.title() === 'Нэвтрэх', 'trying again with the server back: the sign-in page');
 
+  // ---- The admin removes someone (Удирдлага → Устгах, docs/decisions.md, 2026-12-14): Буцаах brings them straight back;
+  // removed, they are signed out and gone from the list, their name stays on what they did, and their number is free
+  const f = await open('remover', { permissions: ['clipboard-read', 'clipboard-write'] });
+  await f.p.goto(BASE, { waitUntil: 'networkidle' }); await f.wait(600);
+  await f.signIn(PHONE.saruul, 'Turshilt2026');
+  const g = await open('removed');
+  await g.p.goto(BASE, { waitUntil: 'networkidle' }); await g.wait(600);
+  await g.signIn(PHONE.nomin, 'Shine2027y');
+  await f.go('admin');
+  const nominRow = () => f.p.locator('.adm-table tbody tr', { hasText: PHONE.nomin });
+  const remove = async () => {
+    await nominRow().getByRole('button', { name: /нэмэлт үйлдэл$/ }).click(); await f.wait(300);
+    await f.p.getByRole('menuitem', { name: 'Устгах' }).click(); await f.wait(600);
+    await f.p.locator('dialog[open]').getByRole('button', { name: 'Устгах', exact: true }).click(); await f.wait(300);
+  };
+  await remove();
+  await f.p.locator('.island__undo').click(); await f.wait(1500);
+  await g.sync();
+  if (await g.p.locator('#login-name').count()) await g.signIn(PHONE.nomin, 'Shine2027y');
+  ok(await nominRow().count() === 1 && await g.p.locator('#page-title').count() === 1, 'removed by mistake, Буцаах brings them straight back: in the list, signing in with their number');
+  await remove(); await f.wait(1500);
+  ok(await nominRow().count() === 0, 'removed: no longer in the list of users');
+  await g.sync();
+  const gone = await g.p.locator('.login__ended').waitFor({ timeout: 45000 }).then(() => true, () => false);
+  await g.signIn(PHONE.nomin, 'Shine2027y');
+  ok(gone && (await g.p.locator('.login__error').innerText()).includes('буруу байна'), 'the person is signed out at their next round, and their number no longer signs them in');
+  await f.go('chat-chx');
+  ok((await f.main()).includes('Номин') && !(await f.main()).includes('Системийн админ'), 'their name stays on the chat they were in');
+  await invite(f, 'Туяа', 'Бат', 'nomin', 'staff');
+  ok((await f.main()).includes('Туяа'), 'their number is free for someone new');
+
   await browser.close();
   console.log(errors.length ? `PAGE ERRORS: ${[...new Set(errors)].slice(0, 6).join(' / ')}` : 'no page errors');
   if (errors.length) fails++;

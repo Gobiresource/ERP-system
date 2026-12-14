@@ -202,6 +202,9 @@ export interface Scoped {
   me: Person
 }
 const cache = new WeakMap<State, Scoped>()
+/** Whom a picker offers: nobody removed (Удирдлага → Устгах), unless already `chosen`, so that they can be taken off */
+export const pickable = (p: Person, chosen: readonly Id[] = []) => !p.account?.removed || chosen.includes(p.id)
+
 export function scoped(s: State): Scoped {
   let v = cache.get(s)
   if (!v) {
@@ -214,7 +217,8 @@ export function scoped(s: State): Scoped {
       events: s.events.filter(e => e.company === c).sort((a, b) => a.start.localeCompare(b.start)),
       notices: s.notices.filter(x => x.company === c && x.to === s.me),
       focusLog: s.focusLog.filter(f => f.who === s.me),
-      people: s.people.filter(p => p.companies.includes(c)),
+      // Someone removed (Удирдлага → Устгах) is in no list or picker; their name still shows on what they did
+      people: s.people.filter(p => p.companies.includes(c) && !p.account?.removed),
       person: id => people.get(id),
       project: id => (id ? projects.get(id) : undefined),
       me: people.get(s.me)!,
@@ -413,6 +417,23 @@ export const actions = {
     if (patch.active === false && who === state.me) return 'Өөрийгөө идэвхгүй болгох боломжгүй.'
     if (patch.login !== undefined && !loginFree(patch.login, who)) return PHONE_TAKEN
     editAccount(who, { ...patch, ...(patch.login !== undefined ? { login: loginKey(patch.login) } : {}) })
+    return null
+  },
+  /**
+   * Takes the person off the system (Удирдлага → Устгах): out of every list, never signing in again, their number free
+   * for someone new; their record stays for what they did. Never oneself.
+   */
+  removeUser(who: Id): string | null {
+    if (!manages(who)) return 'Танд энэ хэрэглэгчийг устгах эрх алга.'
+    if (who === state.me) return 'Өөрийгөө устгах боломжгүй.'
+    editAccount(who, { removed: new Date().toISOString(), active: false, login: '' })
+    return null
+  },
+  /** Undoes removeUser: the account as it `was` */
+  restoreUser(who: Id, was: Account): string | null {
+    if (!manages(who)) return 'Танд энэ хэрэглэгчийг өөрчлөх эрх алга.'
+    if (was.login && !loginFree(was.login, who)) return PHONE_TAKEN
+    editAccount(who, { removed: undefined, active: was.active, login: was.login })
     return null
   },
   /**

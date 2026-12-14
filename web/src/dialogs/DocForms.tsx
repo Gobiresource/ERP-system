@@ -4,7 +4,7 @@ import { useRef, useState, type ChangeEvent } from 'react'
 import { Download, FileDown, Paperclip, Printer, Sparkles, SquarePen } from 'lucide-react'
 import '../styles/screens/docs.css'
 import type { BoardFile, DocKind, DocRequest, Hue } from '../lib/types'
-import { actions, scoped, useApp } from '../lib/store'
+import { actions, pickable, scoped, useApp } from '../lib/store'
 import { close, open, toast } from '../lib/ui'
 import { DOC_KIND, DOC_KINDS, FOLDER_COLORS, FOLDER_HUES, PURPOSES, REQ_STATUS, WHAT, isOpen, sharedWith, stepsOf } from '../lib/docs'
 import { docBlob, downloadDoc, requestPdf } from '../lib/paper'
@@ -55,7 +55,7 @@ export function DocAdd({ company, id }: { company?: string; id?: string }) {
   const s = useApp()
   const was = id ? s.docs.find(d => d.id === id) : undefined
   const into = was?.company ?? company ?? s.company
-  const people = s.people.filter(p => p.companies.includes(into))
+  const people = s.people.filter(p => p.companies.includes(into) && pickable(p, was && was.to !== 'all' ? was.to : []))
   const [f, setF] = useState({ name: was?.name ?? '', kind: was?.kind ?? ('form' as DocKind), all: !was || was.to === 'all', people: was && was.to !== 'all' ? was.to : [] })
   const [file, setFile] = useState<BoardFile | null>(was?.file ?? null)
   const [saving, setSaving] = useState(false)

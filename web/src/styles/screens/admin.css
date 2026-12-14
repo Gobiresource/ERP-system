@@ -1,9 +1,12 @@
 /* Удирдлага (screens/Admin.tsx): the ХХК's users, and one user's rights with how they sign in */
 
 .adm-table tbody tr.is-off th, .adm-table tbody tr.is-off td { color: var(--text-2); }
-/* Seven columns: the rights wrap onto two lines, below 1280 px the names and headings too, so none runs past the card */
+/* Seven columns and the row's menu: the rights wrap onto two lines, below 1280 px the names and headings too, so none
+   runs past the card */
 .adm-table td { white-space: normal; }
 @media (width <= 1280px) { .adm-table th { white-space: normal; } }
+/* The row's menu; on a phone the user's own page holds the same (Нэвтрэх), a tap away */
+.adm-table .adm-act { width: 40px; padding-block: 0; text-align: right; }
 .adm-pill { display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px; border-radius: 999px; background: var(--fill); font: 620 12.5px/1.5 var(--font); color: var(--text); white-space: nowrap; }
 .adm-pill .ico { width: 13px; height: 13px; }
 .adm-pill.is-admin { background: var(--accent-soft); color: var(--accent-ink); }
@@ -72,3 +75,6 @@
   /* Words, not figures, at the top of a user's page: smaller, so "Нэвтэрч байгаагүй" fits its tile */
   .adm-user .stat__value { font-size: 16px; overflow-wrap: anywhere; }
 }
+
+/* Хэрэглэгчийг устгах (dialogs/AdminForms.tsx): what goes and what stays */
+.adm-gone ul { display: grid; gap: 6px; padding-left: 18px; list-style: disc; line-height: 1.5; }

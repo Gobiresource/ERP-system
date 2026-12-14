@@ -1,8 +1,9 @@
 // The system as it really starts, with no example data (docs/decisions.md, 2026-11-15). The first page makes the ХХК
 // and its one admin, who holds every right; nothing made up is left on any page and the test tools of the example data
 // are gone; the system can be built up from nothing (a department, a position, an employee, a user in a new
-// department, a chat); Ирц shows by itself (our only ХХК takes Timely's only organisation) within each person's right,
-// behind the server's code; a browser that still holds the example data keeps it untouched.
+// department, a chat); a user is stopped, removed and brought back from Удирдлага's list, their number then free for
+// someone new; Ирц shows by itself (our only ХХК takes Timely's only organisation) within each person's right, behind
+// the server's code; a browser that still holds the example data keeps it untouched.
 // Timely is answered by the script itself with made-up people: no key, no server, no real attendance.
 //
 // Usage: build, serve web/dist on 4173 (npx vite preview --port 4173 --strictPort), then
@@ -309,6 +310,41 @@ const TWO = [...ONE, { id: 78, name: 'Хоёр дахь байгууллага �
   const told = await p.locator('.island__msg').first().innerText().catch(() => '');
   ok(told.includes('Д.Бат нэмэгдлээ.') && told.includes(`Компани солигдлоо: ${two.name}.`), `and says so, and that the ХХК changed («${told}»)`);
   ok((await p.locator('.adm-table').innerText()).includes('Д.Бат'), 'the new user is in its Удирдлага list');
+
+  // ---- Идэвхгүй болгох and Устгах from the list (docs/decisions.md, 2026-12-14)
+  await pickCompany(one); await go('admin');
+  const row = name => p.locator('.adm-table tbody tr', { hasText: name });
+  const act = async (name, item) => { await row(name).getByRole('button', { name: /нэмэлт үйлдэл$/ }).click(); await wait(300); await p.getByRole('menuitem', { name: item }).click(); await wait(600); };
+  const anar = async () => (await st()).people.find(x => x.given === 'Анар');
+  ok(await row('Саруул').getByRole('button', { name: /нэмэлт үйлдэл$/ }).count() === 0 && await row('Анар').getByRole('button', { name: /нэмэлт үйлдэл$/ }).count() === 1, 'every row but the admin\'s own has a menu');
+  await act('Анар', 'Идэвхгүй болгох');
+  ok((await anar()).account.active === false && (await p.locator('.island__msg').first().innerText()).includes('С.Анар нэвтрэх боломжгүй боллоо.'), 'Идэвхгүй болгох from the row: they cannot sign in, and it says so');
+  await act('Анар', 'Идэвхжүүлэх');
+  ok((await anar()).account.active === true, 'Идэвхжүүлэх lets them in again');
+  await act('Анар', 'Устгах');
+  const asks = await p.locator('dialog[open]').last().innerText();
+  ok(asks.includes('Хэрэглэгчийг устгах') && asks.includes('нэрээрээ хадгалагдана') && asks.includes('Идэвхгүй болгох'), 'Устгах asks first, saying what goes, what stays, and that Идэвхгүй болгох only stops them for a while');
+  await p.locator('dialog[open]').last().getByRole('button', { name: 'Устгах', exact: true }).click(); await wait(600);
+  let was = await anar();
+  ok(await row('Анар').count() === 0 && was.account.removed && !was.account.active && was.account.login === '' && (await p.locator('.island__msg').first().innerText()).includes('С.Анар устгагдлаа.'), 'removed: out of the list, never signing in, their number let go, and it says so');
+  await p.locator('.island__undo').click(); await wait(600);
+  was = await anar();
+  ok(await row('Анар').count() === 1 && !was.account.removed && was.account.active && was.account.login === PHONE.anar, 'Буцаах brings them back as they were');
+  await act('Анар', 'Устгах');
+  await p.locator('dialog[open]').last().getByRole('button', { name: 'Устгах', exact: true }).click(); await wait(600);
+  await go('team');
+  ok(!(await main()).includes('Анар') && (await main()).includes('Номин'), 'removed again: not in Баг either');
+  await go('chat'); await p.getByRole('button', { name: 'Шинэ зурвас' }).click(); await wait(500);
+  const offered = await p.locator('dialog[open]').last().innerText();
+  ok(!offered.includes('Анар') && offered.includes('Номин'), 'nor offered for a new chat');
+  await p.keyboard.press('Escape'); await wait(400);
+  await invite('Сод', 'Бат', 'anar', 'staff');
+  s = await st();
+  ok(s.people.filter(x => x.account?.login === PHONE.anar).map(x => x.given).join() === 'Сод' && (await p.locator('.adm-table').innerText()).includes('Б.Сод'), 'their number is free for someone new');
+  await signOut(); await signIn(PHONE.anar, 'Turshilt2026', true);
+  ok((await p.locator('dialog.welcome .welcome__name').innerText().catch(() => '')).includes('Сод'), 'and signs in the new person, not the one removed');
+  await p.locator('.welcome__skip').click(); await wait(800);
+  await signOut(); await signIn(PHONE.saruul, 'Turshilt2026', false);
 
   // ---- A browser that still holds the example data
   const old = await browser.newContext({ viewport: { width: 1280, height: 800 } });

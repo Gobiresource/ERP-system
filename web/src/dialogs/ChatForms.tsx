@@ -2,7 +2,7 @@
 // read a message.
 import { useState } from 'react'
 import type { Hue, Id, Person } from '../lib/types'
-import { actions, useApp } from '../lib/store'
+import { actions, pickable, useApp } from '../lib/store'
 import { close, toast } from '../lib/ui'
 import { go } from '../lib/router'
 import { collator, short } from '../lib/format'
@@ -13,11 +13,11 @@ import { Field, FormSheet, fieldAria, type Errors } from '../ui/FormSheet'
 import { PeoplePick } from '../ui/PeoplePick'
 import { Avatar, PRESENCE } from '../ui/bits'
 
-/** Everyone who works in one of my companies, but me */
-function usePeople() {
+/** Everyone who works in one of my companies, but me; someone removed only while `chosen` */
+function usePeople(chosen?: Id[]) {
   const s = useApp()
   const me = s.people.find(p => p.id === s.me)
-  return s.people.filter(p => p.id !== s.me && p.companies.some(c => me?.companies.includes(c))).sort((a, b) => collator.compare(a.given, b.given))
+  return s.people.filter(p => p.id !== s.me && p.companies.some(c => me?.companies.includes(c)) && pickable(p, chosen)).sort((a, b) => collator.compare(a.given, b.given))
 }
 
 const toggle = (list: Id[], id: Id) => (list.includes(id) ? list.filter(x => x !== id) : [...list, id])
@@ -60,8 +60,8 @@ export function NewChat() {
 /** A group's name and people; I stay in it */
 export function ChatGroup({ id }: { id: string }) {
   const s = useApp()
-  const people = usePeople()
   const c = s.chats.find(x => x.id === id)
+  const people = usePeople(c?.members)
   const [f, setF] = useState({ name: c?.name ?? '', members: c?.members ?? [] })
   const [errors, setErrors] = useState<Errors>({})
   if (!c) return null

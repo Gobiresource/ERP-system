@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import { Trash2 } from 'lucide-react'
 import type { Hue, Id, ProjectIcon } from '../lib/types'
-import { actions, scoped, useApp } from '../lib/store'
+import { actions, pickable, scoped, useApp } from '../lib/store'
 import { close, toast } from '../lib/ui'
 import { go } from '../lib/router'
 import { addDaysYmd, collator, dateDots, parse, short, today } from '../lib/format'
@@ -16,10 +16,14 @@ const ICONS: [ProjectIcon, string][] = [['rocket', 'Шинэ эхлэл'], ['bui
 interface Team { lead: Id; members: Id[] }
 /** The lead first, then everyone ticked: the lead is always on the team */
 const team = (t: Team) => [t.lead, ...t.members.filter(x => x !== t.lead)]
-const usePeople = () => [...scoped(useApp()).people].sort((a, b) => collator.compare(a.given, b.given))
+/** The ХХК's people; someone removed only while `chosen` */
+function usePeople(chosen: Id[]) {
+  const s = useApp()
+  return s.people.filter(p => p.companies.includes(s.company) && pickable(p, chosen)).sort((a, b) => collator.compare(a.given, b.given))
+}
 
 function LeadField({ t, set, wide }: { t: Team; set: (t: Team) => void; wide?: boolean }) {
-  const people = usePeople()
+  const people = usePeople([t.lead])
   return (
     <Field id="np-lead" label="Төслийн ахлах" wide={wide}>
       <select id="np-lead" value={t.lead} onChange={e => set({ ...t, lead: e.target.value })}>
@@ -30,7 +34,7 @@ function LeadField({ t, set, wide }: { t: Team; set: (t: Team) => void; wide?: b
 }
 
 function MembersField({ t, set }: { t: Team; set: (t: Team) => void }) {
-  const people = usePeople()
+  const people = usePeople(t.members)
   const toggle = (id: Id) => set({ ...t, members: t.members.includes(id) ? t.members.filter(x => x !== id) : [...t.members, id] })
   return (
     <fieldset className="field field--wide">

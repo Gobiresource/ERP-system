@@ -78,6 +78,12 @@ export interface Account {
   lastLogin?: string
   /** The person has been welcomed and offered the tour of the system (their first sign-in); not again */
   toured?: boolean
+  /**
+   * When the person was taken off the system (Удирдлага → Устгах, docs/decisions.md, 2026-12-14): in no list or picker
+   * since, never signing in again, their phone number free for someone new. The record stays, so what they did keeps
+   * their name.
+   */
+  removed?: string
 }
 
 export type TaskStatus = 'todo' | 'doing' | 'review' | 'done'

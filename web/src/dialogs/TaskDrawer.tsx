@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { Calendar, Clock, Folder, RotateCcw, Trash, User } from 'lucide-react'
 import '../styles/screens/tasks.css'
 import type { TaskStatus } from '../lib/types'
-import { actions, scoped, useApp } from '../lib/store'
+import { actions, pickable, scoped, useApp } from '../lib/store'
 import { close, open, toast } from '../lib/ui'
 import { go } from '../lib/router'
 import { UNSEEN, ago, collator, dateDots, daysFromToday, dueLabel, monthDayDots, parse, short } from '../lib/format'
@@ -43,7 +43,7 @@ function Body({ id }: { id: string }) {
   const can = mayChange(t, s.me)
   const who = t.assignees.map(x => sc.person(x)).filter(x => x !== undefined)
   // The task's own ХХК: it may not be the one I am working in now
-  const people = s.people.filter(x => x.companies.includes(t.company)).sort((a, b) => collator.compare(a.given, b.given))
+  const people = s.people.filter(x => x.companies.includes(t.company) && pickable(x, t.assignees)).sort((a, b) => collator.compare(a.given, b.given))
   const toggleWho = (x: string) => actions.updateTask(t.id, { assignees: t.assignees.includes(x) ? t.assignees.filter(y => y !== x) : [...t.assignees, x] })
   const late = t.status !== 'done' && daysFromToday(t.due) < 0
   const subsDone = t.subtasks.filter(x => x.done).length

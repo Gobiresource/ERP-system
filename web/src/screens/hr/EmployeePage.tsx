@@ -44,7 +44,7 @@ export default function EmployeePage({ id }: { id: string }) {
   const f = fileScore(e, hr.docTypes)
   const end = e.contract.end ? daysFromToday(e.contract.end) : null
   const alerts = alertsOf([e], hr.docTypes)
-  const user = s.people.find(p => p.id === e.user)
+  const user = s.people.find(p => p.id === e.user && !p.account?.removed)
 
   return (
     <div ref={ref}>

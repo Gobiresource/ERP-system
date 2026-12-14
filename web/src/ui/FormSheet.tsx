@@ -6,7 +6,7 @@ import { Sheet, useCloseSheet } from './Sheet'
 
 export type Errors = Record<string, string>
 
-export function FormSheet({ title, sub, submit, onSubmit, onClose, errors, children, wide }: {
+export function FormSheet({ title, sub, submit, onSubmit, onClose, errors, children, wide, danger }: {
   title: string
   sub?: string
   submit: string
@@ -16,15 +16,17 @@ export function FormSheet({ title, sub, submit, onSubmit, onClose, errors, child
   errors: Errors
   children: ReactNode
   wide?: boolean
+  /** The main button takes something away: red */
+  danger?: boolean
 }) {
   return (
     <Sheet label={title} onClose={onClose} closeButton={false} wide={wide}>
-      <FormBody title={title} sub={sub} submit={submit} onSubmit={onSubmit} errors={errors}>{children}</FormBody>
+      <FormBody title={title} sub={sub} submit={submit} onSubmit={onSubmit} errors={errors} danger={danger}>{children}</FormBody>
     </Sheet>
   )
 }
 
-function FormBody({ title, sub, submit, onSubmit, errors, children }: { title: string; sub?: string; submit: string; onSubmit: () => boolean; errors: Errors; children: ReactNode }) {
+function FormBody({ title, sub, submit, onSubmit, errors, children, danger }: { title: string; sub?: string; submit: string; onSubmit: () => boolean; errors: Errors; children: ReactNode; danger?: boolean }) {
   const close = useCloseSheet()
   const summary = useRef<HTMLDivElement>(null)
   const count = Object.keys(errors).length
@@ -50,7 +52,7 @@ function FormBody({ title, sub, submit, onSubmit, errors, children }: { title: s
           <h2 className="mform__title">{title}</h2>
           {sub && <p className="mform__sub">{sub}</p>}
         </div>
-        <button type="submit" className="btn btn--accent">{submit}</button>
+        <button type="submit" className={`btn ${danger ? 'btn--danger' : 'btn--accent'}`}>{submit}</button>
       </div>
       {count > 0 && (
         <div className="mform__errors" role="alert" tabIndex={-1} ref={summary}>
