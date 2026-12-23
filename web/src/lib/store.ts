@@ -9,7 +9,7 @@ import { seedDocs } from './docs'
 import { seedChats } from './chat'
 import { REVIEW, STAGE, canEdit, clausesFor, deciders, reviewsOf, rolesOf, seedContracts } from './contracts'
 import { bandOf, dueOf, empOf, findReport, kpiOf, managerOf, mayScore, nextMonth, seedReports, seesAll, total } from './reports'
-import { NO_ACCESS, PRESETS, accessOf, demoAccounts, hashOf, loginKey, managesAccount, managesCompanies, newSalt, withDocRights } from './access'
+import { NO_ACCESS, PHONE_TAKEN, PRESETS, accessOf, demoAccounts, hashOf, loginKey, managesAccount, managesCompanies, newSalt, withDocRights } from './access'
 import { companyMark, today } from './format'
 import { docTypesFor } from './seedHr'
 import { seedLessons, teaches } from './training'
@@ -205,6 +205,9 @@ export interface Scoped {
   me: Person
 }
 const cache = new WeakMap<State, Scoped>()
+/** Whom a picker offers: nobody removed (Удирдлага → Устгах), unless already `chosen`, so that they can be taken off */
+export const pickable = (p: Person, chosen: readonly Id[] = []) => !p.account?.removed || chosen.includes(p.id)
+
 export function scoped(s: State): Scoped {
   let v = cache.get(s)
   if (!v) {
@@ -217,7 +220,8 @@ export function scoped(s: State): Scoped {
       events: s.events.filter(e => e.company === c).sort((a, b) => a.start.localeCompare(b.start)),
       notices: s.notices.filter(x => x.company === c && x.to === s.me),
       focusLog: s.focusLog.filter(f => f.who === s.me),
-      people: s.people.filter(p => p.companies.includes(c)),
+      // Someone removed (Удирдлага → Устгах) is in no list or picker; their name still shows on what they did
+      people: s.people.filter(p => p.companies.includes(c) && !p.account?.removed),
       person: id => people.get(id),
       project: id => (id ? projects.get(id) : undefined),
       me: people.get(s.me)!,
@@ -357,14 +361,15 @@ export const actions = {
 
   setPresence: (id: Id, presence: Presence) => set(s => ({ ...s, people: s.people.map(p => (p.id === id ? { ...p, presence } : p)) })),
   /**
-   * A new person in the ХХК, who signs in with the login and password given; only an admin adds people. With a server
-   * the password may be left out: the person comes with the sign-in link (`link`) they set their own with.
+   * A new person in an ХХК (the one open, or one picked), who signs in with the login and password given; only an admin
+   * of it adds people. With a server the password may be left out: the person comes with the sign-in link (`link`) they
+   * set their own with.
    */
-  async invite(p: Pick<Person, 'given' | 'family' | 'email' | 'role' | 'team'>, login: string, password: string, access: Access): Promise<(Person & { link?: string }) | { error: string } | null> {
-    if (!accessOf(state, state.me, state.company).admin || !loginFree(login)) return null
+  async invite(p: Pick<Person, 'given' | 'family' | 'email' | 'role' | 'team'>, login: string, password: string, access: Access, company = state.company): Promise<(Person & { link?: string }) | { error: string } | null> {
+    if (!accessOf(state, state.me, company).admin || !loginFree(login)) return null
     const hues = ['blue', 'purple', 'pink', 'orange', 'green', 'teal', 'indigo'] as const
-    const rights = { login: loginKey(login), active: true, access: { [state.company]: access } }
-    const person = { ...p, id: uid('u'), companies: [state.company], presence: 'away' as const, hue: hues[state.people.length % hues.length], capacity: 40 }
+    const rights = { login: loginKey(login), active: true, access: { [company]: access } }
+    const person = { ...p, id: uid('u'), companies: [company], presence: 'away' as const, hue: hues[state.people.length % hues.length], capacity: 40 }
     if (link.on) {
       // The server makes the person with what signs them in, or says why not (a login taken in a ХХК not seen from here)
       const j = await inviteRemote({ ...person, account: rights } as Person, password)
@@ -409,12 +414,29 @@ export const actions = {
     }) }))
     return true
   },
-  /** Renames the login, or stops and lets again someone signing in; never oneself */
+  /** A new phone number (login) to sign in with, or stops and lets again someone signing in; never oneself */
   setAccount(who: Id, patch: Partial<Pick<Account, 'login' | 'active'>>): string | null {
     if (!manages(who)) return 'Танд энэ хэрэглэгчийг өөрчлөх эрх алга.'
     if (patch.active === false && who === state.me) return 'Өөрийгөө идэвхгүй болгох боломжгүй.'
-    if (patch.login !== undefined && !loginFree(patch.login, who)) return 'Энэ нэвтрэх нэр өөр хүнд бүртгэлтэй байна.'
+    if (patch.login !== undefined && !loginFree(patch.login, who)) return PHONE_TAKEN
     editAccount(who, { ...patch, ...(patch.login !== undefined ? { login: loginKey(patch.login) } : {}) })
+    return null
+  },
+  /**
+   * Takes the person off the system (Удирдлага → Устгах): out of every list, never signing in again, their number free
+   * for someone new; their record stays for what they did. Never oneself.
+   */
+  removeUser(who: Id): string | null {
+    if (!manages(who)) return 'Танд энэ хэрэглэгчийг устгах эрх алга.'
+    if (who === state.me) return 'Өөрийгөө устгах боломжгүй.'
+    editAccount(who, { removed: new Date().toISOString(), active: false, login: '' })
+    return null
+  },
+  /** Undoes removeUser: the account as it `was` */
+  restoreUser(who: Id, was: Account): string | null {
+    if (!manages(who)) return 'Танд энэ хэрэглэгчийг өөрчлөх эрх алга.'
+    if (was.login && !loginFree(was.login, who)) return PHONE_TAKEN
+    editAccount(who, { removed: undefined, active: was.active, login: was.login })
     return null
   },
   /**
@@ -452,11 +474,12 @@ export const actions = {
   logFocus: (minutes: number) => set(s => ({ ...s, focusLog: [...s.focusLog, { at: new Date().toISOString(), minutes, who: s.me }] })),
 
   // Human resources
-  addEmployee(e: Omit<Employee, 'id' | 'company' | 'moves' | 'files' | 'hue'>) {
-    if (!mayEditHr()) return null
+  /** A new employee of the ХХК: the one open, or any other whose HR records the person keeps (screens/hr/EmployeeForm.tsx) */
+  addEmployee(e: Omit<Employee, 'id' | 'company' | 'moves' | 'files' | 'hue'>, company = state.company) {
+    if (!accessOf(state, state.me, company).hrEdit) return null
     const hues = ['blue', 'purple', 'pink', 'orange', 'green', 'teal', 'indigo'] as const
     const note = state.positions.find(p => p.id === e.position)?.name
-    const emp: Employee = { ...e, id: uid('e'), company: state.company, moves: [{ id: uid('m'), date: e.hired, kind: 'hired', note }], files: [], hue: hues[state.employees.length % hues.length] }
+    const emp: Employee = { ...e, id: uid('e'), company, moves: [{ id: uid('m'), date: e.hired, kind: 'hired', note }], files: [], hue: hues[state.employees.length % hues.length] }
     set(s => ({ ...s, employees: [...s.employees, emp] }))
     return emp
   },

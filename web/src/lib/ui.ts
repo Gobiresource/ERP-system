@@ -44,6 +44,7 @@ export type Dialog =
   | { kind: 'scanSplit'; id: Id; ai: boolean }
   | { kind: 'password'; id: Id }
   | { kind: 'signinLink'; id: Id; url: string }
+  | { kind: 'removeUser'; id: Id }
   | { kind: 'lessonForm'; id?: Id }
   | { kind: 'welcome' }
   | null

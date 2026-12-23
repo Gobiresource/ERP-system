@@ -1,10 +1,11 @@
 // Удирдлага windows: a new password an admin gives someone who forgot theirs, and they change after signing in; with a
-// server, the sign-in link instead, with which a person makes their own (server/api.ts)
+// server, the sign-in link instead, with which a person makes their own (server/api.ts); taking someone off the system
 import { useRef, useState } from 'react'
 import type { Id } from '../lib/types'
 import { actions, useApp } from '../lib/store'
 import { close, toast } from '../lib/ui'
-import { strongEnough } from '../lib/access'
+import { go, useRoute } from '../lib/router'
+import { isPhone, strongEnough } from '../lib/access'
 import { short } from '../lib/format'
 import { Field, FormSheet, fieldAria, type Errors } from '../ui/FormSheet'
 
@@ -45,9 +46,44 @@ export function SigninLink({ id, url }: { id: Id; url: string }) {
   return (
     <FormSheet title="Нэвтрэх холбоос" sub={p ? short(p) : undefined} submit="Хуулах" onSubmit={copy} onClose={close} errors={{}}>
       <Field id="sl-url" label="Холбоос" wide
-        hint={`Холбоосыг тухайн хүнд Messenger, имэйл зэргээр илгээнэ үү. Хэрэглэгч холбоосоор орж нууц үгээ өөрөө үүсгээд «${p?.account?.login ?? ''}» нэвтрэх нэрээр нэвтэрнэ. Холбоос 7 хоногийн дотор нэг удаа ажиллана. Шинэ холбоос үүсгэвэл өмнөх нь хүчингүй болно.`}>
+        hint={`Холбоосыг тухайн хүнд Messenger, имэйл зэргээр илгээнэ үү. Хэрэглэгч холбоосоор орж нууц үгээ өөрөө үүсгээд ${isPhone(p?.account?.login ?? '') ? `${p!.account!.login} дугаараар` : `«${p?.account?.login ?? ''}» нэвтрэх нэрээр`} нэвтэрнэ. Холбоос 7 хоногийн дотор нэг удаа ажиллана. Шинэ холбоос үүсгэвэл өмнөх нь хүчингүй болно.`}>
         <input id="sl-url" ref={field} value={url} readOnly onFocus={e => e.target.select()} spellCheck={false} data-autofocus />
       </Field>
+    </FormSheet>
+  )
+}
+
+/**
+ * Taking someone off the system, asked first (Удирдлага → Устгах, docs/decisions.md, 2026-12-14): what goes and what
+ * stays. Буцаах puts them back at once; after that only Хэрэглэгч нэмэх brings them in again, as someone new.
+ */
+export function RemoveUser({ id }: { id: Id }) {
+  const s = useApp()
+  const route = useRoute()
+  const p = s.people.find(x => x.id === id)
+  if (!p?.account || p.account.removed) return null
+  const was = p.account
+  const submit = () => {
+    const e = actions.removeUser(id)
+    if (e) {
+      toast(e, { kind: 'warn' })
+      return true
+    }
+    // Their page is gone with them
+    if (route.page === 'admin' && route.id === id) go('admin')
+    toast(`${short(p)} устгагдлаа.`, { undo: () => { const e = actions.restoreUser(id, was); if (e) toast(e, { kind: 'warn' }) } })
+    return true
+  }
+  return (
+    <FormSheet title="Хэрэглэгчийг устгах" sub={short(p)} submit="Устгах" danger onSubmit={submit} onClose={close} errors={{}}>
+      <div className="field field--wide adm-gone">
+        <ul>
+          <li>Нэвтэрч чадахгүй болж, хэрэглэгчдийн жагсаалт, сонголтоос хасагдана.</li>
+          <li>Утасны дугаарыг нь өөр хэрэглэгчид өгч болно.</li>
+          <li>Хийсэн ажил, бичсэн зурвас, бичиг баримт нь нэрээрээ хадгалагдана.{s.employees.some(e => e.user === id) && ' Хүний нөөцийн бүртгэл нь хэвээр үлдэнэ.'}</li>
+        </ul>
+        <p className="field__hint">Дараа нь сэргээх боломжгүй. Түр хаах бол «Идэвхгүй болгох»-ыг сонгоно уу.</p>
+      </div>
     </FormSheet>
   )
 }

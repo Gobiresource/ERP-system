@@ -3,7 +3,7 @@
 // person by Шууд удирдлага: what a branch director sees (lib/access.ts, docs/decisions.md, 2026-10-31). Only admins open
 // this page.
 import { useRef, useState } from 'react'
-import { ChevronLeft, EyeOff, KeyRound, Link2, Power, ShieldCheck, UserPlus, UsersRound } from 'lucide-react'
+import { ChevronLeft, Ellipsis, EyeOff, KeyRound, Link2, Power, ShieldCheck, Trash2, UserPlus, UsersRound } from 'lucide-react'
 import '../styles/screens/admin.css'
 import type { Access, Person, Scope } from '../lib/types'
 import { actions, scoped, useApp } from '../lib/store'
@@ -11,12 +11,13 @@ import { open, toast } from '../lib/ui'
 import { joinUrl, link, linkRemote } from '../lib/sync'
 import { go } from '../lib/router'
 import { usePageEnter } from '../lib/motion'
-import { DOC_SCOPE, NO_ACCESS, PRESETS, SCOPE, accessOf, managesAccount, presetOf, teamOf } from '../lib/access'
+import { DOC_SCOPE, NO_ACCESS, PHONE_FORMAT, PRESETS, SCOPE, accessOf, isPhone, loginKey, managesAccount, presetOf, teamOf } from '../lib/access'
 import { dots } from '../lib/hr'
 import { collator, dayOf, short } from '../lib/format'
 import { PageHead } from '../ui/PageHead'
 import { Seg } from '../ui/Seg'
 import { Avatar, Empty } from '../ui/bits'
+import { Menu, MenuItem, usePopover } from '../ui/Popover'
 
 export default function Admin({ id }: { id?: string }) {
   return id ? <User key={id} id={id} /> : <Users />
@@ -25,6 +26,30 @@ export default function Admin({ id }: { id?: string }) {
 const when = (iso?: string) => (iso ? dots(dayOf(iso)) : 'Нэвтэрч байгаагүй')
 const rightsOf = (p: Person, company: string) => p.account?.access[company] ?? NO_ACCESS
 const rightsName = (a: Access, sysadmin?: boolean) => (sysadmin ? 'Системийн админ' : presetOf(a)?.name ?? 'Тусгай эрх')
+
+/** Stops the person signing in, or lets them again; Буцаах undoes it */
+function toggleActive(p: Person) {
+  const was = p.account!.active
+  const e = actions.setAccount(p.id, { active: !was })
+  if (e) return toast(e, { kind: 'warn' })
+  toast(was ? `${short(p)} нэвтрэх боломжгүй боллоо.` : `${short(p)} дахин нэвтэрнэ.`, { undo: () => actions.setAccount(p.id, { active: was }) })
+}
+
+/** What can be done to a user right from their row (the owner's wish, docs/decisions.md, 2026-12-14) */
+function RowMenu({ p }: { p: Person }) {
+  const pop = usePopover()
+  return (
+    <>
+      <button ref={pop.anchor} type="button" className="ibtn ibtn--sm" aria-label={`${short(p)}: нэмэлт үйлдэл`} aria-haspopup="menu" aria-expanded={pop.open} onClick={pop.toggle}>
+        <Ellipsis className="ico" />
+      </button>
+      <Menu state={pop} label="Хэрэглэгчийн үйлдэл">
+        <MenuItem icon={<Power className="ico" />} onSelect={() => { pop.close(); toggleActive(p) }}>{p.account?.active ? 'Идэвхгүй болгох' : 'Идэвхжүүлэх'}</MenuItem>
+        <MenuItem danger icon={<Trash2 className="ico" />} onSelect={() => { pop.close(); open({ kind: 'removeUser', id: p.id }) }}>Устгах</MenuItem>
+      </Menu>
+    </>
+  )
+}
 
 function Users() {
   const s = useApp()
@@ -57,26 +82,27 @@ function Users() {
             <thead>
               <tr>
                 <th scope="col">Хэрэглэгч</th>
-                <th scope="col" className="hide-sm">Нэвтрэх нэр</th>
+                <th scope="col" className="hide-sm">Утасны дугаар</th>
                 <th scope="col">Эрх</th>
                 <th scope="col" className="hide-md">Хүний нөөц</th>
                 <th scope="col" className="hide-md">Ирц</th>
                 <th scope="col" className="hide-md">Бичиг хэрэг</th>
                 <th scope="col" className="hide-sm">Сүүлд нэвтэрсэн</th>
+                <th scope="col" className="adm-act hide-sm"><span className="sr-only">Үйлдэл</span></th>
               </tr>
             </thead>
             <tbody>
               {people.map(p => {
                 const a = accessOf(s, p.id, s.company)
                 return (
-                  <tr key={p.id} className={p.account?.active ? undefined : 'is-off'} onClick={ev => { if (!(ev.target as HTMLElement).closest('a')) go('admin', p.id) }}>
+                  <tr key={p.id} className={p.account?.active ? undefined : 'is-off'} onClick={ev => { if (!(ev.target as HTMLElement).closest('a, button, .pop')) go('admin', p.id) }}>
                     <th scope="row">
                       <span className="etable__who">
                         <Avatar person={p} size="sm" />
                         <span><a href={`#admin-${p.id}`}>{short(p)}</a><small>{p.role}</small></span>
                       </span>
                     </th>
-                    <td className="hide-sm tnum">{p.account?.login ?? '—'}</td>
+                    <td className="hide-sm tnum">{p.account && isPhone(p.account.login) ? p.account.login : '—'}</td>
                     <td>
                       {p.account?.active
                         ? <span className={`adm-pill${a.admin ? ' is-admin' : ''}`}>{a.admin && <ShieldCheck className="ico" />}{rightsName(rightsOf(p, s.company), p.account.sysadmin)}</span>
@@ -88,6 +114,7 @@ function Users() {
                     <td className="hide-md">{SCOPE[a.attendance]}</td>
                     <td className="hide-md">{DOC_SCOPE[a.docs]}{a.docsEdit && ', хөтөлнө'}</td>
                     <td className="hide-sm tnum">{when(p.account?.lastLogin)}</td>
+                    <td className="adm-act hide-sm">{p.account && p.id !== s.me && managesAccount(s, s.me, p.id) && <RowMenu p={p} />}</td>
                   </tr>
                 )
               })}
@@ -108,7 +135,7 @@ function User({ id }: { id: string }) {
   const ref = useRef<HTMLDivElement>(null)
   usePageEnter(ref)
   const p = scoped(s).people.find(x => x.id === id)
-  const [login, setLogin] = useState(p?.account?.login ?? '')
+  const [login, setLogin] = useState(p?.account && isPhone(p.account.login) ? p.account.login : '')
   const [loginError, setLoginError] = useState<string | null>(null)
   const [pickedCompany, setPickedCompany] = useState(s.company)
   const back = <a className="ibtn ibtn--glass head__back" href="#admin" aria-label="Хэрэглэгчид рүү буцах"><ChevronLeft className="ico" /></a>
@@ -145,19 +172,18 @@ function User({ id }: { id: string }) {
     } })
   }
   const set = (patch: Partial<Access>) => save({ ...mine, ...patch }, 'Эрх хадгалагдлаа.')
+  // The phone number the person signs in with, in place of a login of the time before too
   const rename = () => {
-    if (login.trim().toLowerCase() === acc.login) return
-    const e = /^[a-z0-9._-]{3,32}$/.test(login.trim().toLowerCase()) ? actions.setAccount(id, { login }) : 'Нэвтрэх нэр латин үсэг, тоотой, 3-аас 32 тэмдэгт байх ёстой.'
+    const phone = loginKey(login)
+    if (phone === acc.login) return
+    const e = !phone ? 'Утасны дугаарыг бичнэ үү.' : isPhone(phone) ? actions.setAccount(id, { login: phone }) : PHONE_FORMAT
     setLoginError(e)
-    if (!e) toast(`Нэвтрэх нэр «${login.trim().toLowerCase()}» боллоо.`)
+    if (e) return
+    setLogin(phone)
+    toast(`${short(p)} одоо ${phone} дугаараар нэвтэрнэ.`)
   }
   // With a server nobody gives anyone a password: a link lets the person make their own
   const sendLink = () => linkRemote(id).then(j => ('error' in j ? toast(j.error, { kind: 'warn' }) : open({ kind: 'signinLink', id, url: joinUrl(j.link) })))
-  const toggle = () => {
-    const e = actions.setAccount(id, { active: !acc.active })
-    if (e) return toast(e, { kind: 'warn' })
-    toast(acc.active ? `${short(p)} нэвтрэх боломжгүй боллоо.` : `${short(p)} дахин нэвтэрнэ.`, { undo: () => actions.setAccount(id, { active: acc.active }) })
-  }
   const preset = presetOf(mine)
   const team = mine.hr === 'team' || mine.attendance === 'team' || mine.docs === 'team' ? [...teamOf(s, id, companyId)].map(x => s.employees.find(e => e.id === x)!).filter(e => e.user !== id) : null
   const hasRecord = s.employees.some(e => e.company === companyId && e.user === id)
@@ -169,7 +195,7 @@ function User({ id }: { id: string }) {
         sub={[p.role, p.team].filter(Boolean).join(', ')}
         lead={<>{back}<span className="head__icon"><Avatar person={p} size="xl" /></span></>}
         stats={[
-          { label: 'Нэвтрэх нэр', value: acc.login },
+          isPhone(acc.login) || !acc.login ? { label: 'Утасны дугаар', value: acc.login || '—' } : { label: 'Нэвтрэх нэр', value: acc.login },
           { label: 'Төлөв', value: acc.active ? 'Идэвхтэй' : 'Идэвхгүй', alert: !acc.active },
           { label: 'Сүүлд нэвтэрсэн', value: when(acc.lastLogin) },
         ]}
@@ -257,35 +283,43 @@ function User({ id }: { id: string }) {
           <div className="card__head">
             <div>
               <h2 className="card__title" id="adl-t">Нэвтрэх</h2>
-              <p className="card__sub">Нэвтрэх нэр, нууц үг</p>
+              <p className="card__sub">Утасны дугаар, нууц үг, идэвхгүй болгох, устгах</p>
             </div>
           </div>
           {may ? (
             <>
               <div className="field">
-                <label className="field__label" htmlFor="adm-login">Нэвтрэх нэр</label>
+                <label className="field__label" htmlFor="adm-login">Утасны дугаар</label>
                 <span className="adm-inline">
-                  <input id="adm-login" value={login} onChange={e => { setLogin(e.target.value); setLoginError(null) }} autoCapitalize="none" spellCheck={false}
-                    aria-invalid={loginError ? true : undefined} aria-describedby={loginError ? 'adm-login-error' : undefined} onKeyDown={e => e.key === 'Enter' && rename()} />
+                  <input id="adm-login" type="tel" inputMode="tel" value={login} onChange={e => { setLogin(e.target.value); setLoginError(null) }} placeholder="99112233"
+                    aria-invalid={loginError ? true : undefined} aria-describedby={[loginError && 'adm-login-error', !isPhone(acc.login) && 'adm-login-hint'].filter(Boolean).join(' ') || undefined}
+                    onKeyDown={e => e.key === 'Enter' && rename()} />
                   <button type="button" className="btn btn--glass" onClick={rename}>Хадгалах</button>
                 </span>
+                {/* Signing in with a login of the time before: the number puts the phone in its place */}
+                {!isPhone(acc.login) && <span className="field__hint" id="adm-login-hint">Одоо «{acc.login}» нэвтрэх нэрээр нэвтэрдэг. Утасны дугаарыг нь оруулбал түүгээр нэвтэрнэ.</span>}
                 {loginError && <span className="field__error" id="adm-login-error" role="alert">{loginError}</span>}
               </div>
               <div className="adm-acts">
                 {!link.on ? <button type="button" className="btn btn--glass" onClick={() => open({ kind: 'password', id })}><KeyRound className="ico" />Нууц үг шинэчлэх</button>
                   : !me && <button type="button" className="btn btn--glass" onClick={sendLink}><Link2 className="ico" />Нэвтрэх холбоос</button>}
                 {!me && (
-                  <button type="button" className={`btn ${acc.active ? 'btn--ghost adm-stop' : 'btn--glass'}`} onClick={toggle}>
-                    <Power className="ico" />{acc.active ? 'Идэвхгүй болгох' : 'Идэвхжүүлэх'}
-                  </button>
+                  <>
+                    <button type="button" className={`btn ${acc.active ? 'btn--ghost adm-stop' : 'btn--glass'}`} onClick={() => toggleActive(p)}>
+                      <Power className="ico" />{acc.active ? 'Идэвхгүй болгох' : 'Идэвхжүүлэх'}
+                    </button>
+                    <button type="button" className="btn btn--ghost adm-stop" onClick={() => open({ kind: 'removeUser', id })}>
+                      <Trash2 className="ico" />Устгах
+                    </button>
+                  </>
                 )}
               </div>
             </>
           ) : (
             <p className="adm-note">
               {acc.sysadmin
-                ? 'Системийн админы нэвтрэх нэр, нууц үгийг зөвхөн системийн админ өөрчилнө.'
-                : `Энэ хэрэглэгч ${elsewhere}-д ч ажилладаг. Нэвтрэх нэр, нууц үгийг нь түүний бүх ХХК-д удирдлагын эрхтэй хүн өөрчилнө.`}
+                ? 'Системийн админы утасны дугаар, нууц үгийг зөвхөн системийн админ өөрчилнө.'
+                : `Энэ хэрэглэгч ${elsewhere}-д ч ажилладаг. Утасны дугаар, нууц үгийг нь түүний бүх ХХК-д удирдлагын эрхтэй хүн өөрчилнө.`}
             </p>
           )}
         </section>

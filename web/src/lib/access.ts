@@ -154,8 +154,21 @@ export async function hashOf(password: string, salt: string) {
 export const newSalt = () => b64(crypto.getRandomValues(new Uint8Array(16)))
 /** At least 8 characters, letters and figures both */
 export const strongEnough = (p: string) => p.length >= 8 && /\p{L}/u.test(p) && /\d/.test(p)
-/** Lower case, without spaces at the ends: "Bold " signs in as "bold" */
-export const loginKey = (login: string) => login.trim().toLowerCase()
+/**
+ * A phone number as typed, without its spaces, dashes, brackets and the +976 before 8 digits: "+976 9911-2233" is
+ * "99112233". 976 only as a country code, as 9761 2345 is a number itself.
+ */
+export const phoneDigits = (v: string) => v.replace(/[\s()-]/g, '').replace(/^\+?976(?=\d{8}$)/, '')
+/** A Mongolian phone number: 8 digits */
+export const isPhone = (v: string) => /^\d{8}$/.test(phoneDigits(v))
+/**
+ * What a person signs in with: their phone number (the owner's wish, docs/decisions.md, 2026-12-13), or a login of the
+ * time before, in lower case without spaces at its ends: "+976 9911 2233" signs in as "99112233", "Bold " as "bold"
+ */
+export const loginKey = (login: string) => (isPhone(login) ? phoneDigits(login) : login.trim().toLowerCase())
+/** What the screens and the server say of a phone number to sign in with */
+export const PHONE_FORMAT = 'Утасны дугаарыг 8 оронтой тоогоор бичнэ үү, жишээ нь 99112233.'
+export const PHONE_TAKEN = 'Энэ утасны дугаар өөр хүнд бүртгэлтэй байна.'
 
 /** The example password of the example accounts, already hashed (the same for all of them; the real system has none) */
 export const DEMO_PASSWORD = 'erp2026'

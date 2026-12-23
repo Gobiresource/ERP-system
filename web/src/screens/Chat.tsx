@@ -6,7 +6,7 @@ import { flushSync } from 'react-dom'
 import { AtSign, CalendarDays, Check, CheckCheck, ChevronLeft, Download, FileText, Image as ImageIcon, Maximize2, MessagesSquare, MoreHorizontal, Paperclip, Plus, Search, Send, Settings, Smile, SquareCheck, SquarePen, Trash2, User, X } from 'lucide-react'
 import '../styles/screens/chat.css'
 import type { BoardFile, Chat, ChatRef, Id, Message, State } from '../lib/types'
-import { actions, scoped, useApp } from '../lib/store'
+import { actions, pickable, scoped, useApp } from '../lib/store'
 import { open, setActAs, toast, type Dialog } from '../lib/ui'
 import { chatName, myChats, readers, unread } from '../lib/chat'
 import { DOC_KIND } from '../lib/docs'
@@ -397,7 +397,7 @@ function Composer({ chat }: { chat: Chat }) {
     const has = (x: string) => !t || lower(x).includes(t)
     const icon = (i: ReactNode) => <span className="cpick__ico" aria-hidden="true">{i}</span>
     if (panel.kind === 'people') {
-      return s.people.filter(p => p.id !== s.me && chat.members.includes(p.id) && has(short(p))).sort((a, b) => collator.compare(a.given, b.given))
+      return s.people.filter(p => p.id !== s.me && chat.members.includes(p.id) && pickable(p) && has(short(p))).sort((a, b) => collator.compare(a.given, b.given))
         .map(p => ({ key: `p${p.id}`, icon: <Avatar person={p} size="sm" presence />, label: short(p), sub: p.role, ref: { kind: 'person', id: p.id, label: short(p) } }))
     }
     if (panel.kind === 'task') {

@@ -4,7 +4,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { KeyRound, LoaderCircle, TriangleAlert } from 'lucide-react'
 import '../styles/screens/login.css'
-import { strongEnough } from '../lib/access'
+import { isPhone, strongEnough } from '../lib/access'
 import { enter } from '../lib/auth'
 import { joinRemote, linkWho, type Refusal } from '../lib/sync'
 import { short } from '../lib/format'
@@ -102,7 +102,7 @@ export default function Join({ token }: { token: string }) {
         </div>
       )}
       <div className="field">
-        <span className="field__label">Нэвтрэх нэр</span>
+        <span className="field__label">{isPhone(who.login) ? 'Утасны дугаар' : 'Нэвтрэх нэр'}</span>
         <b className="join__login">{who.login}</b>
       </div>
       {/* The login, for the browser to keep with the password */}
@@ -117,7 +117,7 @@ export default function Join({ token }: { token: string }) {
       <button type="submit" className="btn btn--accent login__go" aria-disabled={busy || undefined}>
         {busy ? <><LoaderCircle className="ico spin" />Нэвтэрч байна…</> : 'Нэвтрэх'}
       </button>
-      <p className="login__note">Энэ холбоос нэг удаа ажиллана. Дараа нь «{who.login}» нэвтрэх нэр, энэ нууц үгээрээ нэвтэрнэ.</p>
+      <p className="login__note">Энэ холбоос нэг удаа ажиллана. Дараа нь {isPhone(who.login) ? 'утасны дугаар' : `«${who.login}» нэвтрэх нэр`}, энэ нууц үгээрээ нэвтэрнэ.</p>
     </form>,
   )
 }

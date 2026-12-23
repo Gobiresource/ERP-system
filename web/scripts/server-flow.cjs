@@ -23,6 +23,14 @@ const CODE = process.argv.slice(2).find(a => a.startsWith('--code='))?.slice(7) 
 /** A deployed address answers from far away: every wait is longer */
 const SLOW = REMOTE ? 3 : 1;
 let fails = 0;
+/** Each test person's phone number, which they sign in with (docs/decisions.md, 2026-12-13) */
+const PHONE = { saruul: '88110011', nomin: '88110022' };
+/** A portrait-shaped picture, as a phone's camera gives one: drawn in the page, as PNG bytes */
+const picture = async page => Buffer.from((await page.evaluate(() => {
+  const c = document.createElement('canvas'); c.width = 600; c.height = 900;
+  const g = c.getContext('2d'); g.fillStyle = '#2f855a'; g.fillRect(0, 0, 600, 900); g.fillStyle = '#fff'; g.beginPath(); g.arc(300, 300, 160, 0, 7); g.fill();
+  return c.toDataURL('image/png');
+})).split(',')[1], 'base64');
 const ok = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) fails++; };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
@@ -84,12 +92,12 @@ async function up(url) {
     };
     return x;
   };
-  const invite = async (a, given, family, login, preset) => {
+  const invite = async (a, given, family, name, preset) => {
     await a.go('admin'); await a.p.getByRole('button', { name: 'Хэрэглэгч нэмэх' }).first().click(); await a.wait(600);
-    await a.p.locator('#inv-given').fill(given); await a.p.locator('#inv-family').fill(family); await a.p.locator('#inv-email').fill(`${login}@turshilt.mn`);
+    await a.p.locator('#inv-given').fill(given); await a.p.locator('#inv-family').fill(family); await a.p.locator('#inv-email').fill(`${name}@turshilt.mn`);
     await a.p.locator('#inv-team').selectOption({ label: 'Шинэ хэлтэс…' }).catch(() => {});
     if (await a.p.locator('#inv-newTeam').count()) await a.p.locator('#inv-newTeam').fill('Борлуулалт');
-    await a.p.locator('#inv-login').fill(login); await a.p.locator('#inv-preset').selectOption(preset);
+    await a.p.locator('#inv-phone').fill(PHONE[name]); await a.p.locator('#inv-preset').selectOption(preset);
     ok(await a.p.locator('#inv-password').count() === 0, 'with a server, adding someone asks for no password');
     await a.p.getByRole('button', { name: 'Нэмэх', exact: true }).click();
     // The person's sign-in link, to send them: copied in one press
@@ -98,7 +106,7 @@ async function up(url) {
     const hint = await a.p.locator('#sl-url-hint').innerText().catch(() => '');
     await a.p.getByRole('button', { name: 'Хуулах', exact: true }).click(); await a.wait(800);
     const copied = await a.p.evaluate(() => navigator.clipboard.readText()).catch(() => '');
-    ok(url.startsWith(BASE) && /^#j-[A-Za-z0-9]{12}$/.test(url.slice(BASE.length)) && hint.includes(`«${login}»`) && copied === url && await a.p.locator('#sl-url').count() === 0, 'added, the admin is given a short link to send (#j- and 12 letters and figures), which says the login, and copies it');
+    ok(url.startsWith(BASE) && /^#j-[A-Za-z0-9]{12}$/.test(url.slice(BASE.length)) && hint.includes(`${PHONE[name]} дугаараар нэвтэрнэ`) && copied === url && await a.p.locator('#sl-url').count() === 0, 'added, the admin is given a short link to send (#j- and 12 letters and figures), which says the phone number to sign in with, and copies it');
     return url;
   };
 
@@ -108,7 +116,7 @@ async function up(url) {
   ok(await a.p.title() === 'Системийг эхлүүлэх' && await a.p.locator('#su-code').count() === 1, 'a server nobody has set up opens on «Системийг эхлүүлэх», with a field for the code');
   ok((await a.p.locator('.login__note').innerText()).startsWith('Өгөгдөл сервер дээр хадгалагдана.'), 'and says the data is kept on the server');
   await a.p.locator('#su-company').fill('Туршилт ХХК'); await a.p.locator('#su-family').fill('Дорж'); await a.p.locator('#su-given').fill('Саруул');
-  await a.p.locator('#su-login').fill('saruul'); await a.p.locator('#su-password').fill('Turshilt2026'); await a.p.locator('#su-again').fill('Turshilt2026');
+  await a.p.locator('#su-phone').fill(PHONE.saruul); await a.p.locator('#su-password').fill('Turshilt2026'); await a.p.locator('#su-again').fill('Turshilt2026');
   await a.p.getByRole('button', { name: 'Эхлүүлэх' }).click(); await a.wait(400);
   ok((await a.p.locator('.mform__errors li').allInnerTexts()).join('|') === 'Ирцийн кодоо бичнэ үү.', 'without the code: asked for it');
   await a.p.locator('#su-code').fill('buruu-kod'); await a.p.getByRole('button', { name: 'Эхлүүлэх' }).click(); await a.wait(2500);
@@ -120,28 +128,28 @@ async function up(url) {
   await a.skip();
   ok((await a.p.locator('#page-title').innerText()).includes('Саруул'), 'then Нүүр, signed in');
   let kept = await a.stored();
-  ok(!kept.includes('erp:data') && !kept.includes('Turshilt2026') && !kept.includes('Саруул') && !kept.includes('saruul') && kept.includes('erp:prefs'), 'this browser keeps none of the data, only its own look and the ХХК that is open');
+  ok(!kept.includes('erp:data') && !kept.includes('Turshilt2026') && !kept.includes('Саруул') && !kept.includes(PHONE.saruul) && kept.includes('erp:prefs'), 'this browser keeps none of the data, only its own look and the ХХК that is open');
   const cookies = await a.ctx.cookies();
   ok(cookies.length === 1 && cookies[0].name === 'erp_sid' && cookies[0].httpOnly && cookies[0].sameSite === 'Strict', 'signed in by one cookie that scripts cannot read');
   let rows = await a.rows();
   const me = Object.values(rows.people)[0];
-  ok(Object.keys(rows.companies).length === 1 && me.account.sysadmin === true && me.account.login === 'saruul' && !('hash' in me.account) && Object.keys(rows.docTypes).length >= 12, 'the server holds the ХХК, its personal-file list and the founder as the system admin, without a password hash');
+  ok(Object.keys(rows.companies).length === 1 && me.account.sysadmin === true && me.account.login === PHONE.saruul && !('hash' in me.account) && Object.keys(rows.docTypes).length >= 12, 'the server holds the ХХК, its personal-file list and the founder as the system admin, without a password hash');
   await a.p.reload({ waitUntil: 'networkidle' }); await a.wait(900);
   ok((await a.p.locator('#page-title').innerText()).includes('Саруул') && await a.p.locator('dialog.welcome[open]').count() === 0, 'opened again: still signed in, the data is back, and no second welcome');
 
   // ---- A second person, from another browser
   const nominLink = await invite(a, 'Номин', 'Бат', 'nomin', 'staff');
-  const nominId = Object.values((await a.rows()).people).find(p => p.account?.login === 'nomin').id;
-  ok((await a.p.locator('.adm-table tbody tr', { hasText: 'saruul' }).innerText()).includes('Бусдад харагдахгүй') && !(await a.p.locator('.adm-table tbody tr', { hasText: 'nomin' }).innerText()).includes('Бусдад харагдахгүй'), 'in Удирдлага the system admin\'s own row says the others do not see it; nobody else\'s does');
+  const nominId = Object.values((await a.rows()).people).find(p => p.account?.login === PHONE.nomin).id;
+  ok((await a.p.locator('.adm-table tbody tr', { hasText: PHONE.saruul }).innerText()).includes('Бусдад харагдахгүй') && !(await a.p.locator('.adm-table tbody tr', { hasText: PHONE.nomin }).innerText()).includes('Бусдад харагдахгүй'), 'in Удирдлага the system admin\'s own row says the others do not see it; nobody else\'s does');
   ok((await a.main()).includes('Номин'), 'the admin adds a person, who shows in Удирдлага');
   const b = await open('staff');
   await b.p.goto(BASE, { waitUntil: 'networkidle' }); await b.wait(600);
   ok(await b.p.title() === 'Нэвтрэх' && await b.p.locator('#su-company').count() === 0, 'another browser opens on «Нэвтрэх»: the system is set up for everyone');
-  await b.signIn('nomin', 'Buruu2026');
-  ok((await b.p.locator('.login__error').innerText()).includes('Нэвтрэх нэр эсвэл нууц үг буруу байна.'), 'a wrong password is refused');
+  await b.signIn(PHONE.nomin, 'Buruu2026');
+  ok((await b.p.locator('.login__error').innerText()).includes('Утасны дугаар эсвэл нууц үг буруу байна.'), 'a wrong password is refused');
   // In with the link: the person makes their own password
   await b.p.goto(nominLink, { waitUntil: 'networkidle' }); await b.wait(900);
-  ok(await b.p.title() === 'Нууц үг үүсгэх' && (await b.p.locator('.join__login').innerText()) === 'nomin' && (await b.p.locator('.login__sub').innerText()).includes('Б.Номин'), 'the link opens «Нууц үг үүсгэх», with the person\'s name and login');
+  ok(await b.p.title() === 'Нууц үг үүсгэх' && (await b.p.locator('.join__login').innerText()) === PHONE.nomin && (await b.p.locator('.login__sub').innerText()).includes('Б.Номин'), 'the link opens «Нууц үг үүсгэх», with the person\'s name and phone number');
   await b.p.locator('#jn-password').fill('Turshilt'); await b.p.getByRole('button', { name: 'Нэвтрэх', exact: true }).click(); await b.wait(400);
   ok((await b.p.locator('.mform__errors li').allInnerTexts()).join('|') === 'Нууц үг 8-аас доошгүй тэмдэгттэй, үсэг, тоо хоёулаа орсон байх ёстой.', 'a weak password: said so');
   await b.p.locator('#jn-password').fill('Turshilt2026'); await b.p.locator('#jn-again').fill('Turshilt2026'); await b.p.getByRole('button', { name: 'Нэвтрэх', exact: true }).click();
@@ -152,6 +160,15 @@ async function up(url) {
   const theirs = await b.rows();
   await b.go('team');
   ok(Object.keys(theirs.people).length === 1 && !Object.values(theirs.people).some(p => p.account?.sysadmin) && !(await b.main()).includes('Саруул'), 'the system admin is not among the people they are sent, nor in their Баг');
+  // A photo of their own (Тохиргоо → Дүрс, docs/decisions.md, 2026-12-13): made small in their browser, kept on the
+  // server, and seen by whoever sees them
+  await b.go('preferences');
+  await b.p.locator('#set-profile input[type=file]').setInputFiles({ name: 'zurag.png', mimeType: 'image/png', buffer: await picture(b.p) }); await b.wait(1500);
+  const photo = (await b.rows()).people[nominId]?.avatar ?? '';
+  ok(/^photo:k[a-z0-9]{12}$/.test(photo) && await b.p.locator('.me-card .av--photo img').count() === 1, 'a person puts in a photo of their own: it shows, and their record names its file');
+  await a.go('home'); await a.sync(); await a.go('admin'); await a.wait(1500);
+  const side = await a.p.locator('.adm-table tbody tr', { hasText: PHONE.nomin }).locator('.av--photo img').evaluate(img => img.complete ? img.naturalWidth : 0).catch(() => 0);
+  ok(side === 256, `the admin\'s browser shows it from the server, a 256 px square (${side})`);
   const again = await open('again');
   await again.p.goto(nominLink, { waitUntil: 'networkidle' }); await again.wait(900);
   ok((await again.p.locator('h1').innerText()) === 'Холбоос хүчингүй байна', 'the link opened a second time says it no longer works');
@@ -175,7 +192,7 @@ async function up(url) {
     db.close();
     const old = await open('old-link');
     await old.p.goto(`${BASE}#join-${nominId}.${long}`, { waitUntil: 'networkidle' }); await old.wait(900);
-    ok(await old.p.title() === 'Нууц үг үүсгэх' && (await old.p.locator('.join__login').innerText().catch(() => '')) === 'nomin', 'a long link made before links were short still opens «Нууц үг үүсгэх» for its person');
+    ok(await old.p.title() === 'Нууц үг үүсгэх' && (await old.p.locator('.join__login').innerText().catch(() => '')) === PHONE.nomin, 'a long link made before links were short still opens «Нууц үг үүсгэх» for its person');
     await old.ctx.close();
   }
 
@@ -289,6 +306,22 @@ async function up(url) {
   ok(rows.people[nominId].companies.includes(co2) && rows.people[nominId].account.access[co2].docsEdit, 'Undo restores the membership and its previous rights');
   await coBox.uncheck(); await a.wait(1500); await b.sync();
 
+  // ---- Хэрэглэгч нэмэх into the second ХХК, chosen on the form (docs/decisions.md, 2026-12-13)
+  await a.go('admin'); await a.p.getByRole('button', { name: 'Хэрэглэгч нэмэх' }).first().click(); await a.wait(600);
+  ok((await a.p.locator('#inv-company option').allInnerTexts()).length === 2 && await a.p.locator('#inv-company').inputValue() === co, 'with two ХХК the add-user form offers both, the open one chosen');
+  await a.p.locator('#inv-company').selectOption(co2); await a.wait(200);
+  await a.p.locator('#inv-given').fill('Ганаа'); await a.p.locator('#inv-family').fill('Бат'); await a.p.locator('#inv-email').fill('ganaa@turshilt.mn');
+  await a.p.locator('#inv-team').selectOption({ label: 'Шинэ хэлтэс…' }); await a.p.locator('#inv-newTeam').fill('Уурхай');
+  await a.p.locator('#inv-phone').fill('88110077');
+  await a.p.getByRole('button', { name: 'Нэмэх', exact: true }).click();
+  await a.p.waitForSelector('#sl-url', { timeout: 20000 });
+  rows = await a.rows();
+  const ganaa = Object.values(rows.people).find(x => x?.given === 'Ганаа');
+  ok(ganaa?.companies.join() === co2 && Object.keys(ganaa.account.access).join() === co2 && (await a.p.locator('.brand__name').innerText()).includes('Хоёрдугаар'), 'the server adds them to the ХХК chosen, with rights there only, and the app moves there with their link open');
+  ok((await a.p.locator('.island__msg').first().innerText().catch(() => '')).includes('Компани солигдлоо: Хоёрдугаар ХХК.'), 'and says the ХХК changed');
+  await a.p.keyboard.press('Escape'); await a.wait(500);
+  await a.p.locator('button.brand').click(); await a.p.getByRole('menuitemradio', { name: 'Туршилт ХХК' }).click(); await a.wait(600);
+
   // ---- A project's milestones (Үе шат): added, changed and taken away on its page, by anyone on the project
   await a.go('projects');
   await a.p.getByRole('button', { name: 'Шинэ төсөл' }).first().click(); await a.wait(600);
@@ -331,8 +364,15 @@ async function up(url) {
   const doc = Object.values((await b.rows()).docs).find(d => d.name === 'Дотоод журам');
   const got = await b.p.evaluate(async id => { const r = await fetch(`/api/files/${id}`); return { status: r.status, size: (await r.arrayBuffer()).byteLength, type: r.headers.get('content-type') }; }, doc.file.id);
   ok(got.status === 200 && got.size === paper.length && got.type === 'application/pdf', 'and its file comes to their browser from the server, whole');
-  // Looked for without opening it: opening a store that is not there would make an empty one
-  const viaApp = await b.p.evaluate(async () => (await indexedDB.databases()).some(d => d.name === 'erp-cache'));
+  // Looked for without making the store: opening one that is not there would make an empty one. It may be there for
+  // another file already (the person's own photo).
+  const viaApp = await b.p.evaluate(async id => {
+    if (!(await indexedDB.databases()).some(d => d.name === 'erp-cache')) return false;
+    const db = await new Promise((ok, no) => { const r = indexedDB.open('erp-cache'); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+    const has = await new Promise(ok => { const r = db.transaction('files').objectStore('files').getKey(id); r.onsuccess = () => ok(r.result !== undefined); r.onerror = () => ok(false); });
+    db.close();
+    return has;
+  }, doc.file.id);
   ok(viaApp === false, 'before they open it, no copy of it is in their browser');
   // Several files chosen at once (a lesson's pictures) all go up, each in its turn
   const png = n => Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), Buffer.alloc(3000 + n, n)]);
@@ -433,9 +473,9 @@ async function up(url) {
   await b.wait(500);
   const left = await b.p.evaluate(async () => (await indexedDB.databases()).map(d => d.name));
   ok(!left.includes('erp-cache'), 'nor a copy of any file');
-  await b.signIn('nomin', 'Turshilt2026');
+  await b.signIn(PHONE.nomin, 'Turshilt2026');
   ok((await b.p.locator('.login__error').innerText()).includes('буруу байна'), 'the old password no longer signs in');
-  await b.signIn('nomin', 'Shine2027x');
+  await b.signIn(PHONE.nomin, 'Shine2027x');
   ok((await b.p.locator('#page-title').count()) === 1 && await b.p.locator('dialog.welcome[open]').count() === 0, 'the new one does, and a person welcomed once is not welcomed again');
 
   // ---- The admin stops someone signing in
@@ -444,10 +484,10 @@ async function up(url) {
   await b.sync();
   const stopped = await b.p.locator('.login__ended').waitFor({ timeout: 45000 }).then(() => true, () => false);
   ok(stopped && await b.p.title() === 'Нэвтрэх' && (await b.p.locator('.login__ended').innerText()).includes('Та системээс гарсан байна.'), 'made inactive, the person is signed out at their next round, and the sign-in page says their sign-in ended');
-  await b.signIn('nomin', 'Shine2027x');
+  await b.signIn(PHONE.nomin, 'Shine2027x');
   ok((await b.p.locator('.login__error').innerText()).includes('Таны бүртгэл идэвхгүй байна.'), 'and cannot sign in');
   await a.p.getByRole('button', { name: 'Идэвхжүүлэх' }).click(); await a.wait(1500);
-  await b.signIn('nomin', 'Shine2027x');
+  await b.signIn(PHONE.nomin, 'Shine2027x');
   ok(await b.p.locator('#page-title').count() === 1 && await b.p.locator('.login__ended').count() === 0, 'let in again, they sign in');
 
   // ---- A sign-in that ended on the server
@@ -460,7 +500,7 @@ async function up(url) {
   // ---- A link opened where someone else is signed in: that person is signed out first, and nothing of theirs is sent as the newcomer's
   const e = await open('shared');
   await e.p.goto(BASE, { waitUntil: 'networkidle' }); await e.wait(600);
-  await e.signIn('saruul', 'Turshilt2026');
+  await e.signIn(PHONE.saruul, 'Turshilt2026');
   await e.go(`admin-${nominId}`);
   await e.p.getByRole('button', { name: 'Нэвтрэх холбоос' }).click();
   await e.p.waitForSelector('#sl-url', { timeout: 20000 });
@@ -486,6 +526,39 @@ async function up(url) {
   await d.ctx.unroute('**/api/state');
   await d.p.getByRole('button', { name: 'Дахин оролдох' }).click(); await d.wait(1500);
   ok(await d.p.title() === 'Нэвтрэх', 'trying again with the server back: the sign-in page');
+
+  // ---- The admin removes someone (Удирдлага → Устгах, docs/decisions.md, 2026-12-14): Буцаах brings them straight back;
+  // removed, they are signed out and gone from the list, their name stays on what they did, and their number is free
+  const f = await open('remover', { permissions: ['clipboard-read', 'clipboard-write'] });
+  await f.p.goto(BASE, { waitUntil: 'networkidle' }); await f.wait(600);
+  await f.signIn(PHONE.saruul, 'Turshilt2026');
+  const g = await open('removed');
+  await g.p.goto(BASE, { waitUntil: 'networkidle' }); await g.wait(600);
+  await g.signIn(PHONE.nomin, 'Shine2027y');
+  await f.go('admin');
+  const nominRow = () => f.p.locator('.adm-table tbody tr', { hasText: PHONE.nomin });
+  const remove = async () => {
+    await nominRow().getByRole('button', { name: /нэмэлт үйлдэл$/ }).click(); await f.wait(300);
+    await f.p.getByRole('menuitem', { name: 'Устгах' }).click(); await f.wait(600);
+    await f.p.locator('dialog[open]').getByRole('button', { name: 'Устгах', exact: true }).click(); await f.wait(300);
+  };
+  await remove();
+  await f.p.locator('.island__undo').click(); await f.wait(1500);
+  await g.sync();
+  if (await g.p.locator('#login-name').count()) await g.signIn(PHONE.nomin, 'Shine2027y');
+  ok(await nominRow().count() === 1 && await g.p.locator('#page-title').count() === 1, 'removed by mistake, Буцаах brings them straight back: in the list, signing in with their number');
+  await remove(); await f.wait(1500);
+  ok(await nominRow().count() === 0, 'removed: no longer in the list of users');
+  await f.go('training-tests');
+  ok(await f.p.locator('.tr-people tbody tr').count() > 0 && await f.p.locator('.tr-people tbody tr', { hasText: 'Номин' }).count() === 0, 'nor in the list of the people\'s test results');
+  await g.sync();
+  const gone = await g.p.locator('.login__ended').waitFor({ timeout: 45000 }).then(() => true, () => false);
+  await g.signIn(PHONE.nomin, 'Shine2027y');
+  ok(gone && (await g.p.locator('.login__error').innerText()).includes('буруу байна'), 'the person is signed out at their next round, and their number no longer signs them in');
+  await f.go('chat-chx');
+  ok((await f.main()).includes('Номин') && !(await f.main()).includes('Системийн админ'), 'their name stays on the chat they were in');
+  await invite(f, 'Туяа', 'Бат', 'nomin', 'staff');
+  ok((await f.main()).includes('Туяа'), 'their number is free for someone new');
 
   await browser.close();
   console.log(errors.length ? `PAGE ERRORS: ${[...new Set(errors)].slice(0, 6).join(' / ')}` : 'no page errors');

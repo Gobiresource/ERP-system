@@ -16,9 +16,44 @@ export const AVATARS: [key: string, label: string][] = [
 
 export const avatarUrl = (key: string) => files[`../assets/avatars/${key}.webp`]
 
-/** The person's emoji image, or null when they chose letters. Without a choice, one is picked from the id. */
+/** Side of a profile photo as kept: sharp in the largest avatar (96 px) on a screen of twice the pixels */
+const PHOTO = 256
+/**
+ * A picture made into a profile photo: its middle square (a portrait's from higher up, where the face is), 256 px, as a
+ * JPEG on white. Null when the browser cannot read it (an iPhone's HEIC on a computer, a file that is no picture).
+ */
+export async function photoFrom(file: Blob): Promise<Blob | null> {
+  const url = URL.createObjectURL(file)
+  try {
+    const img = new Image()
+    img.src = url
+    await img.decode()
+    const { naturalWidth: w, naturalHeight: h } = img
+    const side = Math.min(w, h)
+    const c = document.createElement('canvas')
+    c.width = c.height = PHOTO
+    const g = c.getContext('2d')!
+    g.fillStyle = '#fff'
+    g.fillRect(0, 0, PHOTO, PHOTO)
+    g.imageSmoothingQuality = 'high'
+    g.drawImage(img, (w - side) / 2, (h - side) / 3, side, side, 0, 0, PHOTO, PHOTO)
+    return await new Promise<Blob | null>(ok => c.toBlob(ok, 'image/jpeg', 0.88))
+  } catch {
+    return null
+  } finally {
+    URL.revokeObjectURL(url)
+  }
+}
+
+/** The file of the person's own photo (Тохиргоо → Дүрс, docs/decisions.md, 2026-12-13), or null */
+export const photoOf = (p: Pick<Person, 'avatar'>) => (p.avatar?.startsWith('photo:') ? p.avatar.slice(6) : null)
+
+/**
+ * The person's emoji image, or null when they chose letters or a photo of their own (the letters show while the photo
+ * comes, or if it never does). Without a choice, one is picked from the id.
+ */
 export function avatarOf(p: Pick<Person, 'id' | 'avatar'>) {
-  if (p.avatar === 'letters') return null
+  if (p.avatar === 'letters' || photoOf(p)) return null
   if (p.avatar && avatarUrl(p.avatar)) return avatarUrl(p.avatar)
   let h = 0
   for (const c of p.id) h = (h * 31 + c.charCodeAt(0)) >>> 0

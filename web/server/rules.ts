@@ -5,7 +5,7 @@
 // Reading follows the screens exactly. Changing is checked by who may touch a record at all (its ХХК, its owner, its
 // part in a process); the finer order of a process's steps is still the browser's to keep (docs/decisions.md, 2026-11-15).
 import type { Chat, Contract, Doc, DocRequest, Draft, Employee, HrRequest, Id, Message, MonthReport, Person, Project, ScanItem, State, Task, TestResult } from '../src/lib/types.ts'
-import { accessOf, changesTask, docView, inProject, managesAccount, managesCompanies, seer, seesTask, teamOf } from '../src/lib/access.ts'
+import { PHONE_FORMAT, accessOf, changesTask, docView, inProject, managesAccount, managesCompanies, seer, seesTask, teamOf } from '../src/lib/access.ts'
 import { rolesOf } from '../src/lib/contracts.ts'
 import { actorsOf, involves } from '../src/lib/hrRequests.ts'
 import { managerOf, seesAll } from '../src/lib/reports.ts'
@@ -102,7 +102,10 @@ export function see(x: Ctx, c: Table, r: { id: Id; co: string; k: string; data: 
       // Whoever set the system up is the owner's own way in, out of everyone else's sight (the owner's wish,
       // docs/decisions.md, 2026-11-16): no list or picker of anyone else's ever shows them
       if (p?.account?.sysadmin && p.id !== x.me && !x.sys) return null
-      return ok(!!p && (x.sys || p.id === x.me || p.companies.some(co => x.mine.has(co))))
+      if (!p || !(x.sys || p.id === x.me || p.companies.some(co => x.mine.has(co)))) return null
+      // The login is the person's phone number (docs/decisions.md, 2026-12-13): only they and whoever manages their
+      // account get it, as only Хүний нөөц's rights reach an employee's phone (card)
+      return p.account?.login && p.id !== x.me && !managesAccount(x.s, x.me, p.id) ? JSON.stringify({ ...p, account: { ...p.account, login: '' } }) : r.data
     }
     case 'chats':
       return ok(x.chats.has(r.id))
@@ -171,7 +174,8 @@ const KEPT: Table[] = ['companies', 'people', 'employees', 'notices', 'focusLog'
 const OWN = ['role', 'avatar', 'presence', 'tz', 'capacity', 'team', 'hue']
 /** The name and e-mail, which Хүний нөөц's keeper changes with the HR record too */
 const NAME = ['given', 'family', 'email']
-const LOGIN = /^[a-z0-9._-]{3,32}$/
+/** A phone number's 8 digits, or a login of the time before them: Latin letters, figures, dot, dash and underscore */
+export const LOGIN = /^[a-z0-9._-]{3,32}$/
 
 /** A change to a person: each place by its own rule; null when all may be made */
 function person(x: Ctx, old: Person, next: Person, ops: Op[]): string | null {
@@ -194,14 +198,17 @@ function person(x: Ctx, old: Person, next: Person, ops: Op[]): string | null {
         if (old.id === x.me && !x.sys && !next.account.access[c]?.admin) return 'Өөрийн удирдлагын эрхийг хасах боломжгүй.'
       } else if (b === 'login' && path.length === 2) {
         if (!managesAccount(x.s, x.me, old.id)) return NO
-        if (!LOGIN.test(next.account.login)) return 'Нэвтрэх нэр латин үсэг, тоотой, 3-аас 32 тэмдэгт байх ёстой.'
-      } else if (b === 'active' && path.length === 2) {
+        // Someone removed lets their number go, for someone new to sign in with
+        if (!LOGIN.test(next.account.login) && !(next.account.removed && next.account.login === '')) return PHONE_FORMAT
+      } else if ((b === 'active' || b === 'removed') && path.length === 2) {
         if (!managesAccount(x.s, x.me, old.id)) return NO
+        if (old.id === x.me && next.account.removed) return 'Өөрийгөө устгах боломжгүй.'
         if (old.id === x.me && !next.account.active) return 'Өөрийгөө идэвхгүй болгох боломжгүй.'
       } else return NO
     } else return NO
   }
-  return null
+  // Someone removed (Удирдлага → Устгах) never signs in, and holds no number: they come back whole or not at all
+  return next.account?.removed && (next.account.active || next.account.login) ? NO : null
 }
 
 /**

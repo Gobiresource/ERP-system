@@ -14,7 +14,7 @@ import '../../styles/screens/hr.css'
 import '../../styles/screens/settings.css'
 import '../../styles/screens/training.css'
 import type { Id, TestResult } from '../../lib/types'
-import { actions, useApp } from '../../lib/store'
+import { actions, scoped, useApp } from '../../lib/store'
 import { go } from '../../lib/router'
 import { toast } from '../../lib/ui'
 import { usePageEnter } from '../../lib/motion'
@@ -67,7 +67,7 @@ export function TestList({ nav }: { nav: ReactNode }) {
   usePageEnter(ref)
   const of = (who: Id, t: Test) => s.testResults.find(r => r.id === resultId(who, t.id))
   const people = seesResults(s, s.me, s.company)
-    ? s.people.filter(p => p.account && p.companies.includes(s.company) && readsResultsOf(s, s.me, p.id)).sort((a, b) => collator.compare(a.given, b.given))
+    ? scoped(s).people.filter(p => p.account && readsResultsOf(s, s.me, p.id)).sort((a, b) => collator.compare(a.given, b.given))
     : []
   return (
     <div ref={ref}>

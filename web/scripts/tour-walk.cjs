@@ -30,7 +30,7 @@ let fails = 0
     if (EMPTY) {
       // The first page of an empty system makes its one admin; the welcome page is then closed
       await p.goto(BASE, { waitUntil: 'networkidle' })
-      for (const [id, v] of [['su-company', 'Туршилт ХХК'], ['su-family', 'Дорж'], ['su-given', 'Саруул'], ['su-login', 'saruul'], ['su-password', 'Turshilt2026'], ['su-again', 'Turshilt2026']]) await p.locator(`#${id}`).fill(v)
+      for (const [id, v] of [['su-company', 'Туршилт ХХК'], ['su-family', 'Дорж'], ['su-given', 'Саруул'], ['su-phone', '88110011'], ['su-password', 'Turshilt2026'], ['su-again', 'Turshilt2026']]) await p.locator(`#${id}`).fill(v)
       await p.getByRole('button', { name: 'Эхлүүлэх' }).click()
       await p.locator('.welcome__skip').click({ timeout: 15000 })
       await p.waitForTimeout(600)

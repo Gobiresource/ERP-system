@@ -29,7 +29,10 @@ export interface Person {
   capacity: number
   /** Only for people outside Ulaanbaatar time */
   tz?: { city: string; offset: number }
-  /** Emoji key from ui/avatars.ts, or 'letters' for initials. Unset: an emoji picked from the id */
+  /**
+   * Emoji key from ui/avatars.ts, 'letters' for initials, or 'photo:' and the file id of the person's own photo
+   * (lib/files.ts). Unset: an emoji picked from the id
+   */
   avatar?: string
   /** How the person signs in, and their rights; none for someone who cannot sign in yet */
   account?: Account
@@ -58,7 +61,7 @@ export interface Access {
 }
 
 export interface Account {
-  /** Нэвтрэх нэр, lower case */
+  /** What the person signs in with: their phone number's 8 digits, or a login of the time before, in lower case */
   login: string
   /**
    * PBKDF2-SHA256 of the password with the salt, both base64; the password itself is never kept. With a server behind
@@ -75,6 +78,12 @@ export interface Account {
   lastLogin?: string
   /** The person has been welcomed and offered the tour of the system (their first sign-in); not again */
   toured?: boolean
+  /**
+   * When the person was taken off the system (Удирдлага → Устгах, docs/decisions.md, 2026-12-14): in no list or picker
+   * since, never signing in again, their phone number free for someone new. The record stays, so what they did keeps
+   * their name.
+   */
+  removed?: string
 }
 
 export type TaskStatus = 'todo' | 'doing' | 'review' | 'done'

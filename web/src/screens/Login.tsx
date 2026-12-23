@@ -1,6 +1,7 @@
-// Нэвтрэх: everyone signs in with their own login and password (the HR plan, module 1). The login ignores case and spaces
-// at its ends; Caps Lock and a Mongolian keyboard are pointed out, the usual reasons a right password fails. With the
-// example data (lib/demo.ts) its accounts are offered while they still have the example password.
+// Нэвтрэх: everyone signs in with their own phone number and password (the owner's wish, docs/decisions.md, 2026-12-13);
+// a login of the time before still signs in, ignoring case and spaces at its ends. Caps Lock and a Mongolian keyboard are
+// pointed out, the usual reasons a right password fails. The field keeps the letters' keyboard on a phone, for those
+// logins. With the example data (lib/demo.ts) its accounts are offered while they still have the example password.
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { Eye, EyeOff, Info, LoaderCircle, LogIn, TriangleAlert } from 'lucide-react'
 import '../styles/screens/login.css'
@@ -14,6 +15,8 @@ import { Wallpaper } from '../shell/Wallpaper'
 import { Avatar } from '../ui/bits'
 
 const CYRILLIC = /[Ѐ-ӿ]/
+/** What the figures' keys type with the Mongolian keyboard on: Cyrillic, and №, ₮ and the marks over the figures */
+const MONGOLIAN_KEYS = /[Ѐ-ӿ№₮"%:,?]/
 /** One of each kind of rights, to see what each one sees: Захирал, Хүний нөөц, Бичиг хэрэг, Салбарын захирал, Ажилтан */
 const EXAMPLES = ['u1', 'u12', 'u16', 'u10', 'u14']
 
@@ -38,7 +41,7 @@ export default function Login() {
   const go = async (n: string, p: string) => {
     if (busy || waitLeft()) return
     if (!n.trim() || !p) {
-      setError(!n.trim() ? (p ? 'Нэвтрэх нэрээ бичнэ үү.' : 'Нэвтрэх нэр, нууц үгээ бичнэ үү.') : 'Нууц үгээ бичнэ үү.')
+      setError(!n.trim() ? (p ? 'Утасны дугаараа бичнэ үү.' : 'Утасны дугаар, нууц үгээ бичнэ үү.') : 'Нууц үгээ бичнэ үү.')
       return
     }
     setBusy(true)
@@ -48,7 +51,7 @@ export default function Login() {
     setBusy(false)
     setPassword('')
     if (r === 'wait') setWait(waitLeft())
-    else setError(r === 'inactive' ? 'Таны бүртгэл идэвхгүй байна. Удирдлагадаа хандана уу.' : r === 'down' ? 'Сервертэй холбогдож чадсангүй. Интернэтээ шалгаад дахин оролдоно уу.' : 'Нэвтрэх нэр эсвэл нууц үг буруу байна.')
+    else setError(r === 'inactive' ? 'Таны бүртгэл идэвхгүй байна. Удирдлагадаа хандана уу.' : r === 'down' ? 'Сервертэй холбогдож чадсангүй. Интернэтээ шалгаад дахин оролдоно уу.' : 'Утасны дугаар эсвэл нууц үг буруу байна.')
   }
   const submit = (e: FormEvent) => {
     e.preventDefault()
@@ -64,7 +67,7 @@ export default function Login() {
         <form className="login__card glass glass--thick" onSubmit={submit} noValidate aria-labelledby="login-t">
           <span className="login__icon" aria-hidden="true"><LogIn className="ico" /></span>
           <h1 className="login__title" id="login-t">Нэвтрэх</h1>
-          <p className="login__sub">Нэвтрэх нэр, нууц үгээ бичнэ үү.</p>
+          <p className="login__sub">Утасны дугаар, нууц үгээ бичнэ үү.</p>
           {ended && !error && !wait && <p className="login__ended" role="status"><Info className="ico" />Та системээс гарсан байна. Дахин нэвтэрнэ үү.</p>}
           {(error || wait > 0) && (
             <p className="login__error" role="alert">
@@ -73,10 +76,10 @@ export default function Login() {
             </p>
           )}
           <div className="field">
-            <label className="field__label" htmlFor="login-name">Нэвтрэх нэр</label>
+            <label className="field__label" htmlFor="login-name">Утасны дугаар</label>
             <input ref={first} id="login-name" value={name} onChange={e => setName(e.target.value)} autoComplete="username" autoCapitalize="none" spellCheck={false}
-              aria-describedby={CYRILLIC.test(name) ? 'login-name-hint' : undefined} />
-            {CYRILLIC.test(name) && <span className="field__hint login__warn" id="login-name-hint" role="alert">Нэвтрэх нэрийг латин үсгээр бичнэ үү. Гарын хэлээ англи болгоно уу.</span>}
+              aria-describedby={MONGOLIAN_KEYS.test(name) ? 'login-name-hint' : undefined} />
+            {MONGOLIAN_KEYS.test(name) && <span className="field__hint login__warn" id="login-name-hint" role="alert">Гарын хэл монгол байна. Англи болгоод дахин бичнэ үү.</span>}
           </div>
           <div className="field">
             <label className="field__label" htmlFor="login-pass">Нууц үг</label>

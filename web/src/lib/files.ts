@@ -172,15 +172,16 @@ export function fileUrl(id: string) {
   }
   return p
 }
-/** undefined while loading */
+/** undefined while loading; null when the file is gone, or no id is given (nothing is asked for then) */
 export function useFileUrl(id: string) {
   const [url, setUrl] = useState<{ id: string; url: string | null }>()
   useEffect(() => {
+    if (!id) return
     let live = true
     fileUrl(id).then(u => live && setUrl({ id, url: u }))
     return () => { live = false }
   }, [id])
-  return url?.id === id ? url.url : undefined
+  return !id ? null : url?.id === id ? url.url : undefined
 }
 
 // Signed out (lib/sync.ts): the copies leave this browser with the data. Files still waiting to go up stay until they have.

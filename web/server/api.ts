@@ -19,11 +19,11 @@
 import { all, one, prepare, type Db } from './db.ts'
 import { changesOf, ctxFor, pull, push, worldOf, type Change } from './data.ts'
 import { handleFiles, type FileStore } from './files.ts'
-import type { Ctx } from './rules.ts'
+import { LOGIN, type Ctx } from './rules.ts'
 import { handleAttendance, plainCode, same, type Gate, type TimelyEnv } from './timely.ts'
 import { handleScan } from './scan.ts'
 import { handleAssess } from './assess.ts'
-import { accessOf, managesAccount, teamOf } from '../src/lib/access.ts'
+import { PHONE_FORMAT, PHONE_TAKEN, accessOf, managesAccount, teamOf } from '../src/lib/access.ts'
 import { linkOf } from '../src/lib/attendance.ts'
 import type { Employee, Id, Person } from '../src/lib/types.ts'
 
@@ -33,7 +33,6 @@ const COOKIE = 'erp_sid'
 const DAYS14 = 14 * 86_400
 /** Wrong passwords in a row before the next try must wait: 30 seconds, then twice as long each time, an hour at most */
 const FREE = 5
-const LOGIN = /^[a-z0-9._-]{3,32}$/
 /** What the browser sends for a password: 32 bytes in base64; a salt: 16 */
 const HASH = /^[A-Za-z0-9+/]{43}=$/
 const SALT = /^[A-Za-z0-9+/]{22}==$/
@@ -201,8 +200,8 @@ async function invite(db: Db, x: Ctx, b: Body) {
   if (!p || !text(p.id) || !Array.isArray(p.companies) || p.companies.length !== 1 || !a || (!byLink && (!text(b.salt) || !SALT.test(b.salt) || !text(b.hash) || !HASH.test(b.hash)))) return said('Хүсэлт буруу байна.', 400)
   const company = p.companies[0]
   if (!accessOf(x.s, x.me, company).admin) return said('Танд хэрэглэгч нэмэх эрх алга.', 403)
-  if (!text(a.login) || !LOGIN.test(a.login)) return said('Нэвтрэх нэр латин үсэг, тоотой, 3-аас 32 тэмдэгт байх ёстой.', 400)
-  if (x.rec('people', p.id) || (await one(db, `SELECT 1 FROM accounts WHERE login = ?`, a.login))) return said('Энэ нэвтрэх нэр өөр хүнд бүртгэлтэй байна.', 409)
+  if (!text(a.login) || !LOGIN.test(a.login)) return said(PHONE_FORMAT, 400)
+  if (x.rec('people', p.id) || (await one(db, `SELECT 1 FROM accounts WHERE login = ?`, a.login))) return said(PHONE_TAKEN, 409)
   // Rights in this ХХК only, and never the system's own
   const record: Person = { ...p, account: { login: a.login, active: true, access: { [company]: a.access?.[company] } } as Person['account'] }
   const change: Change = { c: 'people', id: p.id, ops: [[[], record]], pos: typeof b.pos === 'number' ? b.pos : undefined }

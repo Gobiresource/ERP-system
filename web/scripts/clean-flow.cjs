@@ -1,8 +1,9 @@
 // The system as it really starts, with no example data (docs/decisions.md, 2026-11-15). The first page makes the ХХК
 // and its one admin, who holds every right; nothing made up is left on any page and the test tools of the example data
 // are gone; the system can be built up from nothing (a department, a position, an employee, a user in a new
-// department, a chat); Ирц shows by itself (our only ХХК takes Timely's only organisation) within each person's right,
-// behind the server's code; a browser that still holds the example data keeps it untouched.
+// department, a chat); a user is stopped, removed and brought back from Удирдлага's list, their number then free for
+// someone new; Ирц shows by itself (our only ХХК takes Timely's only organisation) within each person's right, behind
+// the server's code; a browser that still holds the example data keeps it untouched.
 // Timely is answered by the script itself with made-up people: no key, no server, no real attendance.
 //
 // Usage: build, serve web/dist on 4173 (npx vite preview --port 4173 --strictPort), then
@@ -16,6 +17,14 @@ const ub = new Date(Date.now() + 8 * 3600_000).toISOString();
 const month = ub.slice(0, 7), today = ub.slice(0, 10);
 let fails = 0;
 const ok = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) fails++; };
+/** Each test person's phone number, which they sign in with (docs/decisions.md, 2026-12-13) */
+const PHONE = { saruul: '88110011', nomin: '88110022', temuujin: '88110033', anar: '88110044', erdene: '88110055' };
+/** A portrait-shaped picture, as a phone's camera gives one: drawn in the page, as PNG bytes */
+const picture = async page => Buffer.from((await page.evaluate(() => {
+  const c = document.createElement('canvas'); c.width = 600; c.height = 900;
+  const g = c.getContext('2d'); g.fillStyle = '#2f855a'; g.fillRect(0, 0, 600, 900); g.fillStyle = '#fff'; g.beginPath(); g.arc(300, 300, 160, 0, 7); g.fill();
+  return c.toDataURL('image/png');
+})).split(',')[1], 'base64');
 const MADE_UP = /Болд|Ариунаа|Нандин|Батзориг|Ганзориг|Сарантуяа|Тэмүүлэн|Говь Ресурс|Говь Логистик|Говь Трейд|Шинэ агуулахын|Жишээ горим|Жишээ өгөгд|Жишээ ирц|Жишээ скан|Жишээ эрх|Жишээ файл|зохиомол|example\.mn/;
 // Timely's side, made up for the test: five employees, the first with the register of the employee added below
 const people = [['Бат', 'Тест-Нэг', 'УБ90010112', 'Нягтлан бодогч', 'Санхүү', 20, 160], ['Дорж', 'Тест-Хоёр', 'ТТ91020212', 'Жолооч', 'Тээвэр', 12, 96], ['Сүх', 'Тест-Гурав', 'ТТ92030313', 'Нярав', 'Агуулах', 19, 150],
@@ -62,12 +71,12 @@ const TWO = [...ONE, { id: 78, name: 'Хоёр дахь байгууллага �
     if (welcome) { await p.waitForSelector('dialog.welcome[open] .welcome__name', { timeout: 15000 }).catch(() => {}); await wait(1200); }
     else await wait(1500);
   };
-  const invite = async (given, family, login, preset, team, newTeam) => {
+  const invite = async (given, family, name, preset, team, newTeam) => {
     await go('admin'); await p.getByRole('button', { name: 'Хэрэглэгч нэмэх' }).first().click(); await wait(600);
-    await p.locator('#inv-given').fill(given); await p.locator('#inv-family').fill(family); await p.locator('#inv-email').fill(`${login}@turshilt.mn`);
+    await p.locator('#inv-given').fill(given); await p.locator('#inv-family').fill(family); await p.locator('#inv-email').fill(`${name}@turshilt.mn`);
     if (team) await p.locator('#inv-team').selectOption(team);
     if (newTeam !== undefined) { await p.locator('#inv-team').selectOption({ label: 'Шинэ хэлтэс…' }); await p.locator('#inv-newTeam').fill(newTeam); }
-    await p.locator('#inv-login').fill(login); await p.locator('#inv-password').fill('Turshilt2026'); await p.locator('#inv-preset').selectOption(preset);
+    await p.locator('#inv-phone').fill(PHONE[name]); await p.locator('#inv-password').fill('Turshilt2026'); await p.locator('#inv-preset').selectOption(preset);
     await p.getByRole('button', { name: 'Нэмэх', exact: true }).click(); await wait(900);
   };
 
@@ -78,16 +87,17 @@ const TWO = [...ONE, { id: 78, name: 'Хоёр дахь байгууллага �
   ok(await p.evaluate(() => localStorage.getItem('erp:demo')) === null, 'the example switch is off');
   await p.getByRole('button', { name: 'Эхлүүлэх' }).click(); await wait(300);
   let errs = await p.locator('.mform__errors li').allInnerTexts();
-  ok(errs.join('|') === 'ХХК-ийн нэрийг бичнэ үү.|Эцэг/эхийн нэрийг бичнэ үү.|Нэрийг бичнэ үү.|Нэвтрэх нэрийг бичнэ үү.|Нууц үгээ бичнэ үү.', `empty: the five things it needs (${errs.length})`);
+  ok(errs.join('|') === 'ХХК-ийн нэрийг бичнэ үү.|Эцэг/эхийн нэрийг бичнэ үү.|Нэрийг бичнэ үү.|Утасны дугаараа бичнэ үү.|Нууц үгээ бичнэ үү.', `empty: the five things it needs (${errs.length})`);
   ok(await p.evaluate(() => document.activeElement?.classList.contains('mform__errors')), 'focus goes to the list of errors');
   await p.locator('.mform__errors a').first().click(); await wait(100);
   ok(await p.evaluate(() => document.activeElement?.id) === 'su-company', 'an error in the list leads to its field');
   await p.locator('#su-company').fill('Туршилт ХХК'); await p.locator('#su-family').fill('Дорж'); await p.locator('#su-given').fill('Саруул');
-  await p.locator('#su-login').fill('Саруул'); await p.locator('#su-password').fill('богино'); await p.locator('#su-again').fill('өөр');
+  await p.locator('#su-phone').fill('saruul'); await p.locator('#su-password').fill('богино'); await p.locator('#su-again').fill('өөр');
   await p.getByRole('button', { name: 'Эхлүүлэх' }).click(); await wait(300);
   errs = await p.locator('.mform__errors li').allInnerTexts();
-  ok(errs.includes('Нэвтрэх нэр латин үсэг, тоотой, 3-аас 32 тэмдэгт байх ёстой.') && errs.includes('Нууц үг 8-аас доошгүй тэмдэгттэй, үсэг, тоо хоёулаа орсон байх ёстой.'), 'a Cyrillic login and a weak password are told what to be');
-  await p.locator('#su-login').fill('saruul'); await p.locator('#su-password').fill('Turshilt2026'); await p.locator('#su-again').fill('Turshilt2027');
+  ok(errs.includes('Утасны дугаараа 8 оронтой тоогоор бичнэ үү, жишээ нь 99112233.') && errs.includes('Нууц үг 8-аас доошгүй тэмдэгттэй, үсэг, тоо хоёулаа орсон байх ёстой.'), 'a name for a phone number and a weak password are told what to be');
+  // As people write their number: the country code, a space and a dash are dropped
+  await p.locator('#su-phone').fill('+976 8811-0011'); await p.locator('#su-password').fill('Turshilt2026'); await p.locator('#su-again').fill('Turshilt2027');
   await p.getByRole('button', { name: 'Эхлүүлэх' }).click(); await wait(300);
   errs = await p.locator('.mform__errors li').allInnerTexts();
   ok(errs.join('|') === 'Нууц үг таарахгүй байна.' && !(await st())?.people?.length, 'passwords that differ: said, and nothing is made yet');
@@ -104,7 +114,7 @@ const TWO = [...ONE, { id: 78, name: 'Хоёр дахь байгууллага �
   const me = s.people[0];
   ok(s.companies.length === 1 && s.companies[0].name === 'Туршилт ХХК' && s.people.length === 1, 'one ХХК and one person');
   const acc = me.account.access[s.company];
-  ok(me.account.sysadmin === true && me.account.active && me.account.login === 'saruul' && acc.admin && acc.hr === 'all' && acc.hrEdit && acc.attendance === 'all' && acc.docs === 'all' && acc.docsEdit, 'the one account is the system admin with every right');
+  ok(me.account.sysadmin === true && me.account.active && me.account.login === PHONE.saruul && acc.admin && acc.hr === 'all' && acc.hrEdit && acc.attendance === 'all' && acc.docs === 'all' && acc.docsEdit, 'the one account is the system admin with every right');
   ok(Object.keys(s.roles[s.company]).length === 5 && Object.values(s.roles[s.company]).every(x => x === me.id), 'and holds the five process roles until others are named');
   const raw = await p.evaluate(() => JSON.stringify({ ...localStorage }));
   ok(!raw.includes('Turshilt2026') && me.account.hash?.length > 20 && me.account.salt?.length > 8, 'the password is kept only as its hash');
@@ -131,6 +141,12 @@ const TWO = [...ONE, { id: 78, name: 'Хоёр дахь байгууллага �
   await p.keyboard.press('Escape'); await wait(200);
   await go('preferences');
   ok(!(await main()).includes('Жишээ өгөгд') && (await main()).includes('Excel-ээр татах'), 'Тохиргоо → Өгөгдөл: the export stays, the reset is gone');
+  // A photo of one's own (docs/decisions.md, 2026-12-13); a file that is no picture is said so
+  await p.locator('#set-profile input[type=file]').setInputFiles({ name: 'tekst.png', mimeType: 'image/png', buffer: Buffer.from('zurag bish') }); await wait(600);
+  ok((await p.locator('#pf-photo-err').innerText().catch(() => '')).includes('Энэ зургийг уншиж чадсангүй.') && !(await st()).people[0].avatar, 'a file that is no picture: said so, and nothing changes');
+  await p.locator('#set-profile input[type=file]').setInputFiles({ name: 'zurag.png', mimeType: 'image/png', buffer: await picture(p) }); await wait(900);
+  ok(/^photo:k[a-z0-9]{12}$/.test((await st()).people[0].avatar ?? '') && await p.locator('#pf-photo-err').count() === 0 && await p.locator('.me-card .av--photo img').count() === 1 && await p.locator('.side .av--photo img').count() >= 1,
+    'a photo of one\'s own shows on the page and by the name in the menu');
   let acts = 0;
   for (const h of ['docs-contracts', 'requests', 'insights-reports']) { await go(h); acts += await p.locator('.actas').count(); }
   ok(acts === 0, 'no «Туршилт: хэн болж ажиллах» on Гэрээ, Хүсэлт, Сарын тайлан');
@@ -168,17 +184,20 @@ const TWO = [...ONE, { id: 78, name: 'Хоёр дахь байгууллага �
   ok(teamOpts.join('|') === 'Санхүү|Удирдлага|Шинэ хэлтэс…', `Хэрэглэгч нэмэх offers the departments so far and a new one (${teamOpts.join(', ')})`);
   await p.locator('#inv-given').fill('Номин'); await p.locator('#inv-family').fill('Гантулга'); await p.locator('#inv-email').fill('nomin@turshilt.mn');
   await p.locator('#inv-team').selectOption({ label: 'Шинэ хэлтэс…' }); await wait(200);
-  await p.locator('#inv-password').fill('Turshilt2026'); await p.locator('#inv-preset').selectOption('hr');
+  await p.locator('#inv-phone').fill('8811 001'); await p.locator('#inv-password').fill('Turshilt2026'); await p.locator('#inv-preset').selectOption('hr');
   await p.getByRole('button', { name: 'Нэмэх', exact: true }).click(); await wait(400);
-  ok((await p.locator('dialog[open] .mform__errors').innerText().catch(() => '')).includes('Хэлтсийн нэрийг бичнэ үү.'), 'a new department needs its name');
-  await p.locator('#inv-newTeam').fill('Хүний нөөц'); await p.getByRole('button', { name: 'Нэмэх', exact: true }).click(); await wait(900);
+  let said = await p.locator('dialog[open] .mform__errors').innerText().catch(() => '');
+  ok(said.includes('Хэлтсийн нэрийг бичнэ үү.') && said.includes('Утасны дугаарыг 8 оронтой тоогоор бичнэ үү, жишээ нь 99112233.'), 'a new department needs its name, and a phone number its 8 digits');
+  await p.locator('#inv-phone').fill(PHONE.saruul); await p.getByRole('button', { name: 'Нэмэх', exact: true }).click(); await wait(400);
+  ok((await p.locator('dialog[open] .mform__errors').innerText().catch(() => '')).includes('Энэ утасны дугаар өөр хүнд бүртгэлтэй байна.'), 'a number someone already signs in with is refused');
+  await p.locator('#inv-phone').fill('8811 0022'); await p.locator('#inv-newTeam').fill('Хүний нөөц'); await p.getByRole('button', { name: 'Нэмэх', exact: true }).click(); await wait(900);
   s = await st();
-  const nomin = s.people.find(x => x.account?.login === 'nomin');
+  const nomin = s.people.find(x => x.account?.login === PHONE.nomin);
   ok(!!nomin && nomin.team === 'Хүний нөөц' && nomin.account.access[s.company].attendance === 'all' && !nomin.account.sysadmin, 'a user is added in a new department, with the Хүний нөөц rights');
   await invite('Тэмүжин', 'Очир', 'temuujin', 'head', 'Хүний нөөц');
   await invite('Анар', 'Сүрэн', 'anar', 'staff', undefined, 'Борлуулалт');
   s = await st();
-  ok(s.people.length === 4 && s.people.filter(x => x.account?.sysadmin).length === 1 && s.people.find(x => x.account?.login === 'anar')?.team === 'Борлуулалт', 'four people, still one system admin');
+  ok(s.people.length === 4 && s.people.filter(x => x.account?.sysadmin).length === 1 && s.people.find(x => x.account?.login === PHONE.anar)?.team === 'Борлуулалт', 'four people, still one system admin');
   await go('team');
   t0 = await main();
   ok(t0.includes('4 хүн') && ['Удирдлага', 'Хүний нөөц', 'Борлуулалт'].every(x => t0.includes(x)), 'Баг shows them by department');
@@ -190,10 +209,13 @@ const TWO = [...ONE, { id: 78, name: 'Хоёр дахь байгууллага �
   // ---- Signing out and in
   await signOut();
   ok(await p.title() === 'Нэвтрэх' && await p.locator('#su-company').count() === 0 && await p.locator('.login__demo').count() === 0, 'signed out: the sign-in page, not the set-up page, and no example accounts');
-  await signIn('saruul', 'buruu-nuuts-ug1', false);
-  ok(await p.locator('#login-name').count() === 1 && (await p.locator('body').innerText()).includes('буруу'), 'a wrong password is refused');
-  await signIn('saruul', 'Turshilt2026', false);
-  ok(await p.locator('dialog.welcome[open]').count() === 0 && (await p.locator('#page-title').innerText()).includes('Саруул'), 'the admin signs in again; the welcome page does not come twice');
+  ok((await p.locator('label[for="login-name"]').innerText()) === 'Утасны дугаар', 'the sign-in page asks for the phone number');
+  await p.locator('#login-name').fill('%%№№--""'); await wait(100);
+  ok((await p.locator('#login-name-hint').innerText().catch(() => '')).includes('Гарын хэл монгол байна.'), 'figures typed with the Mongolian keyboard on are pointed out');
+  await signIn(PHONE.saruul, 'buruu-nuuts-ug1', false);
+  ok(await p.locator('#login-name').count() === 1 && (await p.locator('.login__error').innerText()).includes('Утасны дугаар эсвэл нууц үг буруу байна.'), 'a wrong password is refused');
+  await signIn('8811 0011', 'Turshilt2026', false);
+  ok(await p.locator('dialog.welcome[open]').count() === 0 && (await p.locator('#page-title').innerText()).includes('Саруул'), 'the admin signs in again, the number written with a space; the welcome page does not come twice');
   await p.reload({ waitUntil: 'networkidle' }); await wait(800);
   ok((await p.locator('#page-title').innerText().catch(() => '')).length > 0 && await p.locator('#login-name').count() === 0, 'a reload keeps them signed in');
 
@@ -214,19 +236,19 @@ const TWO = [...ONE, { id: 78, name: 'Хоёр дахь байгууллага �
   ok(p.url().includes(`#hr-attendance-${(await st()).employees[0].id}`) && await p.locator('.acal__day').count() >= 28, 'the matched employee opens by our own record, with the calendar');
 
   // The rights: Хүний нөөц sees all, a manager only their own people, an employee nothing
-  await signOut(); await signIn('nomin', 'Turshilt2026', true);
+  await signOut(); await signIn(PHONE.nomin, 'Turshilt2026', true);
   ok((await p.locator('dialog.welcome .welcome__name').innerText().catch(() => '')).includes('Номин') && await p.locator('.welcome__team').count() === 1, 'a new user is welcomed by name, among colleagues');
   await p.locator('.welcome__skip').click(); await wait(800);
   await go('hr-attendance');
   ok(await p.locator('.att-table tbody tr').count() === 5 && (await bar()).includes('Timely холбогдсон'), 'Хүний нөөц (ирц: бүх ажилтан) sees everyone, linked the same way');
   ok(await p.locator('.side__nav a, .nav a').filter({ hasText: 'Удирдлага' }).count() === 0, 'without the admin right there is no Удирдлага');
-  await signOut(); await signIn('temuujin', 'Turshilt2026', true); await p.locator('.welcome__skip').click(); await wait(800);
+  await signOut(); await signIn(PHONE.temuujin, 'Turshilt2026', true); await p.locator('.welcome__skip').click(); await wait(800);
   await go('hr-attendance');
   let t = await main();
   ok(t.includes('Таны хариуцсан ажилтны ирц алга') && await p.locator('.att-table').count() === 0 && !/Тест-(Нэг|Хоёр|Гурав|Дөрөв|Тав)/.test(t), 'a manager with nobody under them sees no one, and is told why');
   await go('hr-attendance-t101');
   ok(!/Тест-Хоёр/.test(await main()), 'nor by an address');
-  await signOut(); await signIn('anar', 'Turshilt2026', true); await p.locator('.welcome__skip').click(); await wait(800);
+  await signOut(); await signIn(PHONE.anar, 'Turshilt2026', true); await p.locator('.welcome__skip').click(); await wait(800);
   const before = asked.length;
   await go('hr-attendance');
   t = await main();
@@ -235,7 +257,7 @@ const TWO = [...ONE, { id: 78, name: 'Хоёр дахь байгууллага �
   ok(asked.length === before, 'and nothing is asked of the server for them');
 
   // Several organisations, or several ХХК: the admin chooses
-  await signOut(); await signIn('saruul', 'Turshilt2026', false);
+  await signOut(); await signIn(PHONE.saruul, 'Turshilt2026', false);
   companies = TWO;
   await go('home'); await go('hr-attendance');
   ok((await bar()).includes('Timely-ээс энэ ХХК олдсонгүй.') && (await bar()).includes('Timely-ийн байгууллагыг сонгоно уу.') && await p.locator('.att-table').count() === 0, 'with two organisations nothing is guessed');
@@ -250,6 +272,80 @@ const TWO = [...ONE, { id: 78, name: 'Хоёр дахь байгууллага �
   await go('hr-attendance');
   ok(s.company === (await st()).company && (await bar()).includes('Timely-ээс энэ ХХК олдсонгүй.'), 'with two ХХК the one organisation is not given to either by itself');
 
+  // ---- Ажилтан нэмэх: the ХХК is chosen on the form (docs/decisions.md, 2026-12-13)
+  const [one, two] = s.companies;
+  const pickCompany = async c => { await p.locator('.brand').first().click(); await wait(300); await p.getByRole('menuitemradio', { name: c.name, exact: true }).click(); await wait(700); };
+  await go('hr-new');
+  ok((await p.locator('#ef-company option').allInnerTexts()).join('|') === `${one.name}|${two.name}` && await p.locator('#ef-company').inputValue() === one.id, 'with two ХХК the employee form offers both, the open one chosen');
+  await p.locator('#ef-company').selectOption(two.id); await wait(200);
+  ok(await p.locator('#ef-dept option').count() === 0 && (await p.locator('#ef-company-hint').innerText()).includes('хэлтэс, албан тушаал бүртгэгдээгүй'), 'a ХХК without its structure says so');
+  await go('hr-structure'); await pickCompany(two);
+  await p.getByRole('button', { name: 'Хэлтэс нэмэх' }).first().click(); await wait(500);
+  await p.locator('#df-name').fill('Уурхай'); await p.locator('#df-code').fill('УУР'); await p.getByRole('button', { name: 'Нэмэх', exact: true }).click(); await wait(800);
+  await p.getByRole('button', { name: 'Албан тушаал нэмэх' }).first().click(); await wait(500);
+  await p.locator('#pf-name').fill('Жолооч'); await p.locator('#pf-quota').fill('3'); await p.getByRole('button', { name: 'Нэмэх', exact: true }).click(); await wait(800);
+  await pickCompany(one); await go('hr-new');
+  await p.locator('#ef-company').selectOption(two.id); await wait(200);
+  ok((await p.locator('#ef-dept option').allInnerTexts()).join('|') === 'Уурхай' && (await p.locator('#ef-position option').allInnerTexts()).some(x => x.includes('Жолооч')) && (await p.locator('#ef-code').inputValue()).startsWith(two.code), 'choosing the other ХХК brings its departments, positions and next code');
+  await p.locator('#ef-family').fill('Дорж'); await p.locator('#ef-given').fill('Тест-Зургаа'); await p.locator('#ef-regNo').fill('УБ85020213'); await p.locator('#ef-phone').fill('99223344'); await p.locator('#ef-cNo').fill('ХГ-002');
+  await p.getByRole('button', { name: 'Хадгалах', exact: true }).click(); await wait(1200);
+  s = await st();
+  const placed = s.employees.find(e => e.given === 'Тест-Зургаа');
+  ok(placed?.company === two.id && s.company === two.id && p.url().endsWith(`#hr-${placed.id}`), `saved in the ХХК chosen, which opens with the new employee${placed ? '' : ': ' + (await p.locator('.mform__errors li').allInnerTexts()).join(' | ')}`);
+  ok((await p.locator('.island__msg').first().innerText().catch(() => '')).includes(`Компани солигдлоо: ${two.name}.`), 'and says the ХХК changed');
+
+  // ---- Хэрэглэгч нэмэх: the ХХК is chosen on the form too (docs/decisions.md, 2026-12-13)
+  await pickCompany(one); await go('admin'); await p.getByRole('button', { name: 'Хэрэглэгч нэмэх' }).first().click(); await wait(600);
+  ok((await p.locator('#inv-company option').allInnerTexts()).join('|') === `${one.name}|${two.name}` && await p.locator('#inv-company').inputValue() === one.id, 'with two ХХК the add-user form offers both, the open one chosen');
+  const oneTeams = await p.locator('#inv-team option').allInnerTexts();
+  await p.locator('#inv-company').selectOption(two.id); await wait(200);
+  const twoTeams = await p.locator('#inv-team option').allInnerTexts();
+  ok(!oneTeams.includes('Уурхай') && twoTeams.includes('Уурхай') && await p.locator('#inv-team').inputValue() === twoTeams[0], `choosing the other ХХК brings its departments (${twoTeams.join(', ')})`);
+  await p.locator('#inv-given').fill('Бат'); await p.locator('#inv-family').fill('Дорж'); await p.locator('#inv-email').fill('bat@turshilt.mn');
+  await p.locator('#inv-team').selectOption('Уурхай'); await p.locator('#inv-phone').fill('88110066'); await p.locator('#inv-password').fill('Turshilt2026');
+  await p.getByRole('button', { name: 'Нэмэх', exact: true }).click(); await wait(900);
+  s = await st();
+  const joined = s.people.find(x => x.given === 'Бат' && x.family === 'Дорж');
+  ok(joined?.companies.join() === two.id && Object.keys(joined.account.access).join() === two.id && joined.team === 'Уурхай' && s.company === two.id, 'the user is in the ХХК chosen, with rights there only, and it opens');
+  const told = await p.locator('.island__msg').first().innerText().catch(() => '');
+  ok(told.includes('Д.Бат нэмэгдлээ.') && told.includes(`Компани солигдлоо: ${two.name}.`), `and says so, and that the ХХК changed («${told}»)`);
+  ok((await p.locator('.adm-table').innerText()).includes('Д.Бат'), 'the new user is in its Удирдлага list');
+
+  // ---- Идэвхгүй болгох and Устгах from the list (docs/decisions.md, 2026-12-14)
+  await pickCompany(one); await go('admin');
+  const row = name => p.locator('.adm-table tbody tr', { hasText: name });
+  const act = async (name, item) => { await row(name).getByRole('button', { name: /нэмэлт үйлдэл$/ }).click(); await wait(300); await p.getByRole('menuitem', { name: item }).click(); await wait(600); };
+  const anar = async () => (await st()).people.find(x => x.given === 'Анар');
+  ok(await row('Саруул').getByRole('button', { name: /нэмэлт үйлдэл$/ }).count() === 0 && await row('Анар').getByRole('button', { name: /нэмэлт үйлдэл$/ }).count() === 1, 'every row but the admin\'s own has a menu');
+  await act('Анар', 'Идэвхгүй болгох');
+  ok((await anar()).account.active === false && (await p.locator('.island__msg').first().innerText()).includes('С.Анар нэвтрэх боломжгүй боллоо.'), 'Идэвхгүй болгох from the row: they cannot sign in, and it says so');
+  await act('Анар', 'Идэвхжүүлэх');
+  ok((await anar()).account.active === true, 'Идэвхжүүлэх lets them in again');
+  await act('Анар', 'Устгах');
+  const asks = await p.locator('dialog[open]').last().innerText();
+  ok(asks.includes('Хэрэглэгчийг устгах') && asks.includes('нэрээрээ хадгалагдана') && asks.includes('Идэвхгүй болгох'), 'Устгах asks first, saying what goes, what stays, and that Идэвхгүй болгох only stops them for a while');
+  await p.locator('dialog[open]').last().getByRole('button', { name: 'Устгах', exact: true }).click(); await wait(600);
+  let was = await anar();
+  ok(await row('Анар').count() === 0 && was.account.removed && !was.account.active && was.account.login === '' && (await p.locator('.island__msg').first().innerText()).includes('С.Анар устгагдлаа.'), 'removed: out of the list, never signing in, their number let go, and it says so');
+  await p.locator('.island__undo').click(); await wait(600);
+  was = await anar();
+  ok(await row('Анар').count() === 1 && !was.account.removed && was.account.active && was.account.login === PHONE.anar, 'Буцаах brings them back as they were');
+  await act('Анар', 'Устгах');
+  await p.locator('dialog[open]').last().getByRole('button', { name: 'Устгах', exact: true }).click(); await wait(600);
+  await go('team');
+  ok(!(await main()).includes('Анар') && (await main()).includes('Номин'), 'removed again: not in Баг either');
+  await go('chat'); await p.getByRole('button', { name: 'Шинэ зурвас' }).click(); await wait(500);
+  const offered = await p.locator('dialog[open]').last().innerText();
+  ok(!offered.includes('Анар') && offered.includes('Номин'), 'nor offered for a new chat');
+  await p.keyboard.press('Escape'); await wait(400);
+  await invite('Сод', 'Бат', 'anar', 'staff');
+  s = await st();
+  ok(s.people.filter(x => x.account?.login === PHONE.anar).map(x => x.given).join() === 'Сод' && (await p.locator('.adm-table').innerText()).includes('Б.Сод'), 'their number is free for someone new');
+  await signOut(); await signIn(PHONE.anar, 'Turshilt2026', true);
+  ok((await p.locator('dialog.welcome .welcome__name').innerText().catch(() => '')).includes('Сод'), 'and signs in the new person, not the one removed');
+  await p.locator('.welcome__skip').click(); await wait(800);
+  await signOut(); await signIn(PHONE.saruul, 'Turshilt2026', false);
+
   // ---- A browser that still holds the example data
   const old = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   const kept = JSON.stringify({ version: 1, me: 'u1', people: [{ id: 'u1', given: 'Хуучин' }], mark: 'хөндөж болохгүй' });
@@ -257,7 +353,7 @@ const TWO = [...ONE, { id: 78, name: 'Хоёр дахь байгууллага �
   const q = await old.newPage(); const qerr = []; q.on('pageerror', e => qerr.push(e.message));
   await q.goto(BASE, { waitUntil: 'networkidle' }); await q.waitForTimeout(800);
   ok(await q.title() === 'Системийг эхлүүлэх' && qerr.length === 0, 'a browser with the example data and its old sign-in opens the set-up page, without an error');
-  await q.locator('#su-company').fill('Жинхэнэ нэр'); await q.locator('#su-family').fill('Бат'); await q.locator('#su-given').fill('Эрдэнэ'); await q.locator('#su-login').fill('erdene'); await q.locator('#su-password').fill('Turshilt2026'); await q.locator('#su-again').fill('Turshilt2026');
+  await q.locator('#su-company').fill('Жинхэнэ нэр'); await q.locator('#su-family').fill('Бат'); await q.locator('#su-given').fill('Эрдэнэ'); await q.locator('#su-phone').fill(PHONE.erdene); await q.locator('#su-password').fill('Turshilt2026'); await q.locator('#su-again').fill('Turshilt2026');
   await q.getByRole('button', { name: 'Эхлүүлэх' }).click(); await q.waitForSelector('dialog.welcome[open]', { timeout: 15000 }).catch(() => {}); await q.waitForTimeout(800);
   ok(await q.evaluate(() => localStorage.getItem('erp:v1')) === kept && JSON.parse(await q.evaluate(() => localStorage.getItem('erp:data'))).people.length === 1, 'the example data stays as it was, beside the new system');
   ok((await q.evaluate(() => document.querySelector('dialog.welcome .welcome__letter p .sr-only')?.textContent ?? '')).startsWith('Жинхэнэ нэр компанийн хамт олны нэг болсонд тань'), 'a company name that does not end in ХХК gets no ending joined to it in the letter');
