@@ -3,7 +3,7 @@
 import type { State } from './types.ts'
 
 /** Lists of records */
-export const LISTS = ['companies', 'people', 'projects', 'tasks', 'events', 'notices', 'focusLog', 'departments', 'positions', 'docTypes', 'employees', 'drafts', 'docs', 'requests', 'hrRequests', 'chats', 'messages', 'contracts', 'reports', 'scans', 'lessons'] as const
+export const LISTS = ['companies', 'people', 'projects', 'tasks', 'events', 'notices', 'focusLog', 'departments', 'positions', 'docTypes', 'employees', 'drafts', 'docs', 'requests', 'hrRequests', 'chats', 'messages', 'contracts', 'reports', 'scans', 'lessons', 'testResults'] as const
 /** One record for each ХХК (roles, kpi, timely) or person (toursDone), under their id */
 export const MAPS = ['roles', 'kpi', 'timely', 'toursDone'] as const
 export type List = (typeof LISTS)[number]

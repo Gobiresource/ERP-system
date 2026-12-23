@@ -30,7 +30,7 @@ export function blank(): State {
   return {
     version: 1, me: '', company: '', companies: [], people: [], projects: [], tasks: [], events: [], notices: [], focusLog: [],
     departments: [], positions: [], docTypes: [], employees: [], drafts: [], docs: [], requests: [], hrRequests: [], chats: [], messages: [],
-    contracts: [], roles: {}, reports: [], kpi: {}, scans: [], aiSpent: 0, scansKept: true, timely: {}, lessons: [], toursDone: {},
+    contracts: [], roles: {}, reports: [], kpi: {}, scans: [], aiSpent: 0, scansKept: true, timely: {}, lessons: [], toursDone: {}, testResults: [],
     settings: settings(),
   }
 }
@@ -265,6 +265,21 @@ export function seed(): State {
     timely: {},
     lessons: seedLessons(now),
     toursDone: {},
+    // What two people got in the tests, made up, so that the table and a result's page have something to show.
+    // The reading is what AI wrote of these very points when the models were tried (docs/decisions.md, 2026-12-04).
+    testResults: [
+      { id: 'u5.big5', by: 'u5', test: 'big5', at: ago(60 * 24 * 3), answers: [4, 5, 2, 4, 2].flatMap(v => [...Array(5).fill(v), ...Array(5).fill(6 - v)]) },
+      {
+        id: 'u9.disc', by: 'u9', test: 'disc', at: ago(60 * 24), answers: [...Array(7).fill('DC'), 'DS', ...Array(5).fill('IS'), 'SI', 'SI', 'CI'],
+        ai: {
+          summary: 'Та ажил дээрээ зорилгодоо хүрэхийн тулд шийдэмгий, хурдан хөдлөх хандлагатай байна. Мөн бусадтай амархан харилцаж, санаа бодлоо чөлөөтэй илэрхийлж чаддаг. Шинэ зүйл эхлүүлэх, бусдыг уриалахдаа сайн байж болно.',
+          strong: ['Та чухал үед зоригтой шийдвэр гаргаж, ажлыг урагшлуулж чаддаг.', 'Бусадтай хурдан танилцаж, багийн уур амьсгалыг сэргээх хандлагатай.', 'Өөрчлөлтөөс айхгүйгээр шинэ санааг туршиж үзэхэд бэлэн байдаг.'],
+          watch: ['Заримдаа хэт яарснаас болж жижиг нарийн зүйлсийг орхигдуулах хандлагатай байж болно.', 'Бусдын удаан хэмнэл эсвэл олон дүрэм журам танд төвөгтэй санагдах магадлалтай.'],
+          tips: ['Том ажил эхлүүлэхийн өмнө чухал нарийн ширийн зүйлсийг нэг удаа шалгаж хэвшээрэй.', 'Хамт олныхоо санаа бодлыг яаралгүй сонсож, тэдэнд ярих боломж олгоорой.'],
+          model: 'google/gemini-4-hydrogen', at: ago(60 * 24),
+        },
+      },
+    ],
     settings: settings(),
   }
   return { ...state, ...seedReports(now, state), ...seedHrRequests(now, state), people: demoAccounts(state) }

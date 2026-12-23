@@ -123,11 +123,12 @@ export async function handleScan(req: Request, env: ScanEnv): Promise<Response> 
     if (split) return json(await splitStack(env.OPENROUTER_API_KEY, models, pages, Math.max(1, Math.floor(Number(body.first) || 1)), body.context === true))
     return json(await read(env.OPENROUTER_API_KEY, models, pages, companies, String(body.name ?? '').slice(0, 200)))
   } catch (e) {
-    // Our words and OpenRouter's refusals are plain Errors; a runtime's own (a timeout, the network, an answer that is not JSON) are English
-    const said = e instanceof Error && e.name === 'Error' ? e.message : e instanceof Error && e.name === 'TimeoutError' ? 'AI хугацаандаа хариу өгсөнгүй.' : 'AI хариу өгсөнгүй.'
-    return json({ error: said }, 502)
+    return json({ error: whyNot(e) }, 502)
   }
 }
+
+/** Why AI gave nothing, in the office's words. Ours and OpenRouter's refusals are plain Errors; a runtime's own (a timeout, the network, an answer that is not JSON) are English. */
+export const whyNot = (e: unknown) => (e instanceof Error && e.name === 'Error' ? e.message : e instanceof Error && e.name === 'TimeoutError' ? 'AI хугацаандаа хариу өгсөнгүй.' : 'AI хариу өгсөнгүй.')
 
 async function read(key: string, models: string[], pages: string[], companies: ScanRequest['companies'], name: string): Promise<ScanResponse> {
   const user = [{ type: 'text', text: `File: ${name || 'unnamed'}. Pages shown: ${pages.length}.` }, ...pages.map(url => ({ type: 'image_url', image_url: { url } }))]
@@ -150,15 +151,15 @@ export function tidySplit(raw: Record<string, unknown>, lo: number, hi: number) 
   return { starts: pick(raw.starts), blank: pick(raw.blank) }
 }
 
-/** One question to a vision model, answered in the shape of `schema` */
-async function ask(key: string, models: string[], system: string, user: unknown[], name: string, schema: object) {
+/** One question to a model, answered in the shape of `schema`: pictures and text (the scans), or text alone (assess.ts) */
+export async function ask(key: string, models: string[], system: string, user: unknown[], name: string, schema: object, room = 2000) {
   const body = JSON.stringify({
     models,
     messages: [{ role: 'system', content: system }, { role: 'user', content: user }],
     response_format: { type: 'json_schema', json_schema: { name, strict: true, schema } },
     provider: { zdr: true, data_collection: 'deny', require_parameters: true },
     reasoning: { effort: 'low' },
-    max_tokens: 2000,
+    max_tokens: room,
   })
   // Once more after a short wait when OpenRouter is busy or a provider fails
   for (let attempt = 0; ; attempt++) {

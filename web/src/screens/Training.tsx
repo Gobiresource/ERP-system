@@ -1,6 +1,7 @@
 // Сургалт: what the ХХК's people learn from. «Материал» holds the lessons its people add (a text with pictures, videos
-// and files); «ERP заавар» lists the guided tours that teach the ERP on its real screens (lib/tours.ts, shell/Tour.tsx).
-// The user's request, docs/decisions.md, 2026-11-14.
+// and files); «ERP заавар» lists the guided tours that teach the ERP on its real screens (lib/tours.ts, shell/Tour.tsx);
+// «Тест» holds the tests a person takes about themself (training/Tests.tsx).
+// The user's request, docs/decisions.md, 2026-11-14 and 2026-12-04.
 import { useRef, useState } from 'react'
 import { Check, ChevronLeft, Download, FileText, GraduationCap, Image, Info, ListChecks, Pencil, Play, Plus, Trash2 } from 'lucide-react'
 import '../styles/screens/training.css'
@@ -19,14 +20,17 @@ import { PageHead } from '../ui/PageHead'
 import { SubNav } from '../ui/SubNav'
 import { Empty } from '../ui/bits'
 import { Tool, Viewer } from '../dialogs/Viewer'
+import { TestList, TestPage } from './training/Tests'
 
 export default function Training({ id }: { id?: string }) {
   if (id === 'erp') return <Tours />
+  if (id === 'tests') return <TestList nav={<TrainNav at="tests" />} />
+  if (id?.startsWith('test-')) return <TestPage key={id} id={id.slice(5)} />
   if (id) return <LessonPage key={id} id={id} />
   return <Lessons />
 }
 
-const TABS = [['', 'Материал'], ['erp', 'ERP заавар']] as const
+const TABS = [['', 'Материал'], ['erp', 'ERP заавар'], ['tests', 'Тест']] as const
 const TrainNav = ({ at }: { at: (typeof TABS)[number][0] }) => <SubNav label="Сургалт" base="training" tabs={TABS} at={at} />
 
 const KIND_ICON: Record<LessonKind, typeof Play> = { video: Play, image: Image, file: FileText, text: ListChecks }
