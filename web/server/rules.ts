@@ -219,7 +219,7 @@ export function may(x: Ctx, c: Table, id: Id, old: unknown, next: unknown, ops: 
       // A new ХХК by whoever set the system up; its name and colour by its admin
       return old ? (rights(x, id).admin && (next as { code: string }).code === (old as { code: string }).code ? null : NO) : x.sys ? null : NO
     case 'people':
-      // New people come through Хэрэглэгч нэмэх (server/auth.ts), with their password
+      // New people come through Нэвтрэх эрх өгөх (server/api.ts), with what they sign in with
       return old && next ? person(x, old as Person, next as Person, ops) : NO
     case 'events':
       return both<{ company: Id }>(r => member(x, co(r)))

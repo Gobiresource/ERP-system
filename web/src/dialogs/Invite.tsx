@@ -1,52 +1,58 @@
-// A new person in an ХХК (Баг, Удирдлага): who they are, the phone number and first password they sign in with, and
-// their rights there. Only an admin of the ХХК adds people; the password is kept only as its hash (lib/access.ts). With
-// a server nobody gives a password: the person gets a sign-in link and makes their own (docs/decisions.md, 2026-11-16).
+// Нэвтрэх эрх өгөх (Удирдлага, an employee's page): the person's main ХХК and the others, who they are, the phone number
+// they sign in with, and their rights. An employee is registered once, in Хүний нөөц: here they are chosen from there,
+// and their position and department stay that record's (the owner's wish, docs/decisions.md, 2026-12-23). Only an admin
+// of each ХХК does this; the password is kept only as its hash (lib/access.ts). With a server nobody gives a password:
+// the person gets a sign-in link and makes their own (docs/decisions.md, 2026-11-16).
 import { useState } from 'react'
-import { actions, getState, pickable, useApp } from '../lib/store'
+import '../styles/screens/admin.css'
+import { actions, getState, useApp } from '../lib/store'
 import { closeOnly, open, setActAs, toast } from '../lib/ui'
 import { joinUrl, link } from '../lib/sync'
-import { PHONE_FORMAT, PHONE_TAKEN, PRESETS, accessOf, isPhone, loginKey, strongEnough } from '../lib/access'
+import { go } from '../lib/router'
+import { PHONE_FORMAT, PHONE_TAKEN, PRESETS, accessOf, isPhone, loginKey, noLogin, phoneDigits, strongEnough } from '../lib/access'
+import { current } from '../lib/hr'
 import { collator, short } from '../lib/format'
-import type { Id, State } from '../lib/types'
+import type { Id } from '../lib/types'
 import { Field, FormSheet, fieldAria, type Errors } from '../ui/FormSheet'
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
-/** The choice of Хэлтэс that asks for a new one's name */
-const NEW = '+'
-/** An ХХК's departments so far: those its people are in, and those of Хүний нөөц → Бүтэц */
-const teamsOf = (s: State, co: Id) =>
-  [...new Set([...s.people.filter(p => p.companies.includes(co) && pickable(p)).map(p => p.team), ...s.departments.filter(d => d.company === co).map(d => d.name)])].filter(Boolean).sort(collator.compare)
+/** The choice of Ажилтан for someone who is not one, such as an outside lawyer: their name is typed here */
+const OTHER = '+'
 
-export function Invite() {
+export function Invite({ employee }: { employee?: Id }) {
   const s = useApp()
   // Any ХХК the person is an admin of, picked here, not only the one open (the owner's wish, docs/decisions.md, 2026-12-13)
   const choices = s.companies.filter(c => accessOf(s, s.me, c.id).admin)
   const [co, setCo] = useState(s.company)
-  const teams = teamsOf(s, co)
-  const [f, setF] = useState({ given: '', family: '', email: '', role: '', team: teams[0] ?? NEW, newTeam: '', phone: '', password: '', preset: 'staff' })
+  const [others, setOthers] = useState<Id[]>([])
+  const phoneOf = (id?: Id) => phoneDigits(s.employees.find(e => e.id === id)?.phone ?? '')
+  const [f, setF] = useState({ who: employee ?? '', given: '', family: '', email: '', phone: phoneOf(employee), password: '', preset: 'staff' })
   const [errors, setErrors] = useState<Errors>({})
-  const set = (k: keyof typeof f) => (e: { target: { value: string } }) => {
-    const v = e.target.value
-    setF(x => ({ ...x, [k]: v }))
-    if (errors[`inv-${k}`]) setErrors(({ [`inv-${k}`]: _, ...rest }) => rest)
+  const staff = s.employees.filter(e => e.company === co && current(e) && noLogin(s, e)).sort((a, b) => collator.compare(a.given, b.given))
+  const emp = staff.find(e => e.id === f.who)
+  const rest = choices.filter(c => c.id !== co)
+  const change = (patch: Partial<typeof f>) => {
+    setF(x => ({ ...x, ...patch }))
+    setErrors(was => Object.fromEntries(Object.entries(was).filter(([id]) => !(id.slice(4) in patch))))
   }
-  /** Another ХХК: its departments to choose from */
-  const pick = (e: { target: { value: string } }) => {
-    const next = e.target.value
+  const set = (k: keyof typeof f) => (e: { target: { value: string } }) => change({ [k]: e.target.value })
+  const choose = (who: Id) => change({ who, phone: phoneOf(who) })
+  /** Another main ХХК: its employees to choose from */
+  const pick = (next: Id) => {
     setCo(next)
-    setF(x => ({ ...x, team: teamsOf(s, next)[0] ?? NEW }))
-    setErrors(({ 'inv-newTeam': _, ...rest }) => rest)
+    setOthers(x => x.filter(c => c !== next))
+    if (f.who !== OTHER) choose('')
   }
 
   const submit = () => {
     const e: Errors = {}
     const login = loginKey(f.phone)
-    const team = f.team === NEW ? f.newTeam.trim() : f.team
-    if (!f.given.trim()) e['inv-given'] = 'Нэрийг бичнэ үү.'
-    if (!f.family.trim()) e['inv-family'] = 'Эцэг/эхийн нэрийг бичнэ үү.'
-    if (!f.email.trim()) e['inv-email'] = 'Имэйл хаягийг бичнэ үү.'
-    else if (!EMAIL.test(f.email.trim())) e['inv-email'] = 'Имэйл хаягийг зөв бичнэ үү, жишээ нь bold@example.mn.'
-    if (!team) e['inv-newTeam'] = 'Хэлтсийн нэрийг бичнэ үү.'
+    if (!emp && f.who !== OTHER) e['inv-who'] = 'Ажилтнаа сонгоно уу.'
+    if (f.who === OTHER) {
+      if (!f.given.trim()) e['inv-given'] = 'Нэрийг бичнэ үү.'
+      if (!f.family.trim()) e['inv-family'] = 'Эцэг/эхийн нэрийг бичнэ үү.'
+      if (f.email.trim() && !EMAIL.test(f.email.trim())) e['inv-email'] = 'Имэйл хаягийг зөв бичнэ үү, жишээ нь bold@example.mn.'
+    }
     if (!login) e['inv-phone'] = 'Утасны дугаарыг бичнэ үү.'
     else if (!isPhone(login)) e['inv-phone'] = PHONE_FORMAT
     else if (getState().people.some(p => p.account?.login === login)) e['inv-phone'] = PHONE_TAKEN
@@ -57,7 +63,8 @@ export function Invite() {
     if (Object.keys(e).length) return false
     const access = PRESETS.find(p => p.key === f.preset)!.access
     const company = s.companies.find(c => c.id === co)!
-    actions.invite({ given: f.given.trim(), family: f.family.trim(), email: f.email.trim(), role: f.role.trim() || 'Ажилтан', team }, login, f.password, { ...access }, co)
+    const who = emp ?? f
+    actions.invite({ given: who.given.trim(), family: who.family.trim(), email: who.email?.trim() ?? '' }, login, f.password, { ...access }, [co, ...others], emp?.id)
       .then(p => {
         if (!p || 'error' in p) return toast(p ? p.error : 'Танд хэрэглэгч нэмэх эрх алга.', { kind: 'warn' })
         // The person is in the chosen ХХК's lists: the app goes there, as from the ХХК switcher
@@ -67,45 +74,57 @@ export function Invite() {
         if (p.link) {
           open({ kind: 'signinLink', id: p.id, url: joinUrl(p.link) })
           if (moved) toast(switched, { kind: 'info' })
-        } else toast(`${short(p)} нэмэгдлээ. ${login} дугаар, түр нууц үгээрээ нэвтэрнэ.${moved ? ` ${switched}` : ''}`)
+        } else toast(`${short(p)} нэвтрэх эрхтэй боллоо. ${login} дугаар, түр нууц үгээрээ нэвтэрнэ.${moved ? ` ${switched}` : ''}`)
       })
     return true
   }
-  const where = choices.length > 1 ? 'сонгосон компанид' : 'энэ ХХК-д'
 
   return (
     // The link window may open before this one has finished sliding away: closing this must not close that
-    <FormSheet title="Хэрэглэгч нэмэх" submit="Нэмэх" onSubmit={submit} onClose={() => closeOnly('invite')} errors={errors}
-      sub={link.on ? `Шинэ хэрэглэгч ${where} нэмэгдэнэ. Дараа нь үүсэх холбоосыг хэрэглэгчид илгээнэ үү: хэрэглэгч нууц үгээ өөрөө үүсгээд нэвтэрнэ.` : `Шинэ хэрэглэгч ${where} нэмэгдэж, доорх утасны дугаар, нууц үгээр нэвтэрнэ.`}>
-      <Field id="inv-given" label="Нэр" error={errors['inv-given']}>
-        <input {...fieldAria('inv-given', errors['inv-given'])} value={f.given} onChange={set('given')} autoComplete="off" placeholder="Сараа" data-autofocus />
-      </Field>
-      <Field id="inv-family" label="Эцэг/эхийн нэр" error={errors['inv-family']}>
-        <input {...fieldAria('inv-family', errors['inv-family'])} value={f.family} onChange={set('family')} autoComplete="off" placeholder="Бат" />
-      </Field>
-      <Field id="inv-email" label="Имэйл" error={errors['inv-email']} wide>
-        <input {...fieldAria('inv-email', errors['inv-email'])} type="email" inputMode="email" value={f.email} onChange={set('email')} autoComplete="off" placeholder="saraa@example.mn" />
-      </Field>
-      {choices.length > 1 && (
-        <Field id="inv-company" label="Компани" hint="Эрх зөвхөн энэ компанид хамаарна. Бусад компанийг дараа нь хэрэглэгчийн хуудасны «Харьяалагдах компаниуд»-аас нэмнэ." wide>
-          <select {...fieldAria('inv-company', undefined, true)} value={co} onChange={pick}>
-            {choices.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-          </select>
-        </Field>
-      )}
-      <Field id="inv-role" label="Албан тушаал" optional>
-        <input id="inv-role" value={f.role} onChange={set('role')} placeholder="Нягтлан бодогч" />
-      </Field>
-      <Field id="inv-team" label="Хэлтэс">
-        <select id="inv-team" value={f.team} onChange={set('team')}>
-          {teams.map(t => <option key={t}>{t}</option>)}
-          <option value={NEW}>Шинэ хэлтэс…</option>
+    <FormSheet title="Нэвтрэх эрх өгөх" submit="Эрх өгөх" onSubmit={submit} onClose={() => closeOnly('invite')} errors={errors}>
+      <Field id="inv-company" label="Үндсэн компани" wide>
+        <select id="inv-company" value={co} onChange={e => pick(e.target.value)} data-autofocus>
+          {choices.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
         </select>
       </Field>
-      {f.team === NEW && (
-        <Field id="inv-newTeam" label="Шинэ хэлтсийн нэр" error={errors['inv-newTeam']} wide>
-          <input {...fieldAria('inv-newTeam', errors['inv-newTeam'])} value={f.newTeam} onChange={set('newTeam')} autoComplete="off" />
-        </Field>
+      {(rest.length > 0 || s.people.find(p => p.id === s.me)?.account?.sysadmin) && (
+        <fieldset className="field field--wide adm-others">
+          <legend className="field__label">Бусад компани (заавал биш)</legend>
+          {rest.length > 0 && (
+            <div className="adm-company-list">
+              {rest.map(c => (
+                <label key={c.id} className={`adm-preset${others.includes(c.id) ? ' is-on' : ''}`}>
+                  <input type="checkbox" checked={others.includes(c.id)} onChange={() => setOthers(x => (x.includes(c.id) ? x.filter(o => o !== c.id) : [...x, c.id]))} />
+                  <span><b>{c.name}</b></span>
+                </label>
+              ))}
+            </div>
+          )}
+          <span className="field__hint">{rest.length ? 'Эдгээрт «Ажилтан» эрхтэй эхэлнэ.' : 'Өөр компани бүртгэгдээгүй байна. Бичиг хэрэг → «Компани нэмэх»-ээр нэмнэ.'}</span>
+        </fieldset>
+      )}
+      <Field id="inv-who" label="Ажилтан" error={errors['inv-who']} hint={staff.length ? undefined : 'Нэвтрэх эрхгүй ажилтан алга. Шинэ ажилтныг эхлээд Хүний нөөцөд бүртгэнэ.'} wide>
+        <select {...fieldAria('inv-who', errors['inv-who'], !staff.length)} value={f.who} onChange={e => choose(e.target.value)}>
+          <option value="">Сонгоно уу</option>
+          {staff.map(e => <option key={e.id} value={e.id}>{[short(e), s.positions.find(p => p.id === e.position)?.name].filter(Boolean).join(', ')}</option>)}
+          <option value={OTHER}>Ажилтны бүртгэлгүй хүн…</option>
+        </select>
+      </Field>
+      {!staff.length && f.who !== OTHER && co === s.company && accessOf(s, s.me, co).hrEdit && (
+        <button type="button" className="btn btn--glass field--wide" onClick={() => { closeOnly('invite'); go('hr', 'new') }}>Ажилтан нэмэх</button>
+      )}
+      {f.who === OTHER && (
+        <>
+          <Field id="inv-given" label="Нэр" error={errors['inv-given']}>
+            <input {...fieldAria('inv-given', errors['inv-given'])} value={f.given} onChange={set('given')} autoComplete="off" placeholder="Сараа" />
+          </Field>
+          <Field id="inv-family" label="Эцэг/эхийн нэр" error={errors['inv-family']}>
+            <input {...fieldAria('inv-family', errors['inv-family'])} value={f.family} onChange={set('family')} autoComplete="off" placeholder="Бат" />
+          </Field>
+          <Field id="inv-email" label="Имэйл" error={errors['inv-email']} optional wide>
+            <input {...fieldAria('inv-email', errors['inv-email'])} type="email" inputMode="email" value={f.email} onChange={set('email')} autoComplete="off" placeholder="saraa@example.mn" />
+          </Field>
+        </>
       )}
       <Field id="inv-phone" label="Утасны дугаар" hint="Хэрэглэгч энэ дугаараар нэвтэрнэ." error={errors['inv-phone']} wide={link.on}>
         <input {...fieldAria('inv-phone', errors['inv-phone'], true)} type="tel" inputMode="tel" value={f.phone} onChange={set('phone')} autoComplete="off" placeholder="99112233" />

@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ChangeEvent, type Fo
 import { AtSign, Bell, CalendarClock, Check, ChevronRight, Database, Download, Flag, Hourglass, ImagePlus, Inbox, KeyRound, Layers, Mail, Minus, Moon, Palette, Play, Plus, RotateCcw, Shield, Smile, Square, Sun, SunMoon, Timer, User, BadgeCheck, Droplet } from 'lucide-react'
 import '../styles/screens/settings.css'
 import type { Accent, Settings as Prefs, Wall } from '../lib/types'
-import { actions, getState, scoped, useApp } from '../lib/store'
+import { actions, getState, hrRecord, scoped, useApp } from '../lib/store'
 import { link } from '../lib/sync'
 import { clock, dayOf, initials, short, today } from '../lib/format'
 import { focus, focusLeft, resetDemo, toast, useUi } from '../lib/ui'
@@ -256,7 +256,7 @@ function Profile() {
       <InlineField id="pf-family" icon={User} hue="indigo" label="Эцэг/эхийн нэр" value={me.family} onSave={v => save({ family: v })} validate={v => (v ? null : 'Эцэг/эхийн нэрээ бичнэ үү.')} />
       <InlineField id="pf-email" icon={Mail} hue="purple" label="Имэйл" type="email" value={me.email} onSave={v => save({ email: v })}
         validate={v => (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v) ? null : 'Имэйл хаягаа зөв бичнэ үү, жишээ нь bold@example.mn.')} />
-      <InlineField id="pf-role" icon={BadgeCheck} hue="teal" label="Албан тушаал" value={me.role} onSave={v => save({ role: v })} validate={v => (v ? null : 'Албан тушаалаа бичнэ үү.')} />
+      {!hrRecord(s, me) && <InlineField id="pf-role" icon={BadgeCheck} hue="teal" label="Албан тушаал" value={me.role} onSave={v => save({ role: v })} validate={v => (v ? null : 'Албан тушаалаа бичнэ үү.')} />}
     </Group>
   )
 }

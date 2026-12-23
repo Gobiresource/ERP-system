@@ -1,9 +1,8 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Moon, SquareCheck, Sun, UserPlus } from 'lucide-react'
+import { Moon, SquareCheck, Sun } from 'lucide-react'
 import '../styles/screens/team.css'
 import type { Person } from '../lib/types'
 import { scoped, useApp } from '../lib/store'
-import { accessOf } from '../lib/access'
 import { open } from '../lib/ui'
 import { enter, usePageEnter } from '../lib/motion'
 import { localTime, teamHue, workload } from '../lib/derive'
@@ -24,7 +23,7 @@ export default function Team() {
     () => [...sc.people].sort((a, b) => (a.id === s.me ? -1 : b.id === s.me ? 1 : collator.compare(a.given, b.given))),
     [sc.people, s.me],
   )
-  const teams = useMemo(() => [...new Set(people.map(p => p.team))].sort(collator.compare), [people])
+  const teams = useMemo(() => [...new Set(people.map(p => p.team).filter(Boolean))].sort(collator.compare), [people])
   const shown = team === 'all' ? people : people.filter(p => p.team === team)
   const loads = people.map(p => workload(p, sc.tasks))
   const online = people.filter(p => p.presence === 'online').length
@@ -42,23 +41,17 @@ export default function Team() {
     <div ref={ref}>
       <PageHead
         title="Баг"
-        sub={`Энэ компанид ${people.length} хүн, ${teams.length} хэлтэс байна.`}
+        sub={`Энэ компанид ${people.length} хүн${teams.length ? `, ${teams.length} хэлтэс` : ''} байна.`}
         stats={[
           { label: 'Идэвхтэй', value: online, unit: `/ ${people.length}` },
           { label: 'Төвлөрсөн', value: inFocus },
           { label: 'Дундаж ачаалал', value: avg, unit: '%' },
         ]}
-        actions={accessOf(s, s.me, s.company).admin && (
-          <button type="button" className="btn btn--accent" onClick={() => open({ kind: 'invite' })}>
-            <UserPlus className="ico" />
-            Хэрэглэгч нэмэх
-          </button>
-        )}
       />
       {/* In its own row: beside the stats there was no room for every department */}
-      <div className="tfilter-wrap">
+      {teams.length > 0 && <div className="tfilter-wrap">
         <Seg label="Хэлтсээр шүүх" value={team} onChange={setTeam} options={[{ value: 'all', label: 'Бүгд' }, ...teams.map(t => ({ value: t, label: t }))]} />
-      </div>
+      </div>}
       <div className="tgrid" ref={grid}>
         {shown.map(p => <MemberCard key={p.id} person={p} me={p.id === s.me} />)}
       </div>
@@ -82,7 +75,7 @@ function MemberCard({ person: p, me }: { person: Person; me: boolean }) {
           </h2>
           <p>{p.role}</p>
         </div>
-        <span className={`pchip hue--${teamHue(p.team)}`}><i aria-hidden="true" /><span>{p.team}</span></span>
+        {p.team && <span className={`pchip hue--${teamHue(p.team)}`}><i aria-hidden="true" /><span>{p.team}</span></span>}
       </div>
       <div className="mcard__info">
         <PresenceLabel presence={p.presence} />

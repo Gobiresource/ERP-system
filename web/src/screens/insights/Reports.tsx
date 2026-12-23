@@ -6,7 +6,7 @@ import '../../styles/screens/contracts.css'
 import '../../styles/screens/hr.css'
 import '../../styles/screens/reports.css'
 import type { Id, KpiRules, MonthReport, State } from '../../lib/types'
-import { useApp } from '../../lib/store'
+import { scoped, useApp } from '../../lib/store'
 import { open } from '../../lib/ui'
 import { go } from '../../lib/router'
 import { usePageEnter } from '../../lib/motion'
@@ -97,7 +97,7 @@ export default function Reports() {
           <h2 className="rtodo__h" id="rtodo-h">Миний хийх</h2>
           <ul>
             {todo.map(t => {
-              const p = s.people.find(x => x.id === t.person)
+              const p = scoped(s).person(t.person)
               const mine = t.person === who
               const r = findReport(s, s.company, t.person, t.month)
               return (

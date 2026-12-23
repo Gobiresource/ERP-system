@@ -1,7 +1,7 @@
 // Demo documents and prepared certificates are drawn as an A4 page (letterhead, title, text, signature line) and kept as a PDF.
 // Every page says "ЖИШЭЭ" across it: these are samples of the prototype, not real documents.
 import type { Contract, Doc, DocRequest, MonthReport } from './types'
-import { actions, getState } from './store'
+import { actions, getState, scoped } from './store'
 import { getFile, putFile, saveBlob } from './files'
 import { toast } from './ui'
 import { imagesToPdf } from './pdf'
@@ -139,7 +139,7 @@ export async function paperPdf(p: { company: string; title: string; lines: Paper
 }
 
 const signer = (id: string) => {
-  const p = getState().people.find(x => x.id === id)
+  const p = scoped(getState()).person(id)
   return p ? `${p.role}   ________________   ${short(p)}` : undefined
 }
 const companyName = (id: string) => getState().companies.find(c => c.id === id)?.name ?? ''
@@ -182,9 +182,8 @@ export async function downloadDoc(d: Doc) {
 /** A sample of what the office sends back for a request, filled from the person's HR record */
 export function requestPdf(r: DocRequest) {
   const s = getState()
-  const p = s.people.find(x => x.id === r.by)
+  const p = scoped(s).person(r.by)
   const e = s.employees.find(x => x.user === r.by && x.company === r.company)
-  const position = e && s.positions.find(x => x.id === e.position)?.name
   return paperPdf({
     company: companyName(r.company),
     title: r.what,
@@ -192,7 +191,7 @@ export function requestPdf(r: DocRequest) {
     signer: signer(s.me),
     lines: [
       `Овог, нэр: ${p ? `${p.family} ${p.given}` : ''}`,
-      `Албан тушаал: ${position ?? p?.role ?? ''}`,
+      `Албан тушаал: ${p?.role ?? ''}`,
       `Хэлтэс: ${p?.team ?? ''}`,
       ...(e ? [`Ажилд орсон огноо: ${dateDots(parse(e.hired))}`] : []),
       `Зориулалт: ${r.purpose}`,

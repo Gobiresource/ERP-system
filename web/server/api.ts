@@ -7,7 +7,7 @@
 // POST /api/login/salt    what the browser stretches a login's password with
 // POST /api/login         signs in: a cookie JavaScript cannot read, for 14 days
 // POST /api/logout
-// POST /api/invite        a new person with their login, and a password or a sign-in link, by an admin of the ХХК
+// POST /api/invite        a new person with their login, and a password or a sign-in link, by an admin of each ХХК of theirs
 // POST /api/password      one's own new password (with the present one), or someone's by whoever manages their account
 // POST /api/link/new      a sign-in link for someone, by whoever manages their account
 // POST /api/link/who      whose a sign-in link is, while it holds
@@ -21,7 +21,7 @@ import { handleFiles, type FileStore } from './files.ts'
 import { LOGIN, type Ctx } from './rules.ts'
 import { handleAttendance, plainCode, same, type Gate, type TimelyEnv } from './timely.ts'
 import { handleScan } from './scan.ts'
-import { PHONE_FORMAT, PHONE_TAKEN, accessOf, managesAccount, teamOf } from '../src/lib/access.ts'
+import { PHONE_FORMAT, PHONE_TAKEN, accessOf, managesAccount, noLogin, teamOf } from '../src/lib/access.ts'
 import { linkOf } from '../src/lib/attendance.ts'
 import type { Employee, Id, Person } from '../src/lib/types.ts'
 
@@ -188,23 +188,27 @@ async function login(req: Request, db: Db, b: Body) {
 }
 
 /**
- * A new person in the ХХК, as dialogs/Invite.tsx makes them: the record, and the password they sign in with, or none:
- * then the answer carries the sign-in link they set their own with
+ * A new person as dialogs/Invite.tsx makes them, their main ХХК first: the record, and the password they sign in with, or
+ * none: then the answer carries the sign-in link they set their own with. For an `employee` of the main ХХК, their HR
+ * record names the person in the same step.
  */
 async function invite(db: Db, x: Ctx, b: Body) {
   const p = b.person as Person | undefined
   const a = p?.account
   const byLink = b.salt === undefined && b.hash === undefined
-  if (!p || !text(p.id) || !Array.isArray(p.companies) || p.companies.length !== 1 || !a || (!byLink && (!text(b.salt) || !SALT.test(b.salt) || !text(b.hash) || !HASH.test(b.hash)))) return said('Хүсэлт буруу байна.', 400)
-  const company = p.companies[0]
-  if (!accessOf(x.s, x.me, company).admin) return said('Танд хэрэглэгч нэмэх эрх алга.', 403)
+  if (!p || !text(p.id) || !Array.isArray(p.companies) || !p.companies.length || new Set(p.companies).size !== p.companies.length || !a || (!byLink && (!text(b.salt) || !SALT.test(b.salt) || !text(b.hash) || !HASH.test(b.hash)))) return said('Хүсэлт буруу байна.', 400)
+  // A ХХК that is not there too: whoever set the system up has every right in it
+  if (!p.companies.every(c => x.rec('companies', c) && accessOf(x.s, x.me, c).admin)) return said('Танд хэрэглэгч нэмэх эрх алга.', 403)
   if (!text(a.login) || !LOGIN.test(a.login)) return said(PHONE_FORMAT, 400)
   if (x.rec('people', p.id) || (await one(db, `SELECT 1 FROM accounts WHERE login = ?`, a.login))) return said(PHONE_TAKEN, 409)
-  // Rights in this ХХК only, and never the system's own
-  const record: Person = { ...p, account: { login: a.login, active: true, access: { [company]: a.access?.[company] } } as Person['account'] }
-  const change: Change = { c: 'people', id: p.id, ops: [[[], record]], pos: typeof b.pos === 'number' ? b.pos : undefined }
+  const e = text(b.employee) ? x.rec<Employee>('employees', b.employee) : undefined
+  if (b.employee !== undefined && (e?.company !== p.companies[0] || !noLogin(x.s, e))) return said('Энэ ажилтан нэвтрэх эрхтэй болсон байна.', 409)
+  // Rights in these ХХК only, and never the system's own
+  const record: Person = { ...p, account: { login: a.login, active: true, access: Object.fromEntries(p.companies.map(c => [c, a.access?.[c]])) } as Person['account'] }
+  const changes: Change[] = [{ c: 'people', id: p.id, ops: [[[], record]], pos: typeof b.pos === 'number' ? b.pos : undefined }]
+  if (e) changes.push({ c: 'employees', id: e.id, ops: [[['user'], p.id]] })
   const [salt, hash] = byLink ? [b64(crypto.getRandomValues(new Uint8Array(16))), unknowable()] : [b.salt as string, await kept(b.hash as string)]
-  const refused = await push(db, null, [change], [db.prepare(`INSERT INTO accounts (person, login, salt, hash) VALUES (?, ?, ?, ?)`).bind(p.id, a.login, salt, hash)])
+  const refused = await push(db, null, changes, [db.prepare(`INSERT INTO accounts (person, login, salt, hash) VALUES (?, ?, ?, ?)`).bind(p.id, a.login, salt, hash)])
   if (refused.some(r => r[2])) return said('Хэрэглэгчийг нэмж чадсангүй. Дахин оролдоно уу.', 409)
   return json(byLink ? { link: await newLink(db, p.id) } : { ok: true })
 }

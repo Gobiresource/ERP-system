@@ -27,7 +27,7 @@ function Body({ id }: { id: string }) {
   const start = parse(e.start)
   const p = sc.project(e.project)
   const Icon = KIND_ICON[e.kind]
-  const people = e.attendees.map(a => s.people.find(x => x.id === a)).filter(x => x !== undefined)
+  const people = e.attendees.map(sc.person).filter(x => x !== undefined)
   const now = new Date()
   const live = start <= now && eventEnd(e) > now
 

@@ -14,7 +14,7 @@ import { Avatar, KIND_HUE, PRESENCE, PresenceLabel, Prio, ProjectGlyph } from '.
 export function PersonDrawer({ id }: { id: string }) {
   const s = useApp()
   const sc = scoped(s)
-  const p = s.people.find(x => x.id === id)
+  const p = sc.person(id)
   if (!p) return null
   const me = p.id === s.me
   const load = workload(p, sc.tasks)
@@ -36,7 +36,7 @@ export function PersonDrawer({ id }: { id: string }) {
             <h2 className="prof__name">{short(p)}</h2>
             <p className="prof__role">{p.role}</p>
             <div className="prof__chips">
-              <span className={`pchip hue--${teamHue(p.team)}`}><i aria-hidden="true" /><span>{p.team}</span></span>
+              {p.team && <span className={`pchip hue--${teamHue(p.team)}`}><i aria-hidden="true" /><span>{p.team}</span></span>}
               <PresenceLabel presence={p.presence} />
             </div>
           </div>
