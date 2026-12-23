@@ -15,7 +15,7 @@ export type Dialog =
   | { kind: 'newProject' }
   | { kind: 'projectTeam'; id: Id }
   | { kind: 'milestone'; project: Id; id?: Id }
-  | { kind: 'invite' }
+  | { kind: 'invite'; employee?: Id }
   | { kind: 'dept'; id?: Id }
   | { kind: 'position'; id?: Id; dept?: Id }
   | { kind: 'shortcuts' }

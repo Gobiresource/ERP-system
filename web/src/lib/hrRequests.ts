@@ -63,7 +63,8 @@ export function actorsOf(s: State, r: Pick<HrRequest, 'company' | 'manager'>, st
     return id ? [id] : []
   }
   const keep = s.people.filter(p => p.companies.includes(r.company) && accessOf(s, p.id, r.company).hrEdit)
-  const hr = keep.filter(p => p.team === 'Хүний нөөц')
+  const dept = s.departments.find(d => d.company === r.company && d.name === 'Хүний нөөц')?.id
+  const hr = keep.filter(p => { const e = empOf(s, r.company, p.id); return e ? e.dept === dept : p.team === 'Хүний нөөц' })
   return (hr.length ? hr : keep).map(p => p.id)
 }
 

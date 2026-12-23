@@ -55,7 +55,7 @@ export function SigninLink({ id, url }: { id: Id; url: string }) {
 
 /**
  * Taking someone off the system, asked first (Удирдлага → Устгах, docs/decisions.md, 2026-12-14): what goes and what
- * stays. Буцаах puts them back at once; after that only Хэрэглэгч нэмэх brings them in again, as someone new.
+ * stays. Буцаах puts them back at once; after that only Нэвтрэх эрх өгөх brings them in again, as someone new.
  */
 export function RemoveUser({ id }: { id: Id }) {
   const s = useApp()

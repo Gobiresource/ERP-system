@@ -83,7 +83,7 @@ function FinderDialog() {
       }
     }))
     add(sc.people.filter(x => has(x.given, x.family, short(x), fullName(x), x.role, x.team)).map(x => ({
-      id: x.id, group: 'Хүмүүс', title: short(x), sub: `${x.role}, ${x.team}`, lead: <Avatar person={x} size="md" />, run: () => open({ kind: 'person', id: x.id }),
+      id: x.id, group: 'Хүмүүс', title: short(x), sub: [x.role, x.team].filter(Boolean).join(', '), lead: <Avatar person={x} size="md" />, run: () => open({ kind: 'person', id: x.id }),
     })))
     // Ноорог: my boards, also by what their cards say
     add(s.drafts.filter(d => d.company === s.company && d.owner === s.me && has(d.name, ...d.cards.map(c => c.text ?? c.file?.name))).map(d => ({

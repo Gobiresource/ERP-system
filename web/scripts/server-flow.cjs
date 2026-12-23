@@ -93,13 +93,12 @@ async function up(url) {
     return x;
   };
   const invite = async (a, given, family, name, preset) => {
-    await a.go('admin'); await a.p.getByRole('button', { name: 'Хэрэглэгч нэмэх' }).first().click(); await a.wait(600);
+    await a.go('admin'); await a.p.getByRole('button', { name: 'Нэвтрэх эрх өгөх' }).first().click(); await a.wait(600);
+    await a.p.locator('#inv-who').selectOption('+'); // no employee record: their name is typed
     await a.p.locator('#inv-given').fill(given); await a.p.locator('#inv-family').fill(family); await a.p.locator('#inv-email').fill(`${name}@turshilt.mn`);
-    await a.p.locator('#inv-team').selectOption({ label: 'Шинэ хэлтэс…' }).catch(() => {});
-    if (await a.p.locator('#inv-newTeam').count()) await a.p.locator('#inv-newTeam').fill('Борлуулалт');
     await a.p.locator('#inv-phone').fill(PHONE[name]); await a.p.locator('#inv-preset').selectOption(preset);
     ok(await a.p.locator('#inv-password').count() === 0, 'with a server, adding someone asks for no password');
-    await a.p.getByRole('button', { name: 'Нэмэх', exact: true }).click();
+    await a.p.getByRole('button', { name: 'Эрх өгөх', exact: true }).click();
     // The person's sign-in link, to send them: copied in one press
     await a.p.waitForSelector('#sl-url', { timeout: 20000 });
     const url = await a.p.locator('#sl-url').inputValue();
@@ -249,6 +248,10 @@ async function up(url) {
   ok((await a.main()).includes('Номин') && (await a.main()).includes('УБ95050512') || (await a.main()).includes('Номин'), 'who show in the admin\'s Хүний нөөц');
   rows = await b.rows();
   ok(Object.values(rows.employees).length === 2 && Object.values(rows.employees).every(e => e.card === true && e.regNo === '' && e.phone === ''), 'the staff member\'s browser is sent no registration number or phone: only who is where in the structure');
+  // Department and position have one place, Хүний нөөц (docs/decisions.md, 2026-12-23)
+  await b.sync(); await b.go('team');
+  const card = await b.p.locator('.mcard', { hasText: 'Номин' }).innerText();
+  ok(card.includes('Борлуулалт') && card.includes('Менежер') && (await b.main()).includes('1 хүн, 1 хэлтэс'), 'that is enough for their Баг to show the department and position of the employee record');
   ok(await b.p.locator('.nav__item', { hasText: 'Хүний нөөц' }).count() === 0 && await a.p.locator('.nav__item', { hasText: 'Хүний нөөц' }).count() === 1, 'and has no Хүний нөөц in its menu, as before');
   const tried = await b.p.evaluate(async id => (await fetch('/api/sync', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ since: 0, scope: '', changes: [{ c: 'people', id, ops: [[['account', 'sysadmin'], true]] }] }) })).json(), staffId);
   ok(tried.refused.length === 1 && !(await b.rows()).people[staffId].account.sysadmin, 'asking the server directly for more rights is refused');
@@ -306,20 +309,34 @@ async function up(url) {
   ok(rows.people[nominId].companies.includes(co2) && rows.people[nominId].account.access[co2].docsEdit, 'Undo restores the membership and its previous rights');
   await coBox.uncheck(); await a.wait(1500); await b.sync();
 
-  // ---- Хэрэглэгч нэмэх into the second ХХК, chosen on the form (docs/decisions.md, 2026-12-13)
-  await a.go('admin'); await a.p.getByRole('button', { name: 'Хэрэглэгч нэмэх' }).first().click(); await a.wait(600);
-  ok((await a.p.locator('#inv-company option').allInnerTexts()).length === 2 && await a.p.locator('#inv-company').inputValue() === co, 'with two ХХК the add-user form offers both, the open one chosen');
+  // ---- Нэвтрэх эрх өгөх to an employee of the second ХХК, who works in the first too (docs/decisions.md, 2026-12-23)
+  const second = await put([
+    { c: 'departments', id: 'd2', ops: [[[], { id: 'd2', company: co2, name: 'Уурхай', code: 'УУР' }]], pos: 1 },
+    { c: 'positions', id: 'o2', ops: [[[], { id: 'o2', company: co2, dept: 'd2', name: 'Жолооч', quota: 2 }]], pos: 1 },
+    { c: 'employees', id: 'e3', ops: [[[], { ...emp('e3', undefined, 'Ганаа', 'УБ91030313'), company: co2, dept: 'd2', position: 'o2', phone: '88110077' }]], pos: 3 },
+  ]);
+  await a.sync(); await a.go('admin'); await a.p.getByRole('button', { name: 'Нэвтрэх эрх өгөх' }).first().click(); await a.wait(600);
+  ok(second.refused.length === 0 && (await a.p.locator('#inv-company option').allInnerTexts()).length === 2 && await a.p.locator('#inv-company').inputValue() === co, 'with two ХХК the form offers both as the main one, the open one chosen');
   await a.p.locator('#inv-company').selectOption(co2); await a.wait(200);
-  await a.p.locator('#inv-given').fill('Ганаа'); await a.p.locator('#inv-family').fill('Бат'); await a.p.locator('#inv-email').fill('ganaa@turshilt.mn');
-  await a.p.locator('#inv-team').selectOption({ label: 'Шинэ хэлтэс…' }); await a.p.locator('#inv-newTeam').fill('Уурхай');
-  await a.p.locator('#inv-phone').fill('88110077');
-  await a.p.getByRole('button', { name: 'Нэмэх', exact: true }).click();
+  await a.p.locator('#inv-who').selectOption('e3');
+  await a.p.locator('dialog[open] .adm-company-list label', { hasText: 'Туршилт ХХК' }).click();
+  ok(await a.p.locator('#inv-phone').inputValue() === '88110077' && await a.p.locator('#inv-given').count() === 0, 'the employee chosen, only their phone number is left, already there');
+  await a.p.getByRole('button', { name: 'Эрх өгөх', exact: true }).click();
   await a.p.waitForSelector('#sl-url', { timeout: 20000 });
+  const ganaaLink = await a.p.locator('#sl-url').inputValue();
   rows = await a.rows();
   const ganaa = Object.values(rows.people).find(x => x?.given === 'Ганаа');
-  ok(ganaa?.companies.join() === co2 && Object.keys(ganaa.account.access).join() === co2 && (await a.p.locator('.brand__name').innerText()).includes('Хоёрдугаар'), 'the server adds them to the ХХК chosen, with rights there only, and the app moves there with their link open');
+  ok(ganaa?.companies.join() === `${co2},${co}` && Object.keys(ganaa.account.access).sort().join() === [co, co2].sort().join() && rows.employees.e3.user === ganaa.id && (await a.p.locator('.brand__name').innerText()).includes('Хоёрдугаар'), 'the server gives them both, the main one first, and links the employee record; the app moves there with their link open');
   ok((await a.p.locator('.island__msg').first().innerText().catch(() => '')).includes('Компани солигдлоо: Хоёрдугаар ХХК.'), 'and says the ХХК changed');
   await a.p.keyboard.press('Escape'); await a.wait(500);
+  const both = await open('both');
+  await both.p.goto(ganaaLink, { waitUntil: 'networkidle' }); await both.wait(900);
+  await both.p.locator('#jn-password').fill('Turshilt2026'); await both.p.locator('#jn-again').fill('Turshilt2026'); await both.p.getByRole('button', { name: 'Нэвтрэх', exact: true }).click();
+  await both.p.waitForSelector('dialog.welcome[open] .welcome__name', { timeout: 20000 }).catch(() => {}); await both.wait(1200); await both.skip();
+  ok((await both.p.locator('.brand__name').innerText()).includes('Хоёрдугаар') && Object.keys((await both.rows()).companies).length === 2, 'signed in the first time, they start in their main ХХК, with the other in the menu');
+  await both.go('team');
+  ok((await both.p.locator('.mcard', { hasText: 'Ганаа' }).innerText()).includes('Уурхай'), 'and Баг has their department');
+  await both.ctx.close();
   await a.p.locator('button.brand').click(); await a.p.getByRole('menuitemradio', { name: 'Туршилт ХХК' }).click(); await a.wait(600);
 
   // ---- A project's milestones (Үе шат): added, changed and taken away on its page, by anyone on the project

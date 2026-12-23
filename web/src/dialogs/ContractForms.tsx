@@ -4,7 +4,7 @@ import { useState, type ChangeEvent } from 'react'
 import { Download, Paperclip } from 'lucide-react'
 import '../styles/screens/docs.css'
 import type { BoardFile, Contract, ContractType, Id, ProcessRole } from '../lib/types'
-import { actions, getState, pickable, useApp } from '../lib/store'
+import { actions, getState, pickable, scoped, useApp } from '../lib/store'
 import { close, toast } from '../lib/ui'
 import { go } from '../lib/router'
 import { ALL_ROLES, CONTRACT_KIND, CONTRACT_KINDS, ROLE, ROLES, nextNumber, rolesOf } from '../lib/contracts'
@@ -218,7 +218,7 @@ export function ContractAsk({ id }: { id: Id }) {
 export function ProcessRoles() {
   const s = useApp()
   const company = s.companies.find(c => c.id === s.company)
-  const people = sorted(s.people.filter(p => p.companies.includes(s.company) && pickable(p, Object.values(rolesOf(s, s.company)))))
+  const people = sorted(s.people.filter(p => p.companies.includes(s.company) && pickable(p, Object.values(rolesOf(s, s.company)))).map(p => scoped(s).person(p.id)!))
   // A ХХК added before v33 borrows the first one's people, who may not work in it: each role starts at someone listed, as shown
   const [f, setF] = useState(() => {
     const r = rolesOf(s, s.company)

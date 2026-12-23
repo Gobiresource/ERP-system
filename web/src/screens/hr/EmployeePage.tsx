@@ -1,12 +1,12 @@
 // One employee: general details, employment history and the personal file
 import { useRef, useState } from 'react'
-import { CalendarCheck, ChevronLeft, CircleDashed, FileCheck2, FileClock, FileX2, Pencil, Stamp, TriangleAlert, Upload, UserRound, X } from 'lucide-react'
+import { CalendarCheck, ChevronLeft, CircleDashed, FileCheck2, FileClock, FileX2, KeyRound, Pencil, Stamp, TriangleAlert, Upload, UserRound, X } from 'lucide-react'
 import type { DocType, Employee } from '../../lib/types'
 import { actions, useApp } from '../../lib/store'
 import { open, toast } from '../../lib/ui'
 import { usePageEnter } from '../../lib/motion'
-import { ALERT_DAYS, CONTRACT, MOVE, MOVE_HUE, ageOn, alertsOf, dots, fileScore, fileState, readRegNo, tenure, whenEnds, type FileState } from '../../lib/hr'
-import { docView, hrView } from '../../lib/access'
+import { ALERT_DAYS, CONTRACT, MOVE, MOVE_HUE, ageOn, alertsOf, current, dots, fileScore, fileState, readRegNo, tenure, whenEnds, type FileState } from '../../lib/hr'
+import { docView, hrView, noLogin } from '../../lib/access'
 import { addDays, daysFromToday, short, today, ymd } from '../../lib/format'
 import { bossOf } from '../../lib/reports'
 import { PageHead } from '../../ui/PageHead'
@@ -69,6 +69,7 @@ export default function EmployeePage({ id }: { id: string }) {
             <>
               {hr.access.attendance !== 'none' && <a className="btn btn--glass" href={`#hr-attendance-${e.id}`}><CalendarCheck className="ico" />Ирц</a>}
               {hr.access.hrEdit && <a className="btn btn--glass" href={`#hr-${e.id}-edit`}><Pencil className="ico" />Засах</a>}
+              {hr.access.admin && current(e) && noLogin(s, e) && <button type="button" className="btn btn--glass" onClick={() => open({ kind: 'invite', employee: e.id })}><KeyRound className="ico" />Нэвтрэх эрх өгөх</button>}
             </>
           }
         />

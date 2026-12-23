@@ -205,11 +205,20 @@ const cache = new WeakMap<State, Scoped>()
 /** Whom a picker offers: nobody removed (Удирдлага → Устгах), unless already `chosen`, so that they can be taken off */
 export const pickable = (p: Person, chosen: readonly Id[] = []) => !p.account?.removed || chosen.includes(p.id)
 
+/** The person's HR record: in the ХХК open, or else in their main one, the first they belong to */
+export const hrRecord = (s: State, p: Person) => empOf(s, s.company, p.id) ?? empOf(s, p.companies[0], p.id)
+/** Position and department have one place, Хүний нөөц: a person shows their record's, and without one no department (docs/decisions.md, 2026-12-23) */
+const placed = (s: State, p: Person): Person => {
+  const e = hrRecord(s, p)
+  return { ...p, role: s.positions.find(x => x.id === e?.position)?.name ?? p.role, team: s.departments.find(d => d.id === e?.dept)?.name ?? '' }
+}
+
 export function scoped(s: State): Scoped {
   let v = cache.get(s)
   if (!v) {
     const c = s.company
-    const people = new Map(s.people.map(p => [p.id, p]))
+    const all = s.people.map(p => placed(s, p))
+    const people = new Map(all.map(p => [p.id, p]))
     const projects = new Map(s.projects.map(p => [p.id, p]))
     v = {
       tasks: s.tasks.filter(t => t.company === c),
@@ -218,7 +227,7 @@ export function scoped(s: State): Scoped {
       notices: s.notices.filter(x => x.company === c && x.to === s.me),
       focusLog: s.focusLog.filter(f => f.who === s.me),
       // Someone removed (Удирдлага → Устгах) is in no list or picker; their name still shows on what they did
-      people: s.people.filter(p => p.companies.includes(c) && !p.account?.removed),
+      people: all.filter(p => p.companies.includes(c) && !p.account?.removed),
       person: id => people.get(id),
       project: id => (id ? projects.get(id) : undefined),
       me: people.get(s.me)!,
@@ -255,7 +264,7 @@ export const actions = {
     if (link.on ? link.started : state.people.some(x => x.account)) return null
     const c: Company = { id: uid('c'), name: company, hue: 'blue', code: companyMark(company) }
     const rights = { login: loginKey(login), active: true, sysadmin: true, access: { [c.id]: { ...PRESETS.find(x => x.key === 'director')!.access } } }
-    const person = { ...p, id: uid('u'), team: 'Удирдлага', email: '', companies: [c.id], presence: 'online' as const, hue: 'indigo' as const, capacity: 40 }
+    const person = { ...p, id: uid('u'), team: '', email: '', companies: [c.id], presence: 'online' as const, hue: 'indigo' as const, capacity: 40 }
     const first = (s: State, me: Person): State => ({ ...s, me: me.id, company: c.id, companies: [c], people: [me], docTypes: docTypesFor(c.id), roles: { [c.id]: { finance: me.id, legal: me.id, clerk: me.id, director: me.id, supply: me.id } } })
     if (link.on) {
       // On the server (lib/sync.ts): it keeps what signs the person in, apart from their record, and sends the data back
@@ -358,25 +367,26 @@ export const actions = {
 
   setPresence: (id: Id, presence: Presence) => set(s => ({ ...s, people: s.people.map(p => (p.id === id ? { ...p, presence } : p)) })),
   /**
-   * A new person in an ХХК (the one open, or one picked), who signs in with the login and password given; only an admin
-   * of it adds people. With a server the password may be left out: the person comes with the sign-in link (`link`) they
-   * set their own with.
+   * A new user, who signs in with the login and password given: their main ХХК first, with `access` in it, and as staff
+   * in the others; only an admin of each adds them. For an `employee` of the main one, their HR record names the user,
+   * and gives their position and department. With a server the password may be left out: the person comes with the
+   * sign-in link (`link`) they set their own with.
    */
-  async invite(p: Pick<Person, 'given' | 'family' | 'email' | 'role' | 'team'>, login: string, password: string, access: Access, company = state.company): Promise<(Person & { link?: string }) | { error: string } | null> {
-    if (!accessOf(state, state.me, company).admin || !loginFree(login)) return null
+  async invite(p: Pick<Person, 'given' | 'family' | 'email'>, login: string, password: string, access: Access, companies = [state.company], employee?: Id): Promise<(Person & { link?: string }) | { error: string } | null> {
+    if (!companies.every(c => accessOf(state, state.me, c).admin) || !loginFree(login)) return null
     const hues = ['blue', 'purple', 'pink', 'orange', 'green', 'teal', 'indigo'] as const
-    const rights = { login: loginKey(login), active: true, access: { [company]: access } }
-    const person = { ...p, id: uid('u'), companies: [company], presence: 'away' as const, hue: hues[state.people.length % hues.length], capacity: 40 }
+    const rights = { login: loginKey(login), active: true, access: Object.fromEntries(companies.map((c, i) => [c, i ? { ...NO_ACCESS } : access])) }
+    const person = { ...p, id: uid('u'), role: 'Ажилтан', team: '', companies, presence: 'away' as const, hue: hues[state.people.length % hues.length], capacity: 40 }
     if (link.on) {
       // The server makes the person with what signs them in, or says why not (a login taken in a ХХК not seen from here)
-      const j = await inviteRemote({ ...person, account: rights } as Person, password)
+      const j = await inviteRemote({ ...person, account: rights } as Person, password, employee)
       if ('error' in j) return j
       const made = state.people.find(x => x.id === person.id)
       return made ? { ...made, link: j.link } : null
     }
     const salt = newSalt()
     const made: Person = { ...person, account: { ...rights, salt, hash: await hashOf(password, salt) } }
-    set(s => ({ ...s, people: [...s.people, made] }))
+    set(s => ({ ...s, people: [...s.people, made], employees: s.employees.map(e => (e.id === employee ? { ...e, user: made.id } : e)) }))
     return made
   },
 
@@ -471,13 +481,17 @@ export const actions = {
   logFocus: (minutes: number) => set(s => ({ ...s, focusLog: [...s.focusLog, { at: new Date().toISOString(), minutes, who: s.me }] })),
 
   // Human resources
-  /** A new employee of the ХХК: the one open, or any other whose HR records the person keeps (screens/hr/EmployeeForm.tsx) */
+  /**
+   * A new employee of the ХХК: the one open, or any other whose HR records the person keeps (screens/hr/EmployeeForm.tsx).
+   * For someone who signs in already (`user`), the name and e-mail also change on their account.
+   */
   addEmployee(e: Omit<Employee, 'id' | 'company' | 'moves' | 'files' | 'hue'>, company = state.company) {
     if (!accessOf(state, state.me, company).hrEdit) return null
     const hues = ['blue', 'purple', 'pink', 'orange', 'green', 'teal', 'indigo'] as const
     const note = state.positions.find(p => p.id === e.position)?.name
     const emp: Employee = { ...e, id: uid('e'), company, moves: [{ id: uid('m'), date: e.hired, kind: 'hired', note }], files: [], hue: hues[state.employees.length % hues.length] }
-    set(s => ({ ...s, employees: [...s.employees, emp] }))
+    const { given, family, email } = emp
+    set(s => ({ ...s, employees: [...s.employees, emp], people: s.people.map(p => (p.id === emp.user ? { ...p, given, family, email: email ?? p.email } : p)) }))
     return emp
   },
   /**
@@ -488,7 +502,7 @@ export const actions = {
   updateEmployee: (id: Id, patch: Partial<Employee>) =>
     mayEditHr() &&
     set(s => {
-      const user = s.employees.find(e => e.id === id)?.user
+      const user = 'user' in patch ? patch.user : s.employees.find(e => e.id === id)?.user
       const same = user ? { given: patch.given, family: patch.family, email: patch.email } : {}
       const keep = Object.fromEntries(Object.entries(same).filter(([, v]) => v !== undefined))
       const history = (e: Employee): Pick<Employee, 'moves' | 'dayStart'> => {

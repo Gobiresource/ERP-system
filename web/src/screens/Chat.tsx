@@ -106,7 +106,7 @@ function Thread({ chat }: { chat: Chat }) {
   const log = useRef<HTMLDivElement>(null)
   const title = useRef<HTMLHeadingElement>(null)
   const msgs = s.messages.filter(m => m.chat === chat.id)
-  const other = chat.kind === 'direct' ? s.people.find(p => p.id !== s.me && chat.members.includes(p.id)) : undefined
+  const other = chat.kind === 'direct' ? chat.members.filter(id => id !== s.me).map(scoped(s).person)[0] : undefined
   const fresh = unread(chat, s.messages, s.me)
 
   // Opening a chat reads it; so does a message that comes while it is open
@@ -397,7 +397,7 @@ function Composer({ chat }: { chat: Chat }) {
     const has = (x: string) => !t || lower(x).includes(t)
     const icon = (i: ReactNode) => <span className="cpick__ico" aria-hidden="true">{i}</span>
     if (panel.kind === 'people') {
-      return s.people.filter(p => p.id !== s.me && chat.members.includes(p.id) && pickable(p) && has(short(p))).sort((a, b) => collator.compare(a.given, b.given))
+      return chat.members.map(sc.person).filter(p => p !== undefined).filter(p => p.id !== s.me && pickable(p) && has(short(p))).sort((a, b) => collator.compare(a.given, b.given))
         .map(p => ({ key: `p${p.id}`, icon: <Avatar person={p} size="sm" presence />, label: short(p), sub: p.role, ref: { kind: 'person', id: p.id, label: short(p) } }))
     }
     if (panel.kind === 'task') {

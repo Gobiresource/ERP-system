@@ -3,13 +3,13 @@
 import { useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { ChevronLeft, Network } from 'lucide-react'
 import type { ContractKind, EmpStatus, Employee, Id } from '../../lib/types'
-import { actions, useApp } from '../../lib/store'
+import { actions, pickable, useApp } from '../../lib/store'
 import { go } from '../../lib/router'
 import { setActAs, toast } from '../../lib/ui'
 import { usePageEnter } from '../../lib/motion'
 import { CONTRACT, EMP_STATUS, EMP_STATUSES, ageOn, current, dots, nextCode, readRegNo } from '../../lib/hr'
 import { accessOf, hrView, phoneDigits, type HrView } from '../../lib/access'
-import { bossOf } from '../../lib/reports'
+import { bossOf, empOf } from '../../lib/reports'
 import { collator, short, today, ymd } from '../../lib/format'
 import { PageHead } from '../../ui/PageHead'
 import { Empty } from '../../ui/bits'
@@ -17,6 +17,7 @@ import { Field, fieldAria, type Errors } from '../../ui/FormSheet'
 import EmployeePage from './EmployeePage'
 
 interface Form {
+  user: string
   clan: string; family: string; given: string; regNo: string; phone: string; email: string; address: string; education: string; profession: string
   cName: string; cRelation: string; cPhone: string
   code: string; dept: string; position: string; manager: string; hired: string; probationEnd: string; status: EmpStatus
@@ -53,11 +54,16 @@ export default function EmployeeForm({ id }: { id?: string }) {
   const at = useMemo(() => (co === s.company ? s : { ...s, company: co }), [s, co])
   const hr = hrView(at)
   const company = s.companies.find(c => c.id === co)!
+  /** Who signs in already and has no other record in the ХХК: this one can be theirs */
+  const usersAt = (c: Id) => s.people.filter(p => p.companies.includes(c) && pickable(p) && !p.account?.sysadmin && (empOf(s, c, p.id)?.id ?? id) === id)
+    .sort((a, b) => collator.compare(a.given, b.given))
+  const users = usersAt(co)
 
   const [f, setF] = useState<Form>(() => {
     const e = editing
     return {
       // In the order of the page, so the error list follows it too
+      user: users.find(p => p.id === e?.user)?.id ?? '',
       clan: e?.clan ?? '', family: e?.family ?? '', given: e?.given ?? '', regNo: e?.regNo ?? '', phone: e?.phone ?? '', email: e?.email ?? '',
       education: e?.education ?? '', profession: e?.profession ?? '', address: e?.address ?? '',
       cName: e?.contact?.name ?? '', cRelation: e?.contact?.relation ?? '', cPhone: e?.contact?.phone ?? '',
@@ -127,8 +133,14 @@ export default function EmployeeForm({ id }: { id?: string }) {
   const pick = (ev: { target: { value: string } }) => {
     const next = ev.target.value
     setCo(next)
-    setF(x => ({ ...x, ...startIn(hrView(next === s.company ? s : { ...s, company: next }), s.companies.find(c => c.id === next)!.code) }))
+    setF(x => ({ ...x, user: usersAt(next).some(p => p.id === x.user) ? x.user : '', ...startIn(hrView(next === s.company ? s : { ...s, company: next }), s.companies.find(c => c.id === next)!.code) }))
     setErrors(({ 'ef-dept': _d, 'ef-position': _p, 'ef-code': _c, ...rest }) => rest)
+  }
+  /** Someone who signs in already: a new record starts with the name and e-mail of their account */
+  const link = (ev: { target: { value: string } }) => {
+    const p = editing ? undefined : users.find(x => x.id === ev.target.value)
+    setF(x => ({ ...x, user: ev.target.value, ...(p && { given: p.given, family: p.family, email: p.email }) }))
+    if (p) setErrors(({ 'ef-given': _g, 'ef-family': _f, 'ef-email': _e, ...rest }) => rest)
   }
   const blur = (k: Key) => () => setError(k, check(k, f, false))
   const err = (k: Key) => errors[`ef-${k}`]
@@ -146,7 +158,8 @@ export default function EmployeeForm({ id }: { id?: string }) {
 
     const opt = (v: string) => v.trim() || undefined
     const data: Omit<Employee, 'id' | 'company' | 'moves' | 'files' | 'hue'> = {
-      user: editing?.user, code: f.code.trim(), clan: opt(f.clan), family: f.family.trim(), given: f.given.trim(),
+      // A user the form does not list (removed since, or the hidden system admin) stays on the record
+      user: f.user || (users.some(p => p.id === editing?.user) ? undefined : editing?.user), code: f.code.trim(), clan: opt(f.clan), family: f.family.trim(), given: f.given.trim(),
       regNo: readRegNo(f.regNo)!.value, phone: phoneDigits(f.phone.trim()), email: opt(f.email), address: opt(f.address),
       education: opt(f.education), profession: opt(f.profession),
       contact: f.cName.trim() ? { name: f.cName.trim(), relation: f.cRelation.trim(), phone: phoneDigits(f.cPhone.trim()) } : undefined,
@@ -216,6 +229,16 @@ export default function EmployeeForm({ id }: { id?: string }) {
 
         <fieldset className="card glass eform__sec" data-enter>
           <legend className="card__title">Хувийн мэдээлэл</legend>
+          {users.length > 0 && (
+            <div className="eform__grid eform__grid--3">
+              <Field id="ef-user" label="Системийн хэрэглэгч" hint="Аль хэдийн нэвтрэх эрхтэй хүн бол сонгоно." optional>
+                <select {...fieldAria('ef-user', undefined, true)} value={f.user} onChange={link}>
+                  <option value="">Сонгоогүй</option>
+                  {users.map(p => <option key={p.id} value={p.id}>{short(p)}</option>)}
+                </select>
+              </Field>
+            </div>
+          )}
           <div className="eform__grid eform__grid--3">
             <Field id="ef-clan" label="Ургийн овог" optional>
               <input {...aria('clan')} value={f.clan} onChange={set('clan')} spellCheck={false} />

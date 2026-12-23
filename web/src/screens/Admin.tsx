@@ -3,7 +3,7 @@
 // person by Шууд удирдлага: what a branch director sees (lib/access.ts, docs/decisions.md, 2026-10-31). Only admins open
 // this page.
 import { useRef, useState } from 'react'
-import { ChevronLeft, Ellipsis, EyeOff, KeyRound, Link2, Power, ShieldCheck, Trash2, UserPlus, UsersRound } from 'lucide-react'
+import { ChevronLeft, Ellipsis, EyeOff, KeyRound, Link2, Power, ShieldCheck, Trash2, UsersRound } from 'lucide-react'
 import '../styles/screens/admin.css'
 import type { Access, Person, Scope } from '../lib/types'
 import { actions, scoped, useApp } from '../lib/store'
@@ -67,7 +67,7 @@ function Users() {
           { label: 'Идэвхгүй', value: people.filter(p => !p.account?.active).length },
           { label: 'Удирдлагын эрхтэй', value: people.filter(p => accessOf(s, p.id, s.company).admin).length },
         ]}
-        actions={<button type="button" className="btn btn--accent" onClick={() => open({ kind: 'invite' })}><UserPlus className="ico" />Хэрэглэгч нэмэх</button>}
+        actions={<button type="button" className="btn btn--accent" onClick={() => open({ kind: 'invite' })}><KeyRound className="ico" />Нэвтрэх эрх өгөх</button>}
       />
       <section className="card glass etable-card" aria-labelledby="adm-t" data-enter>
         <div className="card__head">
@@ -161,15 +161,19 @@ function User({ id }: { id: string }) {
     if (!actions.setAccess(id, companyId, next)) return toast(me ? 'Өөрийн удирдлагын эрхийг хасах боломжгүй.' : 'Танд энэ үйлдлийг хийх эрх алга.', { kind: 'warn' })
     toast(what, { undo: () => actions.setAccess(id, companyId, before) })
   }
-  const membership = (company: string, checked: boolean) => {
+  /** The ХХК the person works in, the main one first */
+  const settle = (next: string[]) => {
     const before = p.companies
-    const next = checked ? [...before, company] : before.filter(c => c !== company)
-    if (!actions.setCompanies(id, next)) return toast('Танд компанийн харьяаллыг өөрчлөх эрх алга.', { kind: 'warn' })
-    if (checked) setPickedCompany(company)
-    else if (company === s.company) go('admin')
+    if (!actions.setCompanies(id, next)) return void toast('Танд компанийн харьяаллыг өөрчлөх эрх алга.', { kind: 'warn' })
     toast('Харьяалах компаниуд хадгалагдлаа.', { undo: () => {
       if (actions.setCompanies(id, before)) for (const c of before) actions.setAccess(id, c, rightsOf(p, c))
     } })
+    return true
+  }
+  const membership = (company: string, checked: boolean) => {
+    if (!settle(checked ? [...p.companies, company] : p.companies.filter(c => c !== company))) return
+    if (checked) setPickedCompany(company)
+    else if (company === s.company) go('admin')
   }
   const set = (patch: Partial<Access>) => save({ ...mine, ...patch }, 'Эрх хадгалагдлаа.')
   // The phone number the person signs in with, in place of a login of the time before too
@@ -217,11 +221,17 @@ function User({ id }: { id: string }) {
                 <label key={c.id} className="adm-preset">
                   <input type="checkbox" checked={checked} disabled={!canEdit || (checked && p.companies.length === 1)}
                     onChange={e => membership(c.id, e.target.checked)} />
-                  <span><b>{c.name}</b><small>{!canEdit ? 'Харьяалал өөрчлөхөд удирдлагын эрх хэрэгтэй' : checked ? rightsName(rightsOf(p, c.id), acc.sysadmin) : 'Нэмэхэд «Ажилтан» эрхтэй болно'}</small></span>
+                  <span><b>{c.name}</b><small>{!canEdit ? 'Харьяалал өөрчлөхөд удирдлагын эрх хэрэгтэй' : checked ? `${c.id === p.companies[0] && !acc.sysadmin ? 'Үндсэн · ' : ''}${rightsName(rightsOf(p, c.id), acc.sysadmin)}` : 'Нэмэхэд «Ажилтан» эрхтэй болно'}</small></span>
                 </label>
               )
             })}
           </fieldset>
+          {may && !me && !acc.sysadmin && p.companies.length > 1 && <div className="field adm-company-pick">
+            <label className="field__label" htmlFor="adm-main-company">Үндсэн компани</label>
+            <select id="adm-main-company" value={p.companies[0]} onChange={e => settle([e.target.value, ...p.companies.filter(c => c !== e.target.value)])}>
+              {s.companies.filter(c => p.companies.includes(c.id)).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </select>
+          </div>}
           <p className="adm-note" id="adc-hint">{acc.sysadmin ? 'Системийн админ бүх компанид бүрэн эрхтэй.'
             : me ? 'Өөрийн компанийн харьяаллыг өөрчлөх боломжгүй.'
               : !may ? 'Харьяаллыг энэ хэрэглэгчийн бүх компанид удирдлагын эрхтэй хүн өөрчилнө.'
@@ -273,7 +283,7 @@ function User({ id }: { id: string }) {
               <input type="checkbox" checked={mine.docsEdit} disabled={mine.docs !== 'all'} onChange={e => set({ docsEdit: e.target.checked })} />
             </label>
             <label className="adm-row adm-check">
-              <span><b>Удирдлага</b><small>Хэрэглэгч нэмэх, эрх өгөх</small></span>
+              <span><b>Удирдлага</b><small>Нэвтрэх эрх өгөх, эрх өөрчлөх</small></span>
               <input type="checkbox" checked={mine.admin} disabled={me} title={me ? 'Өөрийн удирдлагын эрхийг хасах боломжгүй' : undefined} onChange={e => set({ admin: e.target.checked })} />
             </label>
           </fieldset>
@@ -333,7 +343,7 @@ function User({ id }: { id: string }) {
               </div>
             </div>
             {!hasRecord ? (
-              <Empty title="Энэ ХХК-д ажилтны бүртгэлгүй" text="Хэрэглэгчийг ажилтны бүртгэлтэй холбосны дараа хариуцсан ажилтан нь харагдана." />
+              <Empty title="Энэ ХХК-д ажилтны бүртгэлгүй" text="Хүний нөөцөд бүртгэхдээ «Системийн хэрэглэгч» талбарт энэ хүнийг сонгоно." />
             ) : team.length === 0 ? (
               <Empty title="Хариуцсан ажилтан алга" text="Энэ хэрэглэгчийг шууд удирдлагаар нь сонгосон ажилтан байхгүй. Хүний нөөц хэсгээс тохируулна уу." />
             ) : (

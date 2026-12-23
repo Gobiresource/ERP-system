@@ -26,7 +26,7 @@ export function Dialogs() {
   switch (dialog.kind) {
     case 'shortcuts': return <Shortcuts />
     case 'person': return <PersonDrawer key={dialog.id} id={dialog.id} />
-    case 'invite': return <Invite />
+    case 'invite': return <Invite employee={dialog.employee} />
     case 'task': return <TaskDrawer key={dialog.id} id={dialog.id} />
     case 'newTask': return <NewTask defaults={dialog.defaults} />
     case 'newProject': return <NewProject />

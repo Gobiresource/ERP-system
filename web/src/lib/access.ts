@@ -54,6 +54,12 @@ export function managesCompanies(s: Pick<State, 'people' | 'companies'>, who: Id
     && companies.every(c => s.companies.some(x => x.id === c) && accessOf(s, who, c).admin)
 }
 
+/**
+ * An employee nobody signs in as: no user on their record, or one removed since (Удирдлага → Устгах). A user not found
+ * is one the viewer may not see, such as the system admin (server/rules.ts): they do sign in.
+ */
+export const noLogin = (s: Pick<State, 'people'>, e: Employee) => !e.user || !!s.people.find(p => p.id === e.user)?.account?.removed
+
 type Org = Pick<State, 'employees' | 'departments' | 'roles'>
 
 /** The ХХК's employees under the person by Шууд удирдлага, all the way down, and the person's own record */

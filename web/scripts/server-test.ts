@@ -807,6 +807,42 @@ async function main() {
     ok((await new Browser(env).login('members-staff', 'pass1234')).status === 200, 'adding or removing companies leaves the account login and password unchanged')
   }
 
+  console.log('Access for an employee (docs/decisions.md, 2026-12-23)')
+  {
+    /** The first of the ХХК is the main one, with the rights chosen; «Ажилтан» in the others */
+    const give = (who: Browser, id: string, login: string, companies: string[], employee?: string) => who.call('POST', 'invite', { pos: 9, employee,
+      person: { ...person(id, 'Бүртгэлтэй', 'c1', login, NO_ACCESS), companies, account: { login, active: true, access: Object.fromEntries(companies.map((c, i) => [c, i ? NO_ACCESS : preset('clerk')])) } } })
+    const record = () => admin.get<Employee>('employees', 'e9')!
+    await invite(admin, person('u50', 'Нэгийн админ', 'c1', 'one-admin', preset('director')))
+    const one = new Browser(env)
+    await one.login('one-admin', 'pass1234'); await one.pull()
+    ok((await give(one, 'u51', 'both', ['c1', 'c2'], 'e9')).status === 403, 'an admin of the main ХХК alone does not give someone another')
+    ok((await give(admin, 'u51', 'both', ['c1', 'missing'], 'e9')).status === 403 && (await give(admin, 'u51', 'both', ['c1', 'c1'], 'e9')).status === 400 && (await give(admin, 'u51', 'both', [])).status === 400, 'nor does anyone a ХХК that is not there, the same one twice, or none')
+    ok((await give(admin, 'u51', 'both', ['c2', 'c1'], 'e9')).status === 409 && (await give(admin, 'u51', 'both', ['c1'], 'e7')).status === 409 && (await give(admin, 'u51', 'both', ['c1'], 'nobody')).status === 409, 'an employee of another ХХК than the main one, one who signs in already, or one who is not there is refused')
+    await admin.pull()
+    ok(!admin.get('people', 'u51') && !record().user, 'and none of it left anything behind')
+    r = await give(admin, 'u51', 'both', ['c1', 'c2'], 'e9')
+    await admin.pull()
+    const both = () => admin.get<Person>('people', 'u51')!
+    ok(r.status === 200 && !!r.j.link && both().companies.join() === 'c1,c2' && both().account!.access.c1.docsEdit && !both().account!.access.c2.docsEdit && record().user === 'u51', 'an employee gets both at once: the rights chosen in the main one, «Ажилтан» in the other, and their record is linked')
+    ok((await give(admin, 'u52', 'again', ['c1'], 'e9')).status === 409, 'a second account for the same record is refused')
+    r = await admin.edit<Person>('people', 'u51', p => ({ ...p, companies: ['c2', 'c1'] }))
+    ok(r.j.refused.length === 0 && both().companies.join() === 'c2,c1' && both().account!.access.c1.docsEdit, 'another ХХК becomes the main one by being put first; the rights stay')
+    r = await one.edit<Person>('people', 'u51', p => ({ ...p, companies: ['c1', 'c2'] }))
+    ok(r.j.refused.length === 1, 'an admin of only one of them does not change it')
+    await hr.pull()
+    r = await hr.edit<Employee>('employees', 'e9', ({ user: _, ...e }) => e)
+    await admin.pull()
+    ok(r.j.refused.length === 0 && record().user === undefined, 'Хүний нөөц takes a wrong link off a record')
+    r = await hr.edit<Employee>('employees', 'e9', e => ({ ...e, user: 'u51' }))
+    ok(r.j.refused.length === 0, 'and links it again')
+    await admin.pull()
+    await admin.edit<Person>('people', 'u51', p => ({ ...p, account: { ...p.account!, active: false, removed: '2026-12-23', login: '' } }))
+    r = await give(admin, 'u52', 'both', ['c1'], 'e9')
+    await admin.pull()
+    ok(r.status === 200 && record().user === 'u52', 'someone removed is given access again: the same record, a new account, their old number')
+  }
+
   console.log(`\n${passed} passed, ${failed} failed`)
   process.exit(failed ? 1 : 0)
 }
