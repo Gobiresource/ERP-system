@@ -5,7 +5,7 @@
 // Reading follows the screens exactly. Changing is checked by who may touch a record at all (its ХХК, its owner, its
 // part in a process); the finer order of a process's steps is still the browser's to keep (docs/decisions.md, 2026-11-15).
 import type { Chat, Contract, Doc, DocRequest, Draft, Employee, HrRequest, Id, Message, MonthReport, Person, Project, ScanItem, State, Task } from '../src/lib/types.ts'
-import { PHONE_FORMAT, accessOf, changesTask, docView, inProject, managesAccount, managesCompanies, seer, seesTask, teamOf } from '../src/lib/access.ts'
+import { PHONE_FORMAT, accessOf, changesTask, docView, grants, inProject, managesAccount, managesCompanies, seer, seesTask, teamOf } from '../src/lib/access.ts'
 import { rolesOf } from '../src/lib/contracts.ts'
 import { actorsOf, involves } from '../src/lib/hrRequests.ts'
 import { managerOf, seesAll } from '../src/lib/reports.ts'
@@ -187,7 +187,8 @@ function person(x: Ctx, old: Person, next: Person, ops: Op[]): string | null {
       if (b === 'toured' || b === 'lastLogin') {
         if (old.id !== x.me) return NO
       } else if (b === 'access' && c) {
-        if (!rights(x, c).admin || (old.account.sysadmin && !x.sys)) return NO
+        // Both as they were and as they will be: Хүний нөөц neither gives nor takes rights beyond its own
+        if (!grants(rights(x, c), old.account.access[c]) || !grants(rights(x, c), next.account.access[c]) || (old.account.sysadmin && !x.sys)) return NO
         if (!next.companies.includes(c) && !(old.companies.includes(c) && !(c in next.account.access))) return NO
         if (old.id === x.me && !x.sys && !next.account.access[c]?.admin) return 'Өөрийн удирдлагын эрхийг хасах боломжгүй.'
       } else if (b === 'login' && path.length === 2) {

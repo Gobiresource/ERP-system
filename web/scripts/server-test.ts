@@ -11,7 +11,7 @@ import type { About, FileStore } from '../server/files.ts'
 import { openDb } from '../server/sqlite.ts'
 import { forget } from '../server/timely.ts'
 import { restDb } from './d1-rest.ts'
-import { PRESETS, NO_ACCESS } from '../src/lib/access.ts'
+import { PRESETS, NO_ACCESS, grants } from '../src/lib/access.ts'
 import { Mirror, type Answer, type Change } from '../src/lib/merge.ts'
 import { diff, type Op } from '../src/lib/patch.ts'
 import { LISTS, MAPS, type Shared, type Table } from '../src/lib/tables.ts'
@@ -226,7 +226,7 @@ async function main() {
   ok(staff.ids('people').join() === 'u2,u3,u5' && hr.ids('people').join() === 'u2,u3,u5', 'everyone of the ХХК sees its people, but not the system admin: the owner\'s own way in')
   ok((await admin.pull()).status === 200 && admin.ids('people').join() === 'u1,u2,u3,u5', 'the system admin sees everyone')
   const loginOf = (b: Browser, id: string) => b.get<Person>('people', id)?.account?.login
-  ok(loginOf(staff, 'u3') === 'staff' && loginOf(staff, 'u2') === '' && loginOf(hr, 'u3') === '' && loginOf(admin, 'u2') === 'keeper',
+  ok(loginOf(staff, 'u3') === 'staff' && loginOf(staff, 'u2') === '' && loginOf(hr, 'u3') === 'staff' && loginOf(hr, 'u5') === '' && loginOf(admin, 'u2') === 'keeper',
     'a login, now the phone number, goes only to its person and whoever manages their account (docs/decisions.md, 2026-12-13)')
   r = await staff.edit<Person>('people', 'u3', p => ({ ...p, account: { ...p.account!, access: { c1: preset('director') } } }))
   ok(r.j.refused.length === 1 && !staff.get<Person>('people', 'u3')?.account?.access.c1.admin, 'nobody gives themself rights; the record comes back as it is')
@@ -288,6 +288,39 @@ async function main() {
   await admin.pull()
   r = await admin.edit<Person>('people', 'u41', back)
   ok(r.j.refused[0]?.[2] === 'Энэ утасны дугаар өөр хүнд бүртгэлтэй байна.' && admin.get<Person>('people', 'u41')?.account?.removed, 'once the number is someone else\'s, they do not come back with it')
+
+  console.log('Access given by Хүний нөөц (docs/decisions.md, 2026-12-24)')
+  {
+    const byLink = (who: Browser, id: string, login: string, access: Access) => who.call('POST', 'invite', { person: person(id, 'Хүний нөөцөөс', 'c1', login, access), pos: 9 })
+    const refused = async (who: Browser, id: string, at: string[], value: unknown) => (await who.push([{ c: 'people', id, ops: [[['account', ...at], value]] }])).j.refused.length === 1
+    const status = async (who: Browser, id: string) => (await who.call('POST', 'link/new', { who: id })).status
+    const setPassword = async (who: Browser, id: string) => (await who.call('POST', 'password', { who: id, salt: SALT, hash: hashOf('taken1234') })).status
+    await hr.pull()
+    r = await byLink(hr, 'u43', '88110088', NO_ACCESS)
+    const newcomer = new Browser(env)
+    ok(r.status === 200 && /^[A-Za-z0-9]{12}$/.test(r.j.link) && (await newcomer.call('POST', 'link/use', { token: r.j.link, salt: SALT, hash: hashOf('mine1234') })).status === 200, 'Хүний нөөц gives an employee access, and the link it hands over lets them in')
+    ok((await byLink(hr, 'u44', '88110099', preset('director'))).status === 403, "but nobody a director's rights")
+    await hr.pull()
+    ok(loginOf(hr, 'u43') === '88110088' && !hr.get('people', 'u44'), 'it sees the number it gave access with')
+    ok(!(await refused(hr, 'u43', ['access', 'c1'], preset('clerk'))) && !(await refused(hr, 'u43', ['access', 'c1'], preset('hr'))) && (await refused(hr, 'u43', ['access', 'c1'], preset('director'))), 'it changes rights up to its own, never to Удирдлага')
+    ok((await refused(hr, 'u43', ['access', 'c2'], NO_ACCESS)) && (await refused(hr, 'u43', ['sysadmin'], true)), 'nor in a ХХК it does not work in, nor to the system admin')
+    ok((await refused(hr, 'u2', ['access', 'c1'], preset('director'))) && (await refused(hr, 'u2', ['access', 'c1'], NO_ACCESS)), 'nor its own, up or down')
+    ok((await refused(hr, 'u5', ['active'], true)) && (await refused(hr, 'u5', ['access', 'c1'], NO_ACCESS)) && (await refused(hr, 'u5', ['login'], '88110055')) && (await status(hr, 'u5')) === 403 && (await setPassword(hr, 'u5')) === 403,
+      'a director, stopped or not, stays out of its reach: rights, number, link and password')
+    ok((await status(hr, 'u1')) === 403 && (await setPassword(hr, 'u1')) === 403, 'so does the system admin')
+    ok(!(await refused(hr, 'u43', ['login'], '88110099')) && !(await refused(hr, 'u43', ['active'], false)) && !(await refused(hr, 'u43', ['active'], true)) && (await status(hr, 'u43')) === 200, 'for anyone else it changes the number, stops and lets sign in, and makes a new link')
+    await admin.pull()
+    ok(!(await refused(admin, 'u43', ['access', 'c1'], { ...NO_ACCESS, hr: 'team', hrEdit: true })) && (await newcomer.login('88110099', 'mine1234')).status === 200 && (await byLink(newcomer, 'u44', '88110044', NO_ACCESS)).status === 403 && (await status(newcomer, 'u3')) === 403,
+      "someone who keeps only their team's records gives nobody access")
+    ok(!(await refused(admin, 'u43', ['access', 'c1'], { ...preset('hr'), docs: 'none', docsEdit: false })) && (await byLink(newcomer, 'u44', '88110044', preset('clerk'))).status === 403 && (await status(newcomer, 'u2')) === 403 && (await byLink(newcomer, 'u44', '88110044', NO_ACCESS)).status === 200,
+      'without the right to documents it gives nobody that right, nor makes a link for someone who has it')
+    const keeper = { ...preset('hr'), docsEdit: false }
+    ok(!grants({ ...keeper, docs: 'team' }, { ...NO_ACCESS, docs: 'all' }) && !grants({ ...keeper, attendance: 'team' }, { ...NO_ACCESS, attendance: 'all' }) && !grants(keeper, { ...NO_ACCESS, docsEdit: true })
+      && !grants({ ...keeper, hrEdit: false }) && grants(keeper, { ...NO_ACCESS, docs: 'all', attendance: 'all' }), 'each right by itself: none wider than its own, and only from someone who keeps the records')
+    await hr.pull()
+    r = await hr.edit<Person>('people', 'u43', p => ({ ...p, account: { ...p.account!, removed: '2026-12-24T09:00:00.000Z', active: false, login: '' } }))
+    ok(r.j.refused.length === 0 && (await newcomer.pull()).status === 401, 'it takes someone who left off the system')
+  }
 
   console.log('Passwords')
   r = await staff.call('POST', 'password', { who: 'u3', salt: SALT, hash: hashOf('newpass99'), old: hashOf('wrong') })
@@ -805,6 +838,17 @@ async function main() {
     await worker.pull()
     ok(worker.ids('companies').join() === 'c1,c2' && !worker.get<Person>('people', 'u31')!.account!.access.c2.docsEdit, 'rejoining starts as staff instead of reviving the old company rights')
     ok((await new Browser(env).login('members-staff', 'pass1234')).status === 200, 'adding or removing companies leaves the account login and password unchanged')
+
+    // Хүний нөөц, as an admin, manages an account only from every ХХК its person works in (docs/decisions.md, 2026-12-24)
+    await invite(admin, { ...person('u32', 'Хоёр компанийн ажилтан', 'c1', 'both-staff', NO_ACCESS), companies: ['c1', 'c2'], account: { login: 'both-staff', active: true, access: { c1: NO_ACCESS, c2: NO_ACCESS } } })
+    await worker.pull()
+    ok(await denied(worker, 'u32', ['c1']) && (await worker.call('POST', 'link/new', { who: 'u32' })).status === 403, 'Хүний нөөц of only one of the ХХК someone works in changes neither their ХХК nor their way in')
+    await admin.pull()
+    await admin.edit<Person>('people', 'u31', p => ({ ...p, account: { ...p.account!, access: { ...p.account!.access, c2: preset('hr') } } }))
+    await worker.pull()
+    r = await worker.edit<Person>('people', 'u32', p => ({ ...p, companies: ['c2'], account: { ...p.account!, access: { c2: { ...NO_ACCESS } } } }))
+    ok(r.j.refused.length === 0 && (await worker.call('POST', 'link/new', { who: 'u32' })).status === 200, 'of all of them, it does both')
+    ok(await denied(worker, 'u30', ['c1']), "but a director's ХХК are not its to change")
   }
 
   console.log('Access for an employee (docs/decisions.md, 2026-12-23)')

@@ -256,7 +256,23 @@ const TWO = [...ONE, { id: 78, name: 'Хоёр дахь байгууллага �
   await p.locator('.welcome__skip').click(); await wait(800);
   await go('hr-attendance');
   ok(await p.locator('.att-table tbody tr').count() === 5 && (await bar()).includes('Timely холбогдсон'), 'Хүний нөөц (ирц: бүх ажилтан) sees everyone, linked the same way');
-  ok(await p.locator('.side__nav a, .nav a').filter({ hasText: 'Удирдлага' }).count() === 0, 'without the admin right there is no Удирдлага');
+
+  // It gives every employee access too, but none beyond its own rights (docs/decisions.md, 2026-12-24)
+  const manages = () => p.locator('.nav__item', { hasText: 'Удирдлага' }).count();
+  const presets = async () => (await p.locator('.adm-presets b').allInnerTexts()).join('|');
+  const person = given => s.people.find(x => x.given === given);
+  s = await st();
+  await openGive();
+  ok(await manages() === 1 && (await p.locator('#inv-preset option').allInnerTexts()).join('|') === 'Хүний нөөц|Бичиг хэрэг|Салбарын захирал|Ажилтан', 'Хүний нөөц has Удирдлага and gives access, though not the rights of Захирал');
+  await p.keyboard.press('Escape'); await wait(500);
+  await go(`admin-${person('Анар').id}`);
+  ok(await presets() === 'Хүний нөөц|Бичиг хэрэг|Салбарын захирал|Ажилтан' && await p.locator('.adm-check', { hasText: 'Удирдлага' }).count() === 0, 'nor does the page of an employee offer Удирдлага');
+  await p.locator('.adm-preset', { hasText: 'Бичиг хэрэг' }).click(); await wait(500);
+  ok((await st()).people.find(x => x.given === 'Анар').account.access[s.company].docsEdit, 'it changes what an employee may do');
+  await p.locator('.adm-preset', { has: p.locator('b', { hasText: /^Ажилтан$/ }) }).click(); await wait(500);
+  ok(!(await st()).people.find(x => x.given === 'Анар').account.access[s.company].docsEdit, 'and back');
+  await go(`admin-${person('Номин').id}`);
+  ok(await p.locator('.adm-presets:disabled').count() === 1 && await p.locator('.adm-each:disabled').count() === 1 && (await main()).includes('Өөрийн эрхийг өөрчлөх боломжгүй.'), 'but not its own rights');
   await signOut(); await signIn(PHONE.temuujin, 'Turshilt2026', true); await p.locator('.welcome__skip').click(); await wait(800);
   await go('hr-attendance');
   let t = await main();
@@ -267,7 +283,7 @@ const TWO = [...ONE, { id: 78, name: 'Хоёр дахь байгууллага �
   const before = asked.length;
   await go('hr-attendance');
   t = await main();
-  ok(await p.locator('.att-table').count() === 0 && !/Тест-(Нэг|Хоёр|Гурав|Дөрөв|Тав)/.test(t) && await p.locator('.side__nav a, .nav a').filter({ hasText: 'Хүний нөөц' }).count() === 0, 'an employee without the right sees no attendance and no Хүний нөөц');
+  ok(await p.locator('.att-table').count() === 0 && !/Тест-(Нэг|Хоёр|Гурав|Дөрөв|Тав)/.test(t) && await p.locator('.nav__item', { hasText: 'Хүний нөөц' }).count() === 0 && await manages() === 0, 'an employee without the right sees no attendance and no Хүний нөөц');
   await go('hr-attendance-t101'); await go('home'); await wait(300);
   ok(asked.length === before, 'and nothing is asked of the server for them');
 
