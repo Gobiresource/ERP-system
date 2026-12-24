@@ -9,7 +9,7 @@ import { seedDocs } from './docs'
 import { seedChats } from './chat'
 import { REVIEW, STAGE, canEdit, clausesFor, deciders, reviewsOf, rolesOf, seedContracts } from './contracts'
 import { bandOf, dueOf, empOf, findReport, kpiOf, managerOf, mayScore, nextMonth, seedReports, seesAll, total } from './reports'
-import { NO_ACCESS, PHONE_TAKEN, PRESETS, accessOf, demoAccounts, hashOf, loginKey, managesAccount, managesCompanies, newSalt, withDocRights } from './access'
+import { NO_ACCESS, PHONE_TAKEN, PRESETS, accessOf, demoAccounts, grants, hashOf, loginKey, managesAccount, managesCompanies, newSalt, withDocRights } from './access'
 import { companyMark, today } from './format'
 import { docTypesFor } from './seedHr'
 import { seedLessons, teaches } from './training'
@@ -246,7 +246,7 @@ const editAccount = (who: Id, patch: Partial<Account>) =>
   set(s => ({ ...s, people: s.people.map(p => (p.id === who && p.account ? { ...p, account: { ...p.account, ...patch } } : p)) }))
 /** Adds and edits employees, departments and positions in the current ХХК */
 const mayEditHr = () => accessOf(state, state.me, state.company).hrEdit
-/** Whoever sets the system up, or an admin of every ХХК the person works in: a login and password reach them all */
+/** Whoever sets the system up, or gives access in every ХХК the person works in: a login and password reach them all */
 const manages = (who: Id) => managesAccount(state, state.me, who)
 /** Keeps the office of the ХХК: its documents, requests and scans */
 const keepsDocs = (company: Id) => accessOf(state, state.me, company).docsEdit
@@ -368,12 +368,12 @@ export const actions = {
   setPresence: (id: Id, presence: Presence) => set(s => ({ ...s, people: s.people.map(p => (p.id === id ? { ...p, presence } : p)) })),
   /**
    * A new user, who signs in with the login and password given: their main ХХК first, with `access` in it, and as staff
-   * in the others; only an admin of each adds them. For an `employee` of the main one, their HR record names the user,
+   * in the others; only someone who gives access in each adds them. For an `employee` of the main one, their HR record names the user,
    * and gives their position and department. With a server the password may be left out: the person comes with the
    * sign-in link (`link`) they set their own with.
    */
   async invite(p: Pick<Person, 'given' | 'family' | 'email'>, login: string, password: string, access: Access, companies = [state.company], employee?: Id): Promise<(Person & { link?: string }) | { error: string } | null> {
-    if (!companies.every(c => accessOf(state, state.me, c).admin) || !loginFree(login)) return null
+    if (!companies.every((c, i) => grants(accessOf(state, state.me, c), i ? null : access)) || !loginFree(login)) return null
     const hues = ['blue', 'purple', 'pink', 'orange', 'green', 'teal', 'indigo'] as const
     const rights = { login: loginKey(login), active: true, access: Object.fromEntries(companies.map((c, i) => [c, i ? { ...NO_ACCESS } : access])) }
     const person = { ...p, id: uid('u'), role: 'Ажилтан', team: '', companies, presence: 'away' as const, hue: hues[state.people.length % hues.length], capacity: 40 }
@@ -390,7 +390,7 @@ export const actions = {
     return made
   },
 
-  // Удирдлага: accounts and rights. Only an admin of the ХХК changes them there; whoever sets the system up, anywhere.
+  // Удирдлага: accounts and rights. Only who gives access in the ХХК changes them there (access.ts grants); whoever sets the system up, anywhere.
   setMe: (me: Id) => set(s => ({ ...s, me })),
   /** When the person signed in last */
   /** Notes the sign-in. True the first time, when the person is to be welcomed (lib/auth.ts). */
@@ -400,14 +400,15 @@ export const actions = {
     return first
   },
   /**
-   * The person's rights in a ХХК. An admin keeps their own Удирдлага right, so the ХХК never loses its last admin. The
-   * system admin's are only a system admin's to change.
+   * The person's rights in a ХХК. An admin keeps their own Удирдлага right, so the ХХК never loses its last admin, and
+   * nobody else changes their own. The system admin's are only a system admin's to change.
    */
   setAccess(who: Id, company: Id, access: Access) {
-    if (!accessOf(state, state.me, company).admin) return false
-    if (who === state.me && !access.admin && !state.people.find(p => p.id === who)?.account?.sysadmin) return false
+    const mine = accessOf(state, state.me, company)
     const p = state.people.find(p => p.id === who)
     const a = p?.account
+    if (!grants(mine, access) || !grants(mine, a?.access[company])) return false
+    if (who === state.me && !access.admin && !a?.sysadmin) return false
     if (!a || !p.companies.includes(company) || (a.sysadmin && !sysadmin())) return false
     editAccount(who, { access: { ...a.access, [company]: access } })
     return true

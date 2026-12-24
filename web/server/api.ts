@@ -21,7 +21,7 @@ import { handleFiles, type FileStore } from './files.ts'
 import { LOGIN, type Ctx } from './rules.ts'
 import { handleAttendance, plainCode, same, type Gate, type TimelyEnv } from './timely.ts'
 import { handleScan } from './scan.ts'
-import { PHONE_FORMAT, PHONE_TAKEN, accessOf, managesAccount, noLogin, teamOf } from '../src/lib/access.ts'
+import { PHONE_FORMAT, PHONE_TAKEN, accessOf, grants, managesAccount, noLogin, teamOf } from '../src/lib/access.ts'
 import { linkOf } from '../src/lib/attendance.ts'
 import type { Employee, Id, Person } from '../src/lib/types.ts'
 
@@ -198,7 +198,7 @@ async function invite(db: Db, x: Ctx, b: Body) {
   const byLink = b.salt === undefined && b.hash === undefined
   if (!p || !text(p.id) || !Array.isArray(p.companies) || !p.companies.length || new Set(p.companies).size !== p.companies.length || !a || (!byLink && (!text(b.salt) || !SALT.test(b.salt) || !text(b.hash) || !HASH.test(b.hash)))) return said('Хүсэлт буруу байна.', 400)
   // A ХХК that is not there too: whoever set the system up has every right in it
-  if (!p.companies.every(c => x.rec('companies', c) && accessOf(x.s, x.me, c).admin)) return said('Танд хэрэглэгч нэмэх эрх алга.', 403)
+  if (!p.companies.every(c => x.rec('companies', c) && grants(accessOf(x.s, x.me, c), a.access?.[c]))) return said('Танд хэрэглэгч нэмэх эрх алга.', 403)
   if (!text(a.login) || !LOGIN.test(a.login)) return said(PHONE_FORMAT, 400)
   if (x.rec('people', p.id) || (await one(db, `SELECT 1 FROM accounts WHERE login = ?`, a.login))) return said(PHONE_TAKEN, 409)
   const e = text(b.employee) ? x.rec<Employee>('employees', b.employee) : undefined

@@ -1,7 +1,7 @@
 // Удирдлага: the ХХК's users, how they sign in, and their rights here (the HR plan, module 1). A ready-made set fills the
 // rights in; each can be changed after. Хүний нөөц, Ирц and Бичиг хэрэг reach everyone, or only the people under the
-// person by Шууд удирдлага: what a branch director sees (lib/access.ts, docs/decisions.md, 2026-10-31). Only admins open
-// this page.
+// person by Шууд удирдлага: what a branch director sees (lib/access.ts, docs/decisions.md, 2026-10-31). Admins and
+// Хүний нөөц open this page; Хүний нөөц gives no more than its own rights (grants, 2026-12-24).
 import { useRef, useState } from 'react'
 import { ChevronLeft, Ellipsis, EyeOff, KeyRound, Link2, Power, ShieldCheck, Trash2, UsersRound } from 'lucide-react'
 import '../styles/screens/admin.css'
@@ -11,7 +11,7 @@ import { open, toast } from '../lib/ui'
 import { joinUrl, link, linkRemote } from '../lib/sync'
 import { go } from '../lib/router'
 import { usePageEnter } from '../lib/motion'
-import { DOC_SCOPE, NO_ACCESS, PHONE_FORMAT, PRESETS, SCOPE, accessOf, isPhone, loginKey, managesAccount, presetOf, teamOf } from '../lib/access'
+import { DOC_SCOPE, NO_ACCESS, PHONE_FORMAT, PRESETS, SCOPE, accessOf, grants, isPhone, loginKey, managesAccount, presetOf, teamOf } from '../lib/access'
 import { dots } from '../lib/hr'
 import { collator, dayOf, short } from '../lib/format'
 import { PageHead } from '../ui/PageHead'
@@ -148,14 +148,19 @@ function User({ id }: { id: string }) {
     )
   }
   const acc = p.account
-  const editable = s.companies.filter(c => p.companies.includes(c.id) && accessOf(s, s.me, c.id).admin)
+  const editable = s.companies.filter(c => p.companies.includes(c.id) && grants(accessOf(s, s.me, c.id), rightsOf(p, c.id)))
   const companyId = editable.some(c => c.id === pickedCompany) ? pickedCompany : editable[0]?.id ?? s.company
   const mine = rightsOf(p, companyId)
   const me = id === s.me
+  const viewer = accessOf(s, s.me, companyId)
+  // Shown but not to change: the system admin's, someone's with more rights than the viewer, and Хүний нөөц's own
+  const fixed = acc.sysadmin || !grants(viewer, mine) || (me && !viewer.admin)
+  const can = (patch: Partial<Access>) => fixed || grants(viewer, { ...mine, ...patch })
   const company = s.companies.find(c => c.id === companyId)?.name
-  // A login and password hold in every ХХК the person works in, so an admin of only some of them leaves them be
+  // A login and password hold in every ХХК the person works in, so whoever gives access in only some of them leaves them be
   const may = managesAccount(s, s.me, id)
-  const elsewhere = s.companies.filter(c => p.companies.includes(c.id) && !accessOf(s, s.me, c.id).admin).map(c => c.name).join(', ')
+  // One the viewer does not work in is not sent to them, so it has no name here
+  const elsewhere = [...new Set(p.companies.filter(c => !grants(accessOf(s, s.me, c))).map(c => s.companies.find(x => x.id === c)?.name ?? 'өөр ХХК'))].join(', ')
   const save = (next: Access, what: string) => {
     const before = mine
     if (!actions.setAccess(id, companyId, next)) return toast(me ? 'Өөрийн удирдлагын эрхийг хасах боломжгүй.' : 'Танд энэ үйлдлийг хийх эрх алга.', { kind: 'warn' })
@@ -216,12 +221,12 @@ function User({ id }: { id: string }) {
             <legend className="sr-only">Харьяалагдах компаниуд</legend>
             {s.companies.map(c => {
               const checked = p.companies.includes(c.id)
-              const canEdit = accessOf(s, s.me, c.id).admin
+              const canEdit = grants(accessOf(s, s.me, c.id))
               return (
                 <label key={c.id} className="adm-preset">
                   <input type="checkbox" checked={checked} disabled={!canEdit || (checked && p.companies.length === 1)}
                     onChange={e => membership(c.id, e.target.checked)} />
-                  <span><b>{c.name}</b><small>{!canEdit ? 'Харьяалал өөрчлөхөд удирдлагын эрх хэрэгтэй' : checked ? `${c.id === p.companies[0] && !acc.sysadmin ? 'Үндсэн · ' : ''}${rightsName(rightsOf(p, c.id), acc.sysadmin)}` : 'Нэмэхэд «Ажилтан» эрхтэй болно'}</small></span>
+                  <span><b>{c.name}</b><small>{!canEdit ? 'Танд энэ харьяаллыг өөрчлөх эрх алга' : checked ? `${c.id === p.companies[0] && !acc.sysadmin ? 'Үндсэн · ' : ''}${rightsName(rightsOf(p, c.id), acc.sysadmin)}` : 'Нэмэхэд «Ажилтан» эрхтэй болно'}</small></span>
                 </label>
               )
             })}
@@ -241,7 +246,7 @@ function User({ id }: { id: string }) {
           <div className="card__head">
             <div>
               <h2 className="card__title" id="adr-t">{company} дахь эрх</h2>
-              <p className="card__sub">{acc.sysadmin ? (link.on ? 'Системийн админ: бүх ХХК-д бүрэн эрхтэй. Бусдад харагдахгүй.' : 'Системийн админ: бүх ХХК-д бүрэн эрхтэй.') : 'Өөрчлөлт шууд хадгалагдана.'}</p>
+              <p className="card__sub">{acc.sysadmin ? (link.on ? 'Системийн админ: бүх ХХК-д бүрэн эрхтэй. Бусдад харагдахгүй.' : 'Системийн админ: бүх ХХК-д бүрэн эрхтэй.') : !fixed ? 'Өөрчлөлт шууд хадгалагдана.' : me ? 'Өөрийн эрхийг өөрчлөх боломжгүй.' : 'Удирдлагын эрхтэй хүн өөрчилнө.'}</p>
             </div>
           </div>
           {editable.length > 1 && <div className="field adm-company-pick">
@@ -250,9 +255,9 @@ function User({ id }: { id: string }) {
               {editable.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
           </div>}
-          <fieldset className="adm-presets" disabled={acc.sysadmin}>
+          <fieldset className="adm-presets" disabled={fixed}>
             <legend className="field__label">Бэлэн эрх</legend>
-            {PRESETS.map(x => (
+            {PRESETS.filter(x => can(x.access)).map(x => (
               <label key={x.key} className={`adm-preset${preset?.key === x.key ? ' is-on' : ''}`}>
                 <input type="radio" name="preset" checked={preset?.key === x.key} onChange={() => save({ ...x.access }, `${x.name} эрх өгөгдлөө.`)} />
                 <span><b>{x.name}</b><small>{x.hint}</small></span>
@@ -260,32 +265,32 @@ function User({ id }: { id: string }) {
             ))}
             {!preset && <p className="adm-custom">Одоо: тусгай эрх. Доор тохируулсан.</p>}
           </fieldset>
-          <fieldset className="adm-each" disabled={acc.sysadmin}>
+          <fieldset className="adm-each" disabled={fixed}>
             <legend className="field__label">Эрх тус бүр</legend>
             <div className="adm-row">
               <span><b>Хүний нөөц</b><small>Ажилтны бүртгэл, хувийн хэрэг</small></span>
               <Seg label="Хүний нөөц" small value={mine.hr} onChange={hr => set({ hr, hrEdit: hr === 'none' ? false : mine.hrEdit })} options={SCOPES} />
             </div>
             <label className={`adm-row adm-check${mine.hr === 'none' ? ' is-off' : ''}`}>
-              <span><b>Ажилтны бүртгэл засах</b><small>Ажилтан, хэлтэс, албан тушаал нэмэх, засах</small></span>
+              <span><b>Ажилтны бүртгэл засах</b><small>Ажилтан, хэлтэс, албан тушаал нэмэх, засах{mine.hr === 'all' && ', нэвтрэх эрх өгөх'}</small></span>
               <input type="checkbox" checked={mine.hrEdit} disabled={mine.hr === 'none'} onChange={e => set({ hrEdit: e.target.checked })} />
             </label>
             <div className="adm-row">
               <span><b>Ирц</b><small>Timely-ийн ирц, ээлжийн амралт</small></span>
-              <Seg label="Ирц" small value={mine.attendance} onChange={attendance => set({ attendance })} options={SCOPES} />
+              <Seg label="Ирц" small value={mine.attendance} onChange={attendance => set({ attendance })} options={SCOPES.filter(o => can({ attendance: o.value }))} />
             </div>
             <div className="adm-row">
               <span><b>Бичиг хэрэг</b><small>Бичиг баримт, гэрээ</small></span>
-              <Seg label="Бичиг хэрэг" small value={mine.docs} onChange={docs => set({ docs, docsEdit: docs === 'all' ? mine.docsEdit : false })} options={DOC_SCOPES} />
+              <Seg label="Бичиг хэрэг" small value={mine.docs} onChange={docs => set({ docs, docsEdit: docs === 'all' ? mine.docsEdit : false })} options={DOC_SCOPES.filter(o => can({ docs: o.value, docsEdit: false }))} />
             </div>
             <label className={`adm-row adm-check${mine.docs !== 'all' ? ' is-off' : ''}`}>
               <span><b>Бичиг хэрэг хөтлөх</b><small>Бичиг баримт нэмэх, засах, ирсэн хүсэлтэд хариулах, скан оруулах</small></span>
-              <input type="checkbox" checked={mine.docsEdit} disabled={mine.docs !== 'all'} onChange={e => set({ docsEdit: e.target.checked })} />
+              <input type="checkbox" checked={mine.docsEdit} disabled={mine.docs !== 'all' || !can({ docsEdit: true })} onChange={e => set({ docsEdit: e.target.checked })} />
             </label>
-            <label className="adm-row adm-check">
-              <span><b>Удирдлага</b><small>Нэвтрэх эрх өгөх, эрх өөрчлөх</small></span>
+            {can({ admin: true }) && <label className="adm-row adm-check">
+              <span><b>Удирдлага</b><small>Бүх эрх өгөх, компанийн тохиргоо, бүх ажлыг харах</small></span>
               <input type="checkbox" checked={mine.admin} disabled={me} title={me ? 'Өөрийн удирдлагын эрхийг хасах боломжгүй' : undefined} onChange={e => set({ admin: e.target.checked })} />
-            </label>
+            </label>}
           </fieldset>
         </section>
 
@@ -329,7 +334,8 @@ function User({ id }: { id: string }) {
             <p className="adm-note">
               {acc.sysadmin
                 ? 'Системийн админы утасны дугаар, нууц үгийг зөвхөн системийн админ өөрчилнө.'
-                : `Энэ хэрэглэгч ${elsewhere}-д ч ажилладаг. Утасны дугаар, нууц үгийг нь түүний бүх ХХК-д удирдлагын эрхтэй хүн өөрчилнө.`}
+                : elsewhere ? `Энэ хэрэглэгч ${elsewhere}-д ч ажилладаг. Утасны дугаар, нууц үгийг нь түүний бүх ХХК-д удирдлагын эрхтэй хүн өөрчилнө.`
+                  : 'Энэ хэрэглэгч танаас өндөр эрхтэй. Утасны дугаар, нууц үгийг нь удирдлагын эрхтэй хүн өөрчилнө.'}
             </p>
           )}
         </section>

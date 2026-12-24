@@ -1,15 +1,15 @@
 // Нэвтрэх эрх өгөх (Удирдлага, an employee's page): the person's main ХХК and the others, who they are, the phone number
 // they sign in with, and their rights. An employee is registered once, in Хүний нөөц: here they are chosen from there,
-// and their position and department stay that record's (the owner's wish, docs/decisions.md, 2026-12-23). Only an admin
-// of each ХХК does this; the password is kept only as its hash (lib/access.ts). With a server nobody gives a password:
-// the person gets a sign-in link and makes their own (docs/decisions.md, 2026-11-16).
+// and their position and department stay that record's (the owner's wish, docs/decisions.md, 2026-12-23). Only who
+// gives access in each ХХК does this (grants); the password is kept only as its hash (both lib/access.ts). With a server
+// nobody gives a password: the person gets a sign-in link and makes their own (docs/decisions.md, 2026-11-16).
 import { useState } from 'react'
 import '../styles/screens/admin.css'
 import { actions, getState, useApp } from '../lib/store'
 import { closeOnly, open, setActAs, toast } from '../lib/ui'
 import { joinUrl, link } from '../lib/sync'
 import { go } from '../lib/router'
-import { PHONE_FORMAT, PHONE_TAKEN, PRESETS, accessOf, isPhone, loginKey, noLogin, phoneDigits, strongEnough } from '../lib/access'
+import { PHONE_FORMAT, PHONE_TAKEN, PRESETS, accessOf, grants, isPhone, loginKey, noLogin, phoneDigits, strongEnough } from '../lib/access'
 import { current } from '../lib/hr'
 import { collator, short } from '../lib/format'
 import type { Id } from '../lib/types'
@@ -21,8 +21,8 @@ const OTHER = '+'
 
 export function Invite({ employee }: { employee?: Id }) {
   const s = useApp()
-  // Any ХХК the person is an admin of, picked here, not only the one open (the owner's wish, docs/decisions.md, 2026-12-13)
-  const choices = s.companies.filter(c => accessOf(s, s.me, c.id).admin)
+  // Any ХХК the person gives access in, picked here, not only the one open (the owner's wish, docs/decisions.md, 2026-12-13)
+  const choices = s.companies.filter(c => grants(accessOf(s, s.me, c.id)))
   const [co, setCo] = useState(s.company)
   const [others, setOthers] = useState<Id[]>([])
   const phoneOf = (id?: Id) => phoneDigits(s.employees.find(e => e.id === id)?.phone ?? '')
@@ -30,6 +30,9 @@ export function Invite({ employee }: { employee?: Id }) {
   const [errors, setErrors] = useState<Errors>({})
   const staff = s.employees.filter(e => e.company === co && current(e) && noLogin(s, e)).sort((a, b) => collator.compare(a.given, b.given))
   const emp = staff.find(e => e.id === f.who)
+  // The rights they may give there; one picked before another main ХХК that they may not give in it: Ажилтан
+  const presets = PRESETS.filter(p => grants(accessOf(s, s.me, co), p.access))
+  const preset = presets.find(p => p.key === f.preset) ?? PRESETS.at(-1)!
   const rest = choices.filter(c => c.id !== co)
   const change = (patch: Partial<typeof f>) => {
     setF(x => ({ ...x, ...patch }))
@@ -61,10 +64,9 @@ export function Invite({ employee }: { employee?: Id }) {
     else if (!strongEnough(f.password)) e['inv-password'] = 'Нууц үг 8-аас доошгүй тэмдэгттэй, үсэг, тоо хоёулаа орсон байх ёстой.'
     setErrors(e)
     if (Object.keys(e).length) return false
-    const access = PRESETS.find(p => p.key === f.preset)!.access
     const company = s.companies.find(c => c.id === co)!
     const who = emp ?? f
-    actions.invite({ given: who.given.trim(), family: who.family.trim(), email: who.email?.trim() ?? '' }, login, f.password, { ...access }, [co, ...others], emp?.id)
+    actions.invite({ given: who.given.trim(), family: who.family.trim(), email: who.email?.trim() ?? '' }, login, f.password, { ...preset.access }, [co, ...others], emp?.id)
       .then(p => {
         if (!p || 'error' in p) return toast(p ? p.error : 'Танд хэрэглэгч нэмэх эрх алга.', { kind: 'warn' })
         // The person is in the chosen ХХК's lists: the app goes there, as from the ХХК switcher
@@ -134,9 +136,9 @@ export function Invite({ employee }: { employee?: Id }) {
           <input {...fieldAria('inv-password', errors['inv-password'], true)} type="text" value={f.password} onChange={set('password')} autoComplete="new-password" spellCheck={false} />
         </Field>
       )}
-      <Field id="inv-preset" label="Эрх" hint={PRESETS.find(p => p.key === f.preset)?.hint} wide>
-        <select {...fieldAria('inv-preset', undefined, true)} value={f.preset} onChange={set('preset')}>
-          {PRESETS.map(p => <option key={p.key} value={p.key}>{p.name}</option>)}
+      <Field id="inv-preset" label="Эрх" hint={preset.hint} wide>
+        <select {...fieldAria('inv-preset', undefined, true)} value={preset.key} onChange={set('preset')}>
+          {presets.map(p => <option key={p.key} value={p.key}>{p.name}</option>)}
         </select>
       </Field>
     </FormSheet>

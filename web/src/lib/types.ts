@@ -43,11 +43,11 @@ export type Scope = 'none' | 'team' | 'all'
 
 /** What a person may see and do in one ХХК besides their own work, which everyone sees */
 export interface Access {
-  /** Users and their rights (Удирдлага) */
+  /** Any user's rights (Удирдлага), and the ХХК's own settings */
   admin: boolean
   /** Хүний нөөц: the employees' records */
   hr: Scope
-  /** Adds and edits employees, departments and positions */
+  /** Adds and edits employees, departments and positions; for everyone's records, gives access too (access.ts grants) */
   hrEdit: boolean
   /** Ирц */
   attendance: Scope

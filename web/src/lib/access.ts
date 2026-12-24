@@ -13,7 +13,7 @@ export const NO_ACCESS: Access = { admin: false, hr: 'none', hrEdit: false, atte
 /** Ready-made sets of rights; the admin picks one and may change any right after */
 export const PRESETS: { key: string; name: string; hint: string; access: Access }[] = [
   { key: 'director', name: 'Захирал', hint: 'Бүх мэдээллийг харж, хэрэглэгч, эрхийг удирдана.', access: { admin: true, hr: 'all', hrEdit: true, attendance: 'all', docs: 'all', docsEdit: true } },
-  { key: 'hr', name: 'Хүний нөөц', hint: 'Бүх ажилтны бүртгэл, бичиг хэргийг хөтөлж, ирцийг харна.', access: { admin: false, hr: 'all', hrEdit: true, attendance: 'all', docs: 'all', docsEdit: true } },
+  { key: 'hr', name: 'Хүний нөөц', hint: 'Бүх ажилтны бүртгэл, бичиг хэргийг хөтөлж, нэвтрэх эрх өгч, ирцийг харна.', access: { admin: false, hr: 'all', hrEdit: true, attendance: 'all', docs: 'all', docsEdit: true } },
   { key: 'clerk', name: 'Бичиг хэрэг', hint: 'Бүх бичиг баримтыг хөтөлж, ирсэн хүсэлтэд хариулж, скан оруулна.', access: { ...NO_ACCESS, docs: 'all', docsEdit: true } },
   { key: 'head', name: 'Салбарын захирал', hint: 'Зөвхөн хариуцсан ажилтныхаа мэдээлэл, ирц, бичиг баримтыг харна.', access: { ...NO_ACCESS, hr: 'team', attendance: 'team', docs: 'team' } },
   { key: 'staff', name: 'Ажилтан', hint: 'Өөрийн ажил, зурвас, өөрт хамаатай бичиг баримтыг харна.', access: NO_ACCESS },
@@ -36,14 +36,26 @@ export function accessOf(s: Pick<State, 'people'>, who: Id, company: Id): Access
   return s.people.find(p => p.id === who)!.companies.includes(company) ? a.access[company] ?? NO_ACCESS : NO_ACCESS
 }
 
+const REACH: Record<Scope, number> = { none: 0, team: 1, all: 2 }
+/**
+ * Whether someone with the rights `mine` gives others access, and may give or take the rights `other`: an admin any;
+ * Хүний нөөц, who gives every employee theirs (the owner's wish, docs/decisions.md, 2026-12-24), none beyond their own.
+ */
+export function grants(mine: Access, other?: Access | null): boolean {
+  const a = other ?? NO_ACCESS
+  return mine.admin || (mine.hr === 'all' && mine.hrEdit && !a.admin && (mine.docsEdit || !a.docsEdit)
+    && REACH[a.attendance] <= REACH[mine.attendance] && REACH[a.docs] <= REACH[mine.docs])
+}
+
 /**
  * Whether the person may change someone's login, password and whether they sign in. These hold in every ХХК, so it takes
- * whoever sets the system up, or an admin of each ХХК the other works in; the system admin's own, only a system admin.
+ * whoever sets the system up, or someone who may give the other their rights in each ХХК they work in, stopped or not;
+ * the system admin's own, only a system admin.
  */
 export function managesAccount(s: Pick<State, 'people'>, who: Id, other: Id): boolean {
   if (s.people.find(p => p.id === who)?.account?.sysadmin) return true
   const p = s.people.find(x => x.id === other)
-  return !!p?.companies.length && !p.account?.sysadmin && p.companies.every(c => accessOf(s, who, c).admin)
+  return !!p?.companies.length && !p.account?.sysadmin && p.companies.every(c => grants(accessOf(s, who, c), p.account?.access[c]))
 }
 
 /** Changing where someone works takes management of their old and new ХХК; nobody removes their own way in. */
@@ -51,7 +63,7 @@ export function managesCompanies(s: Pick<State, 'people' | 'companies'>, who: Id
   const p = s.people.find(x => x.id === other)
   return !!p?.account && !p.account.sysadmin && who !== other && managesAccount(s, who, other)
     && companies.length > 0 && new Set(companies).size === companies.length
-    && companies.every(c => s.companies.some(x => x.id === c) && accessOf(s, who, c).admin)
+    && companies.every(c => s.companies.some(x => x.id === c) && grants(accessOf(s, who, c)))
 }
 
 /**

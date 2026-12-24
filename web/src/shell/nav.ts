@@ -1,7 +1,7 @@
 import { CalendarDays, ChartColumn, Files, Folder, GraduationCap, House, IdCard, Inbox, MessagesSquare, NotebookPen, Settings, ShieldCheck, SquareCheck, Users } from 'lucide-react'
 import type { Page } from '../lib/router'
 import type { State } from '../lib/types'
-import { accessOf } from '../lib/access'
+import { accessOf, grants } from '../lib/access'
 
 export const NAV: { page: Page; label: string; icon: typeof House; key: string }[] = [
   { page: 'home', label: 'Нүүр', icon: House, key: 'H' },
@@ -22,8 +22,8 @@ export const NAV: { page: Page; label: string; icon: typeof House; key: string }
 
 export const pageLabel = (page: Page) => NAV.find(n => n.page === page)!.label
 
-/** The pages the signed-in person may open in the current ХХК: Хүний нөөц with a right to records or attendance, Удирдлага for admins */
+/** The pages the signed-in person may open in the current ХХК: Хүний нөөц with a right to records or attendance, Удирдлага for who gives access */
 export function navFor(s: State) {
   const a = accessOf(s, s.me, s.company)
-  return NAV.filter(n => (n.page === 'hr' ? a.hr !== 'none' || a.attendance !== 'none' : n.page === 'admin' ? a.admin : true))
+  return NAV.filter(n => (n.page === 'hr' ? a.hr !== 'none' || a.attendance !== 'none' : n.page === 'admin' ? grants(a) : true))
 }
