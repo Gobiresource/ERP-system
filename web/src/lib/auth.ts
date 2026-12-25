@@ -1,11 +1,12 @@
 // Signing in. Five wrong tries in a row make the next one wait 30 seconds, then twice as long each time, so a password
 // cannot be guessed quickly. With a server behind the app (lib/sync.ts) it checks the password and keeps the count for
-// each login; without one, this browser does both.
+// each login; without one, this browser does both. In a browser whose person made a PIN (docs/decisions.md, 2026-12-25)
+// the server takes that instead (lib/sync.ts, pinInRemote).
 import type { Id } from './types'
 import { actions, getState } from './store'
 import { hashOf, loginKey } from './access'
-import { link, signInRemote } from './sync'
-import { open, signIn } from './ui'
+import { link, signInRemote, type In } from './sync'
+import { open, setArriving, signIn } from './ui'
 
 const TRIES = 'erp:tries'
 const FREE = 5
@@ -35,7 +36,7 @@ export async function login(name: string, password: string): Promise<'ok' | 'wro
       keepTries({ n: FREE, until: Date.now() + r.wait * 1000 })
       return 'wait'
     }
-    enter(r.me)
+    arrive(r)
     return 'ok'
   }
   const p = getState().people.find(x => x.account?.login === loginKey(name))
@@ -54,6 +55,15 @@ export async function login(name: string, password: string): Promise<'ok' | 'wro
 }
 
 /**
+ * Signed in with the password or a link, where a server keeps both: a PIN for this device and a picture of their own are
+ * offered before the app opens (screens/Arrive.tsx), which then calls enter
+ */
+export function arrive(who: In) {
+  actions.setMe(who.me)
+  setArriving(who)
+}
+
+/**
  * The person is in. Whoever comes in for the first time is welcomed, and from there shown round (the user's request,
  * docs/decisions.md, 2026-11-14). Also for whoever has just set the system up (screens/Setup.tsx): at once, so the
  * sign-in page is never seen in between.
@@ -62,7 +72,6 @@ export function enter(id: Id) {
   const p = getState().people.find(x => x.id === id)
   if (!p) return
   actions.setMe(id)
-  if (!p.companies.includes(getState().company)) actions.switchCompany(p.companies[0])
   const first = actions.signedIn(id)
   signIn(id)
   if (first) open({ kind: 'welcome' })

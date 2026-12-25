@@ -55,7 +55,7 @@ export default function FolderPage({ id }: { id: string }) {
         actions={(admin || keeps) && (
           <>
             {admin && (
-              <button type="button" className="ibtn ibtn--glass" aria-label="Хавтас засах" title="Хавтас засах" onClick={() => open({ kind: 'company', id: c.id })}>
+              <button type="button" className="ibtn ibtn--glass" aria-label="Компани засах" title="Компани засах" onClick={() => open({ kind: 'company', id: c.id })}>
                 <Settings className="ico" />
               </button>
             )}

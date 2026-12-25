@@ -10,24 +10,34 @@ import { actions, useApp } from '../../lib/store'
 import { usePageEnter } from '../../lib/motion'
 import { DAY_STATE, EVERY, LOW, NO_CAP, avgIn, datesOf, dayStateOf, dayWord, linkOf, loadDays, loadMonth, matchUp, pctOf, sampleDays, sampleMonth, spanOf, sumUp, timelyState, unlock, type DayState, type Row, type TimelyState } from '../../lib/attendance'
 import { dots } from '../../lib/hr'
-import { hrView, seer } from '../../lib/access'
+import { accessOf, hrView, seer } from '../../lib/access'
+import { here, within } from '../../lib/company'
 import { monthKey, monthName, prevMonth } from '../../lib/reports'
 import { collator, hm, parse, short, today, weekdayShort } from '../../lib/format'
 import { PageHead } from '../../ui/PageHead'
 import { Seg } from '../../ui/Seg'
+import { CompanyPick } from '../../ui/Company'
 import { Empty, NoAccess } from '../../ui/bits'
 import { EmpAvatar, HrNav } from '../Hr'
 import { DEMO } from '../../lib/demo'
 
 /** Kept while moving between the overview and an employee, and back */
 let shownMonth = monthKey(new Date())
+let shownCo = ''
 let demoOn = false
 const kept = new Map<string, TimelyMonth>()
 
-/** Timely's connection for the ХХК, the chosen month and its data; reads again every 5 minutes while open */
-function useAttendance() {
-  const s = useApp()
+/**
+ * Timely's connection for one ХХК, the chosen month and its data; reads again every 5 minutes while open. Each ХХК is a
+ * company of its own in Timely: an employee's is theirs, else the one picked, or the first that Timely knows.
+ */
+function useAttendance(employee?: string) {
+  const app = useApp()
   const [timely, setTimely] = useState<TimelyState | null>(null)
+  const [co, setCo] = useState(shownCo)
+  const among = here(app).filter(c => accessOf(app, app.me, c).attendance !== 'none')
+  const s = within(app, app.employees.find(e => e.id === employee)?.company
+    ?? (among.includes(co) ? co : among.find(c => timely && linkOf(app, c, timely.companies)) ?? among[0]))
   const [month, setMonth] = useState(shownMonth)
   const [demo, setDemo] = useState(demoOn)
   const [data, setData] = useState<TimelyMonth | null>(null)
@@ -75,7 +85,11 @@ function useAttendance() {
   }, [key, load])
 
   return {
-    s, timely, link, month, data, error, busy, demo, check, load,
+    s, among, timely, link, month, data, error, busy, demo, check, load,
+    pickCo: (c: string) => {
+      shownCo = c
+      setCo(c)
+    },
     pickMonth: (m: string) => {
       shownMonth = m
       setMonth(m)
@@ -126,7 +140,7 @@ export default function Attendance() {
           { label: 'Бүх өдөр ажилласан', value: sum.full },
           { label: `Ирц ${LOW}%-иас доош`, value: sum.low.length, alert: sum.low.length > 0 },
         ] : undefined}
-        actions={<MonthTools a={a} />}
+        actions={<><CompanyPick value={a.s.company} onChange={a.pickCo} among={a.among} all={false} /><MonthTools a={a} /></>}
       />
       <TimelyBar a={a} />
       {m && sum ? (
@@ -134,7 +148,7 @@ export default function Attendance() {
           {/* Before anyone has a day to work (a month starting on a day off) these cards have nothing true to say */}
           {sum.avg !== null && <Low rows={sum.low} />}
           {sum.avg !== null && <ByDept rows={m.rows} />}
-          <Everyone rows={m.rows} />
+          <Everyone s={a.s} rows={m.rows} />
           {/* With nobody in Хүний нөөц yet everyone is only in Timely, and the table above already lists them */}
           {hr.all.length > 0 && (m.onlyTimely.length > 0 || m.onlyErp.length > 0) && <Unmatched a={a} onlyTimely={m.onlyTimely} onlyErp={m.onlyErp} />}
         </div>
@@ -349,8 +363,8 @@ function ByDept({ rows }: { rows: Row[] }) {
 type Sort = { key: 'name' | 'pct'; dir: 1 | -1 }
 
 /** Everyone's month: days and hours worked of those to work, the share, and the annual leave left */
-function Everyone({ rows }: { rows: Row[] }) {
-  const hr = hrView(useApp())
+function Everyone({ s, rows }: { s: State; rows: Row[] }) {
+  const hr = hrView(s)
   const [dept, setDept] = useState('')
   const [sort, setSort] = useState<Sort>({ key: 'name', dir: 1 })
   const deptOf = (r: Row) => (r.e ? hr.dept(r.e.dept)?.name : r.t.division) || 'Хэлтэсгүй'
@@ -481,7 +495,7 @@ const ICON: Partial<Record<DayState, typeof CircleCheck>> = { part: CircleAlert,
 
 /** One employee's month, day by day */
 export function AttendanceOne({ id }: { id: string }) {
-  const a = useAttendance()
+  const a = useAttendance(id)
   const hr = hrView(a.s)
   const ref = useRef<HTMLDivElement>(null)
   usePageEnter(ref)

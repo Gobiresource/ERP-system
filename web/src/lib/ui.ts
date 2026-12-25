@@ -4,7 +4,7 @@ import type { BoardFile, HrRequestKind, Id, Task, CalEvent } from './types'
 import { actions, getState, takeSaved } from './store'
 import { go } from './router'
 import { seed } from './seed'
-import { link, signOutRemote, tell } from './sync'
+import { link, signOutRemote, tell, type In } from './sync'
 
 export type Dialog =
   | { kind: 'task'; id: Id }
@@ -16,7 +16,7 @@ export type Dialog =
   | { kind: 'projectTeam'; id: Id }
   | { kind: 'milestone'; project: Id; id?: Id }
   | { kind: 'invite'; employee?: Id }
-  | { kind: 'dept'; id?: Id }
+  | { kind: 'dept'; id?: Id; company?: Id }
   | { kind: 'position'; id?: Id; dept?: Id }
   | { kind: 'shortcuts' }
   | { kind: 'doc'; id: Id }
@@ -37,10 +37,10 @@ export type Dialog =
   | { kind: 'contractRegister'; id: Id }
   | { kind: 'contractAsk'; id: Id }
   | { kind: 'contractPdf'; id: Id }
-  | { kind: 'processRoles' }
+  | { kind: 'processRoles'; company: Id }
   | { kind: 'reportReturn'; id: Id }
   | { kind: 'reportPdf'; id: Id }
-  | { kind: 'kpiRules' }
+  | { kind: 'kpiRules'; company: Id }
   | { kind: 'scanSplit'; id: Id; ai: boolean }
   | { kind: 'password'; id: Id }
   | { kind: 'signinLink'; id: Id; url: string }
@@ -74,6 +74,8 @@ export interface Ui {
   actAs: Id | null
   /** Who is signed in; null shows the sign-in page */
   session: Id | null
+  /** Who has just signed in with a password or a link, while a PIN and a picture are offered (screens/Arrive.tsx) */
+  arriving: In | null
   /** The guided tour that is running (lib/tours.ts), the step it is at, and the page to go back to when it ends */
   tour: { id: string; at: number; from: string } | null
   /** The server ended the sign-in (it ran out, the password changed, the account was stopped): the sign-in page says so */
@@ -89,14 +91,13 @@ function readSession(): Id | null {
     const p = v && getState().people.find(x => x.id === v.user)
     if (!p?.account?.active || !(v.until > Date.now())) return null
     if (getState().me !== p.id) actions.setMe(p.id)
-    if (!p.companies.includes(getState().company)) actions.switchCompany(p.companies[0])
     return p.id
   } catch {
     return null
   }
 }
 
-let ui: Ui = { dialog: null, finder: false, note: null, islandOpen: false, focus: { status: 'idle', total: 0, endsAt: 0, left: 0 }, actAs: null, session: readSession(), tour: null }
+let ui: Ui = { dialog: null, finder: false, note: null, islandOpen: false, focus: { status: 'idle', total: 0, endsAt: 0, left: 0 }, actAs: null, session: readSession(), arriving: null, tour: null }
 const subs = new Set<() => void>()
 const subscribe = (f: () => void) => (subs.add(f), () => void subs.delete(f))
 const set = (patch: Partial<Ui>) => {
@@ -136,14 +137,15 @@ export function endTour() {
 export function resume(user: Id | null) {
   const p = getState().people.find(x => x.id === user)
   if (p) actions.setMe(p.id)
-  if (p && !p.companies.includes(getState().company)) actions.switchCompany(p.companies[0])
   set({ session: p ? p.id : null })
 }
+
+export const setArriving = (arriving: In) => set({ session: null, arriving })
 
 /** With a server (lib/sync.ts) its cookie keeps the person signed in; without one, this browser does */
 export function signIn(user: Id) {
   if (!link.on) try { localStorage.setItem(SESSION, JSON.stringify({ user, until: Date.now() + KEEP })) } catch { /* private window: signed in until the tab closes */ }
-  set({ session: user, ended: false })
+  set({ session: user, arriving: null, ended: false })
 }
 /**
  * Ends a running focus timer (its minutes count for the person), drops the message and its undo, and opens Нүүр for
@@ -152,7 +154,7 @@ export function signIn(user: Id) {
 export function signOut() {
   focus.end()
   try { localStorage.removeItem(SESSION) } catch { /* nothing kept */ }
-  set({ session: null, dialog: null, actAs: null, finder: false, note: null, tour: null })
+  set({ session: null, arriving: null, dialog: null, actAs: null, finder: false, note: null, tour: null })
   // After the session is gone from the screen: the shared data leaves this browser with it
   signOutRemote()
   go('home')

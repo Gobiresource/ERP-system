@@ -1,7 +1,9 @@
 import { useMemo, useRef, useState } from 'react'
 import { Download, List as ListIcon, PartyPopper } from 'lucide-react'
 import '../styles/screens/insights.css'
+import type { Id } from '../lib/types'
 import { scoped, useApp } from '../lib/store'
+import { within } from '../lib/company'
 import { open } from '../lib/ui'
 import { usePageEnter } from '../lib/motion'
 import { workload } from '../lib/derive'
@@ -10,6 +12,7 @@ import { dec, num, short, today } from '../lib/format'
 import { PageHead } from '../ui/PageHead'
 import { Seg } from '../ui/Seg'
 import { Avatar, ProjectChip } from '../ui/bits'
+import { CompanyPick } from '../ui/Company'
 import { Columns, DataTable, Donut, LineChart } from '../ui/charts'
 import { SubNav } from '../ui/SubNav'
 import Reports, { useReportTodo } from './insights/Reports'
@@ -35,7 +38,8 @@ export function InsightsNav({ at }: { at: (typeof TABS)[number][0] }) {
 }
 
 function Numbers() {
-  const s = useApp()
+  const [co, setCo] = useState<Id>('')
+  const s = within(useApp(), co)
   const sc = scoped(s)
   const ref = useRef<HTMLDivElement>(null)
   usePageEnter(ref)
@@ -72,6 +76,7 @@ function Numbers() {
         ]}
         actions={
           <>
+            <CompanyPick value={co} onChange={setCo} />
             <Seg label="Хугацаа" className="ins-range" value={String(range)} onChange={v => setRange(Number(v) as Range)}
               options={[{ value: '7', label: '7 хоног' }, { value: '30', label: '30 хоног' }, { value: '90', label: '90 хоног' }]} />
             <button type="button" className="btn btn--glass" onClick={exportCsv}><Download className="ico" />Excel-ээр татах</button>

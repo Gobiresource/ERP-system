@@ -5,6 +5,7 @@ import { actions, getState } from '../../lib/store'
 import { open, toast } from '../../lib/ui'
 import { daysFromToday, dueLabel } from '../../lib/format'
 import { AvatarStack, Prio, ProjectChip, STATUS, STATUSES } from '../../ui/bits'
+import { CompanyTag } from '../../ui/Company'
 import { Menu, MenuItem, usePopover } from '../../ui/Popover'
 
 export function DueTag({ task, className = 'tk-due' }: { task: Task; className?: string }) {
@@ -40,7 +41,7 @@ export function moveTask(t: Task, status: TaskStatus, before?: string) {
 
 /** To the top of the new column, where it is in view on the board (the card menu and the task window) */
 export const moveToTop = (t: Task, status: TaskStatus) =>
-  moveTask(t, status, getState().tasks.find(x => x.company === t.company && x.status === status && x.id !== t.id)?.id)
+  moveTask(t, status, getState().tasks.find(x => x.status === status && x.id !== t.id)?.id)
 
 /** The card menu's move, with focus back on the card's menu button */
 function moveCard(t: Task, status: TaskStatus) {
@@ -72,7 +73,7 @@ export const TaskCard = memo(function TaskCard({ task: t, project: p, people, re
   return (
     <article ref={ref} className={`tk-card${done ? ' is-done' : ''}${lifted ? ' is-lifted' : ''}${away ? ' is-away' : ''}${fixed ? ' is-fixed' : ''}`} data-id={t.id}>
       <div className="tk-card__top">
-        <ProjectChip project={p} />
+        {p ? <ProjectChip project={p} /> : <CompanyTag id={t.company} />}
         <Prio prio={t.prio} />
         {menu && (
           <>
@@ -95,6 +96,7 @@ export const TaskCard = memo(function TaskCard({ task: t, project: p, people, re
         <span className="tk-card__text">{t.title}</span>
         {done && <span className="sr-only">, дууссан</span>}
       </button>
+      {p && <CompanyTag id={t.company} />}
       {t.subtasks.length > 0 && (
         <div className={`tk-card__subs hue--${p?.hue ?? 'blue'}`}>
           <span className="tk-meter" aria-hidden="true"><i style={{ transform: `scaleX(${subsDone / t.subtasks.length})` }} /></span>

@@ -1,51 +1,55 @@
 // HR overview: headcount, alerts, recent movement and who works here
 import { useLayoutEffect, useRef, useState } from 'react'
 import { ArrowRight, Cake, CircleCheck, FileClock, FileWarning, Hourglass, UsersRound } from 'lucide-react'
-import type { Employee } from '../../lib/types'
-import { useApp } from '../../lib/store'
+import type { Employee, State } from '../../lib/types'
 import { enter, usePageEnter } from '../../lib/motion'
-import { ALERT_DAYS, EMP_STATUS, MOVE, ageOn, alertsOf, current, dots, fileScore, readRegNo, whenEnds, type AlertKind } from '../../lib/hr'
-import { hrView } from '../../lib/access'
+import { ALERT_DAYS, EMP_STATUS, MOVE, ageOn, alertsOf, current, dots, fileScore, persons, readRegNo, whenEnds, type AlertKind } from '../../lib/hr'
+import { hrCompanies, hrView } from '../../lib/access'
+import { coName, companiesOf, within as only } from '../../lib/company'
 import { monthDay, short, ymd } from '../../lib/format'
 import { PageHead } from '../../ui/PageHead'
 import { Empty } from '../../ui/bits'
 import { Ring } from '../../ui/charts'
-import { EmpAvatar, HrNav } from '../Hr'
+import { CompanyPick } from '../../ui/Company'
+import { EmpAvatar, HrNav, staffLine, useHr } from '../Hr'
 
 const ALERT_ICON: Record<AlertKind, typeof FileClock> = { contract: FileClock, probation: Hourglass, file: FileWarning }
 
 export default function Overview() {
-  const s = useApp()
-  const hr = hrView(s)
+  const { app, s, hr, co, setCo, among } = useHr()
   const ref = useRef<HTMLDivElement>(null)
   usePageEnter(ref)
 
-  const staff = hr.employees.filter(current)
-  const quota = hr.positions.reduce((n, p) => n + p.quota, 0)
-  const filled = hr.positions.reduce((n, p) => n + Math.min(p.quota, hr.filled.get(p.id) ?? 0), 0)
-  const scores = staff.map(e => fileScore(e, hr.docTypes))
+  const records = hr.employees.filter(current)
+  const staff = persons(records)
+  // A branch director sees their own people; headcount is the whole ХХК's, where everyone's records are seen
+  const all = hr.access.hr === 'all'
+  const whole = only(s, hrCompanies(s, true))
+  const { positions, filled: taken } = hrView(whole)
+  const quota = positions.reduce((n, p) => n + p.quota, 0)
+  const filled = positions.reduce((n, p) => n + Math.min(p.quota, taken.get(p.id) ?? 0), 0)
+  const scores = records.map(e => fileScore(e, hr.docTypes))
   const filesPct = Math.round((100 * scores.reduce((n, x) => n + x.done, 0)) / Math.max(1, scores.reduce((n, x) => n + x.total, 0)))
   const alerts = alertsOf(hr.employees, hr.docTypes)
-  // A branch director sees their own people; headcount is the whole ХХК's
-  const all = hr.access.hr === 'all'
 
   return (
     <div ref={ref}>
       <HrNav at="" />
       <PageHead
         title="Хүний нөөц"
-        sub={all ? `Энэ компанид ${staff.length} ажилтан ажиллаж байна.` : `Таны хариуцсан ${staff.filter(e => e.user !== s.me).length} ажилтан.`}
+        sub={all ? staffLine(app, s, staff.length) : `Таны хариуцсан ${staff.filter(e => e.user !== s.me).length} ажилтан.`}
         stats={[
           { label: 'Ажилтан', value: staff.length },
           ...(all ? [{ label: 'Орон тоо', value: filled, unit: `/ ${quota}` }] : []),
           { label: 'Хувийн хэрэг', value: filesPct, unit: '%' },
           { label: 'Анхаарах зүйл', value: alerts.length, alert: alerts.length > 0 },
         ]}
+        actions={<CompanyPick value={co} onChange={setCo} among={among} />}
       />
       <div className="hr-grid">
-        <Alerts alerts={alerts} wide={!all} />
-        {all && <Headcount />}
-        <Movement />
+        <Alerts s={s} alerts={alerts} wide={!all} />
+        {all && <Headcount s={whole} />}
+        <Movement s={s} />
         <Makeup staff={staff} />
         <Birthdays staff={staff} />
       </div>
@@ -54,8 +58,8 @@ export default function Overview() {
 }
 
 /** Beside Орон тоо, or the whole row without it */
-function Alerts({ alerts, wide }: { alerts: ReturnType<typeof alertsOf>; wide: boolean }) {
-  const hr = hrView(useApp())
+function Alerts({ s, alerts, wide }: { s: State; alerts: ReturnType<typeof alertsOf>; wide: boolean }) {
+  const hr = hrView(s)
   const [all, setAll] = useState(false)
   const shown = all ? alerts : alerts.slice(0, 6)
   return (
@@ -76,7 +80,7 @@ function Alerts({ alerts, wide }: { alerts: ReturnType<typeof alertsOf>; wide: b
               <li key={`${a.kind}-${a.employee.id}-${a.what}`}>
                 <a className={`hr-alert${a.days < 0 ? ' is-late' : ''}`} href={`#hr-${a.employee.id}`}>
                   <span className="lead"><Icon className="ico" /></span>
-                  <span className="hr-alert__what"><b>{a.what}</b><small>{short(a.employee)}, {hr.position(a.employee.position)?.name}</small></span>
+                  <span className="hr-alert__what"><b>{a.what}</b><small>{[short(a.employee), hr.position(a.employee.position)?.name, coName(s, a.employee.company)].filter(Boolean).join(', ')}</small></span>
                   <span className="hr-when"><b className="tnum">{dots(a.date)}</b><small>{whenEnds(a.days)}</small></span>
                 </a>
               </li>
@@ -93,13 +97,15 @@ function Alerts({ alerts, wide }: { alerts: ReturnType<typeof alertsOf>; wide: b
   )
 }
 
-function Headcount() {
-  const hr = hrView(useApp())
+/** Each department's places, or each ХХК's when several are shown */
+function Headcount({ s }: { s: State }) {
+  const hr = hrView(s)
   const box = useRef<HTMLUListElement>(null)
   const quota = hr.positions.reduce((n, p) => n + p.quota, 0)
   const filled = hr.positions.reduce((n, p) => n + Math.min(p.quota, hr.filled.get(p.id) ?? 0), 0)
-  const depts = hr.departments.map(d => {
-    const ps = hr.positions.filter(p => p.dept === d.id)
+  const mine = companiesOf(s)
+  const rows = (mine.length > 1 ? mine : hr.departments).map(d => {
+    const ps = hr.positions.filter(p => p.dept === d.id || p.company === d.id)
     return { d, q: ps.reduce((n, p) => n + p.quota, 0), f: ps.reduce((n, p) => n + Math.min(p.quota, hr.filled.get(p.id) ?? 0), 0) }
   })
   useLayoutEffect(() => {
@@ -126,7 +132,7 @@ function Headcount() {
         </dl>
       </div>
       <ul className="hr-depts" ref={box}>
-        {depts.map(({ d, q, f }) => (
+        {rows.map(({ d, q, f }) => (
           <li key={d.id}>
             <span className="hr-depts__name">{d.name}</span>
             <span className="hr-bar" aria-hidden="true"><i style={{ transform: `scaleX(${q ? f / q : 0})` }} /></span>
@@ -139,8 +145,8 @@ function Headcount() {
 }
 
 /** Who joined and who left in the last 12 months, newest first. With one or two people a month, names say more than a chart. */
-function Movement() {
-  const hr = hrView(useApp())
+function Movement({ s }: { s: State }) {
+  const hr = hrView(s)
   const [all, setAll] = useState(false)
   const now = new Date()
   const from = ymd(new Date(now.getFullYear() - 1, now.getMonth(), now.getDate()))
@@ -169,7 +175,7 @@ function Movement() {
               <li key={`${e.id}-${joined}`}>
                 <a href={`#hr-${e.id}`} className="hr-person">
                   <EmpAvatar e={e} size="md" />
-                  <span><b>{short(e)}</b><small>{joined ? (e.status === 'probation' ? `${pos}, ${EMP_STATUS.probation.toLowerCase()}` : pos) : note ?? pos}</small></span>
+                  <span><b>{short(e)}</b><small>{[...(joined ? [pos, e.status === 'probation' && EMP_STATUS.probation.toLowerCase()] : [note ?? pos]), coName(s, e.company)].filter(Boolean).join(', ')}</small></span>
                   <span className="hr-when"><b className="tnum">{dots(date)}</b><small className={joined ? 'is-in' : 'is-out'}>{joined ? MOVE.hired : EMP_STATUS.left}</small></span>
                 </a>
               </li>

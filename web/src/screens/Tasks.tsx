@@ -3,12 +3,14 @@ import { ChevronDown, Columns3, Flag, Folder, List as ListIcon, Plus, Search, X 
 import '../styles/screens/tasks.css'
 import type { Id, Priority, Task } from '../lib/types'
 import { scoped, useApp } from '../lib/store'
+import { coName, within } from '../lib/company'
 import { open } from '../lib/ui'
 import { usePageEnter } from '../lib/motion'
 import { dayOf, daysFromToday, thisWeekRange } from '../lib/format'
 import { PageHead } from '../ui/PageHead'
 import { Seg } from '../ui/Seg'
 import { Avatar, Empty, PRIO } from '../ui/bits'
+import { CompanyPick } from '../ui/Company'
 import { Menu, MenuItem, usePopover } from '../ui/Popover'
 import { Board } from './tasks/Board'
 import { List } from './tasks/List'
@@ -28,7 +30,10 @@ const VIEW_KEY = 'erp:tasks-view'
 const readView = (): View => { try { return localStorage.getItem(VIEW_KEY) === 'list' ? 'list' : 'board' } catch { return 'board' } }
 
 export default function Tasks() {
-  const s = useApp()
+  // Of every ХХК the person works in, or of the one picked above the list
+  const [co, setCo] = useState('')
+  const all = useApp()
+  const s = within(all, co)
   const sc = scoped(s)
   const ref = useRef<HTMLDivElement>(null)
   usePageEnter(ref)
@@ -54,8 +59,8 @@ export default function Tasks() {
       (project === 'all' || (project === 'none' ? !x.project : x.project === project)) &&
       WHOSE[whose].has(x, s.me) &&
       (prio === 'all' || x.prio === prio) &&
-      (!t || [x.title, sc.project(x.project)?.name, ...x.assignees.flatMap(id => [sc.person(id)?.given, sc.person(id)?.family])].some(v => v?.toLocaleLowerCase('mn').includes(t))))
-  }, [sc, ours, project, whose, prio, q, s.me])
+      (!t || [x.title, sc.project(x.project)?.name, coName(s, x.company), ...x.assignees.flatMap(id => [sc.person(id)?.given, sc.person(id)?.family])].some(v => v?.toLocaleLowerCase('mn').includes(t))))
+  }, [s, sc, ours, project, whose, prio, q])
 
   const open_ = ours.filter(t => t.status !== 'done')
   const [from, to] = thisWeekRange()
@@ -65,7 +70,7 @@ export default function Tasks() {
     late: open_.filter(t => daysFromToday(t.due) < 0).length,
     done: ours.filter(t => t.doneAt && dayOf(t.doneAt) >= from).length,
   }
-  const filtered = project !== 'all' || whose !== 'all' || prio !== 'all' || q.trim() !== ''
+  const filtered = co !== '' || project !== 'all' || whose !== 'all' || prio !== 'all' || q.trim() !== ''
   const current = sc.project(project === 'all' || project === 'none' ? undefined : project)
   const me = sc.me
 
@@ -94,6 +99,7 @@ export default function Tasks() {
 
       <div className="tk-bar glass" role="search" aria-label="Ажил шүүх" data-enter>
         <div className="tk-bar__chips">
+          <CompanyPick value={co} onChange={c => { setCo(c); setProject('all') }} />
           <button ref={projPop.anchor} type="button" className={`tk-chip${project !== 'all' ? ' is-on' : ''}`} aria-haspopup="menu" aria-expanded={projPop.open} onClick={projPop.toggle}>
             {current ? <span className={`tk-hue hue--${current.hue}`} aria-hidden="true" /> : <Folder className="ico" />}
             <span className="tk-chip__label">{current ? current.name : project === 'none' ? 'Төсөлгүй' : 'Бүх төсөл'}</span>
@@ -116,7 +122,7 @@ export default function Tasks() {
           <input type="search" value={q} onChange={e => setQ(e.target.value)} placeholder="Нэр, төсөл, хүнээр шүүх" />
         </label>
         {filtered && (
-          <button type="button" className="btn btn--glass btn--sm" onClick={() => { setProject('all'); setWhose('all'); setPrio('all'); setQ('') }}>
+          <button type="button" className="btn btn--glass btn--sm" onClick={() => { setCo(''); setProject('all'); setWhose('all'); setPrio('all'); setQ('') }}>
             <X className="ico" />
             Шүүлтүүр арилгах
           </button>

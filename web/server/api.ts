@@ -1,12 +1,17 @@
 // The ERP's own server: who is signed in, and the data everyone shares (docs/decisions.md, 2026-11-15). Web-standard
 // Request and Response only, so the same code runs on Cloudflare (worker/site.js) and on Node (server/main.ts).
 //
-// GET  /api/state         a server is here; whether the system has been set up; who is signed in in this browser
+// GET  /api/state         a server is here; whether the system has been set up; who is signed in in this browser, and
+//                         whose PIN it takes
 // POST /api/setup         the first ХХК and whoever sets the system up: once, and on a public address only with the
 //                         code, unless its owner had the door opened for a while (codeNeeded)
 // POST /api/login/salt    what the browser stretches a login's password with
 // POST /api/login         signs in: a cookie JavaScript cannot read, for 14 days
-// POST /api/logout
+// POST /api/pin           signs in with the PIN of this browser, for 12 hours after the last use; five wrong ones in a row
+//                         and the browser is forgotten
+// POST /api/pin/set       a PIN for one's own sign-in in this browser, with the present password
+// POST /api/pin/off       this browser takes no PIN any more
+// POST /api/logout        keeps the PIN: the next sign-in here is with it
 // POST /api/invite        a new person with their login, and a password or a sign-in link, by an admin of each ХХК of theirs
 // POST /api/password      one's own new password (with the present one), or someone's by whoever manages their account
 // POST /api/link/new      a sign-in link for someone, by whoever manages their account
@@ -21,7 +26,7 @@ import { handleFiles, type FileStore } from './files.ts'
 import { LOGIN, type Ctx } from './rules.ts'
 import { handleAttendance, plainCode, same, type Gate, type TimelyEnv } from './timely.ts'
 import { handleScan } from './scan.ts'
-import { PHONE_FORMAT, PHONE_TAKEN, accessOf, grants, managesAccount, noLogin, teamOf } from '../src/lib/access.ts'
+import { PHONE_FORMAT, PHONE_TAKEN, accessOf, grants, managesAccount, noLogin, pinOk, teamOf } from '../src/lib/access.ts'
 import { linkOf } from '../src/lib/attendance.ts'
 import type { Employee, Id, Person } from '../src/lib/types.ts'
 
@@ -29,6 +34,16 @@ export interface ApiEnv extends TimelyEnv { DB?: Db; FILES?: FileStore; OPENROUT
 
 const COOKIE = 'erp_sid'
 const DAYS14 = 14 * 86_400
+/** The browser that takes a PIN: known half a year after the last sign-in with it */
+const DEVICE = 'erp_dev'
+const HALF_YEAR = 180 * 86_400
+/** A sign-in with a PIN lasts while it is used: until 12 hours pass without. Its cookie begins with this mark. */
+const BY_PIN = 'pin.'
+const HOURS12 = 12 * 3600
+/** The sign-in a new PIN replaces holds this much longer, for what is on its way */
+const MINUTE = 60
+/** Wrong PINs in a row before the browser is forgotten, and only the password signs in */
+const PINS = 5
 /** Wrong passwords in a row before the next try must wait: 30 seconds, then twice as long each time, an hour at most */
 const FREE = 5
 /** What the browser sends for a password: 32 bytes in base64; a salt: 16 */
@@ -45,21 +60,32 @@ const digest = async (s: string) => new Uint8Array(await crypto.subtle.digest('S
 /** What is kept of a secret: enough to know it again, not to read it back */
 const kept = async (secret: string) => b64u(await digest(secret))
 const now = () => Math.floor(Date.now() / 1000)
+/** A secret nobody can guess: 32 bytes of chance */
+const random = () => b64u(crypto.getRandomValues(new Uint8Array(32)))
+
+const cookieOf = (req: Request, name: string) => new RegExp(`(?:^|;\\s*)${name}=([\\w.-]{40,})`).exec(req.headers.get('cookie') ?? '')?.[1]
+const cookie = (req: Request, name: string, value: string, age: number) =>
+  `${name}=${value}; Path=/api; Max-Age=${age}; HttpOnly; SameSite=Strict${new URL(req.url).protocol === 'https:' ? '; Secure' : ''}`
 
 /** Who the browser's cookie says it is, while the sign-in lasts */
 async function sessionOf(req: Request, db: Db) {
-  const m = new RegExp(`(?:^|;\\s*)${COOKIE}=([\\w-]{40,})`).exec(req.headers.get('cookie') ?? '')
-  if (!m) return null
-  const sid = await kept(m[1])
+  const token = cookieOf(req, COOKIE)
+  if (!token) return null
+  const sid = await kept(token)
   const s = await one<{ person: Id; until: number }>(db, `SELECT person, until FROM sessions WHERE id = ?`, sid)
-  return s && s.until > now() ? { me: s.person, sid } : null
+  const left = (s?.until ?? 0) - now()
+  if (!s || left <= 0) return null
+  // In use: its 12 hours begin again, written down once an hour at most
+  if (token.startsWith(BY_PIN) && left > MINUTE && left < HOURS12 - 3600) await all(db, `UPDATE sessions SET until = ? WHERE id = ?`, now() + HOURS12, sid)
+  return { me: s.person, sid }
 }
-const cookie = (req: Request, value: string, age: number) =>
-  `${COOKIE}=${value}; Path=/api; Max-Age=${age}; HttpOnly; SameSite=Strict${new URL(req.url).protocol === 'https:' ? '; Secure' : ''}`
-/** A new sign-in: the statement that keeps it, and the cookie that carries it */
-async function signIn(req: Request, db: Db, person: Id) {
-  const token = b64u(crypto.getRandomValues(new Uint8Array(32)))
-  return { stmt: db.prepare(`INSERT INTO sessions (id, person, until) VALUES (?, ?, ?)`).bind(await kept(token), person, now() + DAYS14), cookie: cookie(req, token, DAYS14) }
+/** A new sign-in, with a password or a PIN: the statement that keeps it, and the cookie that carries it */
+async function signIn(req: Request, db: Db, person: Id, byPin = false) {
+  const token = (byPin ? BY_PIN : '') + random()
+  return {
+    stmt: db.prepare(`INSERT INTO sessions (id, person, until) VALUES (?, ?, ?)`).bind(await kept(token), person, now() + (byPin ? HOURS12 : DAYS14)),
+    cookie: cookie(req, COOKIE, token, DAYS14),
+  }
 }
 
 type Body = Record<string, unknown>
@@ -67,8 +93,6 @@ type Body = Record<string, unknown>
 /** A sign-in link holds a week, and once */
 const WEEK = 7 * 86_400
 const BAD_LINK = 'Энэ холбоос хүчингүй болсон байна. Удирдлагадаа хандаж шинэ холбоос авна уу.'
-/** A password nobody knows: a person invited by link signs in only once they have set their own */
-const unknowable = () => b64u(crypto.getRandomValues(new Uint8Array(32)))
 
 /** A link's secret: 12 letters and figures, about 71 bits of chance. Letters and figures only, so that a link stays
  *  whole wherever it is pasted; each as likely as the next (248 is the largest multiple of 62 under 256). */
@@ -107,7 +131,7 @@ async function linkHolder(db: Db, token: unknown): Promise<Id | null> {
   return null
 }
 
-/** The link's person sets their password and is in; whoever was signed in as them before is out */
+/** The link's person sets their password and is in; whoever was signed in as them before is out, and their PINs with them */
 async function useLink(req: Request, db: Db, b: Body) {
   if (!text(b.salt) || !SALT.test(b.salt) || !text(b.hash) || !HASH.test(b.hash)) return said('Хүсэлт буруу байна.', 400)
   const who = await linkHolder(db, b.token)
@@ -118,6 +142,7 @@ async function useLink(req: Request, db: Db, b: Body) {
     db.prepare(`UPDATE accounts SET salt = ?, hash = ?, tries = 0, until = 0 WHERE person = ?`).bind(b.salt, await kept(b.hash), who),
     db.prepare(`DELETE FROM meta WHERE k = ?`).bind(`link:${who}`),
     db.prepare(`DELETE FROM sessions WHERE person = ?`).bind(who),
+    db.prepare(`DELETE FROM devices WHERE person = ?`).bind(who),
     session.stmt,
   ])
   return json({ me: who }, 200, { 'Set-Cookie': session.cookie })
@@ -187,9 +212,64 @@ async function login(req: Request, db: Db, b: Body) {
   return json({ me: a.person }, 200, { 'Set-Cookie': session.cookie })
 }
 
+// The PIN of one browser (the owner's wish, docs/decisions.md, 2026-12-25): whoever has signed in there once makes four
+// figures, and signs in with them from then on. The browser holds a secret of its own in a cookie JavaScript cannot
+// read; without it the figures are of no use, so they open nothing on any other device.
+
+const keptPin = (token: string, pin: string) => kept(`${token}:${pin}`)
+/** This browser's row, by the secret it holds */
+const deviceId = async (req: Request) => {
+  const token = cookieOf(req, DEVICE)
+  return token ? kept(token) : ''
+}
+/** Whose PIN this browser takes, while they may sign in: as much of them as the sign-in page shows */
+async function known(req: Request, db: Db) {
+  const id = await deviceId(req)
+  const d = id && (await one<{ person: Id }>(db, `SELECT person FROM devices WHERE id = ? AND until > ?`, id, now()))
+  const p = d && ctxFor(await worldOf(db), d.person)?.rec<Person>('people', d.person)
+  return p ? { id: p.id, given: p.given, family: p.family, avatar: p.avatar, hue: p.hue } : null
+}
+
+async function pinIn(req: Request, db: Db, b: Body) {
+  const token = cookieOf(req, DEVICE) ?? ''
+  const id = await deviceId(req)
+  // Counted before it is looked at: tries sent at one moment are no more than the others
+  const [d] = await all<{ person: Id; pin: string; tries: number }>(db, `UPDATE devices SET tries = tries + 1 WHERE id = ? AND tries < ? AND until > ? RETURNING person, pin, tries`, id, PINS, now())
+  if (!d) return json({ forgotten: true }, 401)
+  if (!text(b.pin) || !same(await keptPin(token, b.pin), d.pin)) {
+    if (d.tries < PINS) return json({ wrong: true, left: PINS - d.tries }, 401)
+    await all(db, `DELETE FROM devices WHERE id = ?`, id)
+    return json({ forgotten: true }, 401)
+  }
+  if (!ctxFor(await worldOf(db), d.person)) return json({ inactive: true }, 403)
+  const session = await signIn(req, db, d.person, true)
+  await db.batch([session.stmt, db.prepare(`UPDATE devices SET tries = 0, until = ? WHERE id = ?`).bind(now() + HALF_YEAR, id), db.prepare(`DELETE FROM sessions WHERE until < ?`).bind(now())])
+  const out = json({ me: d.person }, 200, { 'Set-Cookie': session.cookie })
+  out.headers.append('Set-Cookie', cookie(req, DEVICE, token, HALF_YEAR))
+  return out
+}
+
+async function setPin(req: Request, db: Db, me: Id, sid: string, b: Body) {
+  if (!text(b.pin) || !pinOk(b.pin)) return said('Амархан таагдах код байна. Өөр 4 тоо сонгоно уу.', 400, { field: 'pin' })
+  const a = await one<{ hash: string }>(db, `SELECT hash FROM accounts WHERE person = ?`, me)
+  if (!a || !text(b.old) || !same(await kept(b.old), a.hash)) return said('Одоогийн нууц үг буруу байна.', 401, { field: 'old' })
+  const token = random()
+  // From now on this sign-in too lasts as one with a PIN
+  const session = await signIn(req, db, me, true)
+  await db.batch([
+    db.prepare(`DELETE FROM devices WHERE id = ? OR until < ?`).bind(await deviceId(req), now()),
+    db.prepare(`INSERT INTO devices (id, person, pin, until) VALUES (?, ?, ?, ?)`).bind(await kept(token), me, await keptPin(token, b.pin), now() + HALF_YEAR),
+    db.prepare(`UPDATE sessions SET until = ? WHERE id = ?`).bind(now() + MINUTE, sid),
+    session.stmt,
+  ])
+  const out = json({ ok: true }, 200, { 'Set-Cookie': session.cookie })
+  out.headers.append('Set-Cookie', cookie(req, DEVICE, token, HALF_YEAR))
+  return out
+}
+
 /**
  * A new person as dialogs/Invite.tsx makes them, their main ХХК first: the record, and the password they sign in with, or
- * none: then the answer carries the sign-in link they set their own with. For an `employee` of the main ХХК, their HR
+ * none: then the answer carries the sign-in link they set their own with. For an `employee` of one of these ХХК, their HR
  * record names the person in the same step.
  */
 async function invite(db: Db, x: Ctx, b: Body) {
@@ -202,18 +282,19 @@ async function invite(db: Db, x: Ctx, b: Body) {
   if (!text(a.login) || !LOGIN.test(a.login)) return said(PHONE_FORMAT, 400)
   if (x.rec('people', p.id) || (await one(db, `SELECT 1 FROM accounts WHERE login = ?`, a.login))) return said(PHONE_TAKEN, 409)
   const e = text(b.employee) ? x.rec<Employee>('employees', b.employee) : undefined
-  if (b.employee !== undefined && (e?.company !== p.companies[0] || !noLogin(x.s, e))) return said('Энэ ажилтан нэвтрэх эрхтэй болсон байна.', 409)
+  if (b.employee !== undefined && (!e || !p.companies.includes(e.company) || !noLogin(x.s, e))) return said('Энэ ажилтан нэвтрэх эрхтэй болсон байна.', 409)
   // Rights in these ХХК only, and never the system's own
   const record: Person = { ...p, account: { login: a.login, active: true, access: Object.fromEntries(p.companies.map(c => [c, a.access?.[c]])) } as Person['account'] }
   const changes: Change[] = [{ c: 'people', id: p.id, ops: [[[], record]], pos: typeof b.pos === 'number' ? b.pos : undefined }]
   if (e) changes.push({ c: 'employees', id: e.id, ops: [[['user'], p.id]] })
-  const [salt, hash] = byLink ? [b64(crypto.getRandomValues(new Uint8Array(16))), unknowable()] : [b.salt as string, await kept(b.hash as string)]
+  // By link: a password nobody knows, until the person sets their own
+  const [salt, hash] = byLink ? [b64(crypto.getRandomValues(new Uint8Array(16))), random()] : [b.salt as string, await kept(b.hash as string)]
   const refused = await push(db, null, changes, [db.prepare(`INSERT INTO accounts (person, login, salt, hash) VALUES (?, ?, ?, ?)`).bind(p.id, a.login, salt, hash)])
   if (refused.some(r => r[2])) return said('Хэрэглэгчийг нэмж чадсангүй. Дахин оролдоно уу.', 409)
   return json(byLink ? { link: await newLink(db, p.id) } : { ok: true })
 }
 
-async function password(db: Db, x: Ctx, sid: string, b: Body) {
+async function password(req: Request, db: Db, x: Ctx, sid: string, b: Body) {
   if (!text(b.who) || !text(b.salt) || !SALT.test(b.salt) || !text(b.hash) || !HASH.test(b.hash)) return said('Хүсэлт буруу байна.', 400)
   const a = await one<{ hash: string }>(db, `SELECT hash FROM accounts WHERE person = ?`, b.who)
   if (!a) return said('Хэрэглэгч олдсонгүй.', 404)
@@ -222,8 +303,9 @@ async function password(db: Db, x: Ctx, sid: string, b: Body) {
   } else if (!managesAccount(x.s, x.me, b.who)) return said('Танд нууц үг солих эрх алга.', 403)
   await db.batch([
     db.prepare(`UPDATE accounts SET salt = ?, hash = ?, tries = 0, until = 0 WHERE person = ?`).bind(b.salt, await kept(b.hash), b.who),
-    // Signed out everywhere else: whoever had the old password is out
+    // Signed out everywhere else, and no PIN of theirs opens another browser: whoever had the old password is out
     db.prepare(`DELETE FROM sessions WHERE person = ? AND id != ?`).bind(b.who, sid),
+    db.prepare(`DELETE FROM devices WHERE person = ? AND id != ?`).bind(b.who, b.who === x.me ? await deviceId(req) : ''),
   ])
   return json({ ok: true })
 }
@@ -269,29 +351,30 @@ export async function handleApi(req: Request, env: ApiEnv): Promise<Response | n
   const from = req.headers.get('sec-fetch-site')
   const plain = path.startsWith('files/') || /^application\/json/.test(req.headers.get('content-type') ?? '')
   if (req.method !== 'GET' && ((from && from !== 'same-origin' && from !== 'none') || !plain)) return said('Хүсэлт буруу байна.', 403)
+  // The scan reader reads its own body (pages as pictures); everything else is small
+  const b: Body = req.method === 'POST' && path !== 'scan' ? ((await req.json().catch(() => null)) ?? {}) : {}
   try {
-    return await route(req, env, db, url, path)
+    return await route(req, env, db, url, path, b)
   } catch (e) {
-    // A database nothing has been made in yet: its tables are made, and the request answered again
+    // A database without its tables yet, or without one a newer version added: made, and the request answered again
     if (!/no such table/i.test(String((e as Error)?.message ?? e))) throw e
     await prepare(db)
-    return route(req, env, db, url, path)
+    return route(req, env, db, url, path, b)
   }
 }
 
-async function route(req: Request, env: ApiEnv, db: Db, url: URL, path: string): Promise<Response> {
+async function route(req: Request, env: ApiEnv, db: Db, url: URL, path: string, b: Body): Promise<Response> {
   const post = req.method === 'POST'
   const session = await sessionOf(req, db)
   if (path === 'state' && !post) {
     const started = !!(await one(db, `SELECT 1 FROM accounts LIMIT 1`))
     const x = session && ctxFor(await worldOf(db), session.me)
-    return json({ server: true, started, me: x ? x.me : null, code: !started && (await codeNeeded(env, db)) })
+    return json({ server: true, started, me: x ? x.me : null, known: await known(req, db), code: !started && (await codeNeeded(env, db)) })
   }
-  // The scan reader reads its own body (pages as pictures); everything else is small
-  const b: Body = post && path !== 'scan' ? ((await req.json().catch(() => null)) ?? {}) : {}
   if (post && path === 'setup') return setup(req, env, db, b)
   if (post && path === 'login/salt') return salt(db, b)
   if (post && path === 'login') return login(req, db, b)
+  if (post && path === 'pin') return pinIn(req, db, b)
   if (post && path === 'link/who') {
     const who = await linkHolder(db, b.token)
     const p = who ? (await worldOf(db)).recs.get('people')?.get(who) as Person | undefined : undefined
@@ -300,13 +383,23 @@ async function route(req: Request, env: ApiEnv, db: Db, url: URL, path: string):
   if (post && path === 'link/use') return useLink(req, db, b)
   if (post && path === 'logout') {
     if (session) await all(db, `DELETE FROM sessions WHERE id = ?`, session.sid)
-    return json({ ok: true }, 200, { 'Set-Cookie': cookie(req, '', 0) })
+    return json({ ok: true }, 200, { 'Set-Cookie': cookie(req, COOKIE, '', 0) })
+  }
+  // The sign-in page shows whose PIN it asks for: that person's picture, and no other file
+  if (!session && !post && path.startsWith('files/') && env.FILES) {
+    const p = await known(req, db)
+    if (req.method === 'GET' && p?.avatar === `photo:${path.slice(6)}`) return handleFiles(req, env.FILES, p.id, path.slice(6))
   }
   // From here on: only for someone signed in who may still sign in
   const x = session && ctxFor(await worldOf(db), session.me)
   if (!session || !x) return said('Нэвтэрнэ үү.', 401, { signedOut: true })
   if (post && path === 'invite') return invite(db, x, b)
-  if (post && path === 'password') return password(db, x, session.sid, b)
+  if (post && path === 'password') return password(req, db, x, session.sid, b)
+  if (post && path === 'pin/set') return setPin(req, db, x.me, session.sid, b)
+  if (post && path === 'pin/off') {
+    await all(db, `DELETE FROM devices WHERE id = ?`, await deviceId(req))
+    return json({ ok: true }, 200, { 'Set-Cookie': cookie(req, DEVICE, '', 0) })
+  }
   if (post && path === 'link/new') {
     if (!text(b.who) || !x.rec<Person>('people', b.who)?.account) return said('Хэрэглэгч олдсонгүй.', 404)
     if (!managesAccount(x.s, x.me, b.who)) return said('Танд энэ хэрэглэгчид нэвтрэх холбоос үүсгэх эрх алга.', 403)

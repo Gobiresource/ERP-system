@@ -5,6 +5,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProp
 import { ArrowLeft, ArrowRight, Download, FilePlus2, FileText, FileUp, Maximize2, RotateCw, Signature, StickyNote, Trash2, X } from 'lucide-react'
 import type { Draft } from '../../lib/types'
 import { actions, useApp } from '../../lib/store'
+import { here } from '../../lib/company'
 import { go } from '../../lib/router'
 import { flushSync } from 'react-dom'
 import { flip, gsap, reduced, settle, usePageEnter } from '../../lib/motion'
@@ -61,7 +62,7 @@ export default function Pdf({ from }: { from?: string }) {
   // Opened on a file: on a board (#docs-pdf-<board>-<card>), a document (#docs-pdf-doc-<id>) or one sent in Зурвас
   // (#docs-pdf-file-<id>)
   const [a, b] = from?.split('-') ?? []
-  const mine = s.drafts.filter(d => d.company === s.company && d.owner === s.me).sort((a, b) => b.updated.localeCompare(a.updated))
+  const mine = s.drafts.filter(d => d.owner === s.me).sort((a, b) => b.updated.localeCompare(a.updated))
   const view = docView(s)
   const doc = a === 'doc' ? s.docs.find(d => d.id === b && view.doc(d)) : undefined
   const sentIn = a === 'file' ? s.messages.find(m => m.files.some(f => f.id === b)) : undefined
@@ -69,7 +70,7 @@ export default function Pdf({ from }: { from?: string }) {
   const holder = a === 'file' && !sentIn ? mine.find(d => d.cards.some(c => c.file?.id === b)) : undefined
   const board = holder ?? mine.find(d => d.id === a)
   const card = board?.cards.find(c => (holder ? c.file?.id === b : c.id === b) && c.file)
-  const sent = sentIn?.files.find(f => f.id === b) ?? (a === 'file' && !holder && view.edit(s.company) ? s.scans.find(it => it.file.id === b)?.file : undefined)
+  const sent = sentIn?.files.find(f => f.id === b) ?? (a === 'file' && !holder && here(s).some(view.edit) ? s.scans.find(it => it.file.id === b)?.file : undefined)
   const onBoards = mine.flatMap(d => d.cards.filter(c => c.kind === 'file' && c.file && (c.file.type === 'application/pdf' || /\.pdf$/i.test(c.file.name))).map(c => ({ d, c })))
   const first = sources.current.get(pages[0]?.src ?? '')
   const fileName = `${base(card?.file?.name ?? sent?.name ?? doc?.name ?? first?.name ?? 'баримт')}.pdf`

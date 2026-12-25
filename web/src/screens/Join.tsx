@@ -1,11 +1,11 @@
 // Нууц үг үүсгэх: a sign-in link (server/api.ts) brings someone here, newly added or locked out. They make their own
-// password and are in at once; whoever comes in for the first time is welcomed, as at any first sign-in. Nobody else
-// learns the password, not even whoever sent the link (docs/decisions.md, 2026-11-16).
+// password and are in at once, as after any sign-in with one (lib/auth.ts, arrive). Nobody else learns the password, not
+// even whoever sent the link (docs/decisions.md, 2026-11-16).
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { KeyRound, LoaderCircle, TriangleAlert } from 'lucide-react'
 import '../styles/screens/login.css'
 import { isPhone, strongEnough } from '../lib/access'
-import { enter } from '../lib/auth'
+import { arrive } from '../lib/auth'
 import { joinRemote, linkWho, type Refusal } from '../lib/sync'
 import { short } from '../lib/format'
 import { Wallpaper } from '../shell/Wallpaper'
@@ -54,7 +54,7 @@ export default function Join({ token }: { token: string }) {
     }
     // The link is spent: it leaves the address, and the app opens as after any sign-in
     history.replaceState(null, '', location.pathname + location.search)
-    enter(r.me)
+    arrive(r)
   }
 
   const card = (body: ReactNode) => (

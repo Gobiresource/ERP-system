@@ -6,7 +6,7 @@ import { Sheet, useCloseSheet } from './Sheet'
 
 export type Errors = Record<string, string>
 
-export function FormSheet({ title, sub, submit, onSubmit, onClose, errors, children, wide, danger }: {
+export function FormSheet({ title, sub, submit, onSubmit, onClose, errors, children, wide, danger, busy }: {
   title: string
   sub?: string
   submit: string
@@ -18,15 +18,17 @@ export function FormSheet({ title, sub, submit, onSubmit, onClose, errors, child
   wide?: boolean
   /** The main button takes something away: red */
   danger?: boolean
+  /** Something of the form is still being made ready: it cannot be saved yet */
+  busy?: boolean
 }) {
   return (
     <Sheet label={title} onClose={onClose} closeButton={false} wide={wide}>
-      <FormBody title={title} sub={sub} submit={submit} onSubmit={onSubmit} errors={errors} danger={danger}>{children}</FormBody>
+      <FormBody title={title} sub={sub} submit={submit} onSubmit={onSubmit} errors={errors} danger={danger} busy={busy}>{children}</FormBody>
     </Sheet>
   )
 }
 
-function FormBody({ title, sub, submit, onSubmit, errors, children, danger }: { title: string; sub?: string; submit: string; onSubmit: () => boolean; errors: Errors; children: ReactNode; danger?: boolean }) {
+function FormBody({ title, sub, submit, onSubmit, errors, children, danger, busy }: { title: string; sub?: string; submit: string; onSubmit: () => boolean; errors: Errors; children: ReactNode; danger?: boolean; busy?: boolean }) {
   const close = useCloseSheet()
   const summary = useRef<HTMLDivElement>(null)
   const count = Object.keys(errors).length
@@ -52,7 +54,7 @@ function FormBody({ title, sub, submit, onSubmit, errors, children, danger }: { 
           <h2 className="mform__title">{title}</h2>
           {sub && <p className="mform__sub">{sub}</p>}
         </div>
-        <button type="submit" className={`btn ${danger ? 'btn--danger' : 'btn--accent'}`}>{submit}</button>
+        <button type="submit" className={`btn ${danger ? 'btn--danger' : 'btn--accent'}`} disabled={busy}>{submit}</button>
       </div>
       {count > 0 && (
         <div className="mform__errors" role="alert" tabIndex={-1} ref={summary}>

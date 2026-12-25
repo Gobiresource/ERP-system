@@ -16,11 +16,15 @@ import { toast } from './ui'
 /** The store of a browser that works alone, and apart from it the copies of a browser that works with a server */
 const storeName = () => (link.on ? 'erp-cache' : 'erp-files')
 let db: Promise<IDBDatabase> | null = null
+/** The emptying at the last sign-out, which an open store would hold back: opened again (a photo on the sign-in page) only after it */
+let emptied: Promise<unknown> = Promise.resolve()
 function open(again = true): Promise<IDBDatabase> {
-  db ??= new Promise((ok, fail) => {
+  db ??= emptied.then(() => new Promise((ok, fail) => {
     const r = indexedDB.open(storeName(), 1)
     r.onupgradeneeded = () => r.result.createObjectStore('files')
     r.onsuccess = () => {
+      // Emptied from another tab: let go of here, and opened afresh when next needed
+      r.result.onversionchange = () => { r.result.close(); db = null }
       if (r.result.objectStoreNames.contains('files') || !again) return ok(r.result)
       // A store left half made (it has no place for files): made afresh, once
       r.result.close()
@@ -28,7 +32,7 @@ function open(again = true): Promise<IDBDatabase> {
       gone.onsuccess = gone.onerror = () => { db = null; open(false).then(ok, fail) }
     }
     r.onerror = () => fail(r.error)
-  })
+  }))
   return db
 }
 
@@ -191,7 +195,10 @@ tell.out = () => {
   if (waiting().length) return
   const was = db
   db = null
-  void Promise.resolve(was).then(d => d?.close(), () => {}).then(() => indexedDB.deleteDatabase('erp-cache'))
+  emptied = Promise.resolve(was).then(d => d?.close(), () => {}).then(() => new Promise(done => {
+    const r = indexedDB.deleteDatabase('erp-cache')
+    r.onsuccess = r.onerror = done
+  }))
 }
 
 /** Saves a file to the device. A preview frame blocks downloads, so it says so instead of doing nothing. */

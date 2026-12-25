@@ -2,25 +2,24 @@
 import { useMemo, useRef, useState } from 'react'
 import { ArrowDown, ArrowUp, ChevronDown, CircleDot, Download, Network, Search, UserPlus, X } from 'lucide-react'
 import type { EmpStatus, Employee } from '../../lib/types'
-import { useApp } from '../../lib/store'
 import { go } from '../../lib/router'
 import { usePageEnter } from '../../lib/motion'
-import { ALERT_DAYS, CONTRACT, EMP_STATUS, EMP_STATUSES, current, dots, fileScore, fullName } from '../../lib/hr'
-import { hrView } from '../../lib/access'
+import { ALERT_DAYS, CONTRACT, EMP_STATUS, EMP_STATUSES, current, dots, fileScore, fullName, persons } from '../../lib/hr'
+import { coName } from '../../lib/company'
 import { collator, daysFromToday, short } from '../../lib/format'
 import { downloadCsv } from '../../lib/insights'
 import { PageHead } from '../../ui/PageHead'
 import { Empty } from '../../ui/bits'
 import { Menu, MenuItem, usePopover } from '../../ui/Popover'
-import { EmpAvatar, EmpStatusPill, HrNav } from '../Hr'
+import { CompanyPick } from '../../ui/Company'
+import { EmpAvatar, EmpStatusPill, HrNav, staffLine, useHr } from '../Hr'
 
 type StatusFilter = 'current' | 'all' | EmpStatus
 type SortKey = 'name' | 'hired' | 'contract' | 'files'
 const STATUS_LABEL = (f: StatusFilter) => (f === 'current' ? 'Одоо ажиллаж буй' : f === 'all' ? 'Бүх төлөв' : EMP_STATUS[f])
 
 export default function Employees() {
-  const s = useApp()
-  const hr = hrView(s)
+  const { app, s, hr, co, setCo, among } = useHr()
   const ref = useRef<HTMLDivElement>(null)
   usePageEnter(ref)
   const [q, setQ] = useState('')
@@ -51,18 +50,22 @@ export default function Employees() {
     })
   }, [hr, q, status, dept, sort, score])
 
-  const filtered = q !== '' || status !== 'current' || dept !== 'all'
-  const clear = () => { setQ(''); setStatus('current'); setDept('all') }
-  const staff = hr.employees.filter(current).length
+  const filtered = co !== '' || q !== '' || status !== 'current' || dept !== 'all'
+  const pickCo = (c: string) => { setCo(c); setDept('all') }
+  const clear = () => { pickCo(''); setQ(''); setStatus('current'); setDept('all') }
+  const staff = persons(hr.employees.filter(current)).length
+  const several = among.length > 1 && !co
 
   const exportCsv = () => downloadCsv('ajiltan.csv', [
-    ['Код', 'Ургийн овог', 'Эцэг/эхийн нэр', 'Нэр', 'Регистрийн дугаар', 'Хэлтэс', 'Албан тушаал', 'Төлөв', 'Ажилд орсон', 'Гэрээ', 'Гэрээ дуусах', 'Утас', 'Имэйл', 'Хувийн хэрэг'],
+    [...(several ? ['Компани'] : []), 'Код', 'Ургийн овог', 'Эцэг/эхийн нэр', 'Нэр', 'Регистрийн дугаар', 'Хэлтэс', 'Албан тушаал', 'Төлөв', 'Ажилд орсон', 'Гэрээ', 'Гэрээ дуусах', 'Утас', 'Имэйл', 'Хувийн хэрэг'],
     ...shown.map(e => {
       const f = score.get(e.id)!
-      return [e.code, e.clan ?? '', e.family, e.given, e.regNo, hr.dept(e.dept)?.name ?? '', hr.position(e.position)?.name ?? '', EMP_STATUS[e.status],
+      return [...(several ? [coName(s, e.company) ?? ''] : []), e.code, e.clan ?? '', e.family, e.given, e.regNo, hr.dept(e.dept)?.name ?? '', hr.position(e.position)?.name ?? '', EMP_STATUS[e.status],
         dots(e.hired), CONTRACT[e.contract.kind], e.contract.end ? dots(e.contract.end) : '', e.phone, e.email ?? '', `${f.done}/${f.total}`]
     }),
   ])
+
+  const once = persons(shown).length
 
   const head = (key: SortKey, label: string, className = '') => (
     <th scope="col" className={className} aria-sort={sort.key === key ? (sort.dir === 1 ? 'ascending' : 'descending') : undefined}>
@@ -78,7 +81,7 @@ export default function Employees() {
       <HrNav at="employees" />
       <PageHead
         title="Ажилтан"
-        sub={hr.access.hr === 'all' ? `Энэ компанид ${staff} ажилтан ажиллаж байна.` : `Таны хариуцсан ${hr.employees.filter(e => current(e) && e.user !== s.me).length} ажилтан.`}
+        sub={hr.access.hr === 'all' ? staffLine(app, s, staff) : `Таны хариуцсан ${hr.employees.filter(e => current(e) && e.user !== s.me).length} ажилтан.`}
         actions={
           <>
             <button type="button" className="btn btn--glass" onClick={exportCsv}><Download className="ico" />Excel-ээр татах</button>
@@ -89,6 +92,7 @@ export default function Employees() {
 
       <div className="tk-bar glass" role="search" aria-label="Ажилтан шүүх" data-enter>
         <div className="tk-bar__chips">
+          <CompanyPick value={co} onChange={pickCo} among={among} />
           <button ref={statusPop.anchor} type="button" className={`tk-chip${status !== 'current' ? ' is-on' : ''}`} aria-haspopup="menu" aria-expanded={statusPop.open} onClick={statusPop.toggle}>
             <CircleDot className="ico" />
             {STATUS_LABEL(status)}
@@ -123,7 +127,9 @@ export default function Employees() {
       <Menu state={deptPop} label="Хэлтсээр шүүх" placement="bottom-start">
         <MenuItem checked={dept === 'all'} onSelect={() => { deptPop.close(); setDept('all') }}>Бүх хэлтэс</MenuItem>
         {hr.departments.map(d => (
-          <MenuItem key={d.id} checked={dept === d.id} onSelect={() => { deptPop.close(); setDept(d.id) }}>{d.name}</MenuItem>
+          <MenuItem key={d.id} checked={dept === d.id} onSelect={() => { deptPop.close(); setDept(d.id) }}>
+            <span className="row" style={{ gap: 10 }}>{d.name}{several && <small className="muted">{coName(s, d.company)}</small>}</span>
+          </MenuItem>
         ))}
       </Menu>
 
@@ -144,7 +150,7 @@ export default function Employees() {
           <div className="card__head">
             <div>
               <h2 className="card__title" id="et-t">Жагсаалт</h2>
-              <p className="card__sub">{shown.length} ажилтан</p>
+              <p className="card__sub">{once === shown.length ? `${once} ажилтан` : `${once} ажилтан, ${shown.length} бүртгэл`}</p>
             </div>
           </div>
           <div className="etable-wrap">
@@ -173,7 +179,7 @@ export default function Employees() {
                           <EmpAvatar e={e} size="sm" />
                           <span>
                             <a href={`#hr-${e.id}`}>{short(e)}</a>
-                            <small>{e.code}<span className="show-sm">, {pos}</span></small>
+                            <small>{[e.code, coName(s, e.company)].filter(Boolean).join(', ')}<span className="show-sm">, {pos}</span></small>
                             <span className="show-sm"><EmpStatusPill status={e.status} /></span>
                           </span>
                         </span>

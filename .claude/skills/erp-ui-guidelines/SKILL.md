@@ -1,6 +1,6 @@
 ---
 name: erp-ui-guidelines
-description: House rules for designing, building and reviewing every ERP screen and component - page layout, tables and lists, forms and validation, notifications and dialogs, empty/loading/status states, navigation with the company (ХХК) switcher, Mongolian UI text, accessibility (WCAG 2.2 AA) and Ant Design theming. Use whenever creating or changing any ERP UI, writing UI copy, or reviewing a screen. Distilled from NN/g, IBM Carbon, Shopify Polaris, GOV.UK Design System, W3C WCAG 2.2 and Apple HIG.
+description: House rules for designing, building and reviewing every ERP screen and component - page layout, tables and lists, forms and validation, notifications and dialogs, empty/loading/status states, the work of all one's companies (ХХК) in one place, Mongolian UI text, accessibility (WCAG 2.2 AA) and Ant Design theming. Use whenever creating or changing any ERP UI, writing UI copy, or reviewing a screen. Distilled from NN/g, IBM Carbon, Shopify Polaris, GOV.UK Design System, W3C WCAG 2.2 and Apple HIG.
 ---
 
 # ERP-ийн UI дүрэм
@@ -23,7 +23,7 @@ NN/g, IBM Carbon, Shopify Polaris, GOV.UK Design System, W3C WCAG 2.2, Apple HIG
 
 ## Суурь зарчим: NN/g-ийн 10 зарчим ERP дээр
 
-1. **Төлөв харагдана.** Үйлдэл бүр 100 ms дотор хариу өгнө. Удаан ажилд явц харагдана. Хэрэглэгч одоо аль ХХК-д ажиллаж байгаа нь толгой хэсэгт үргэлж харагдана. Бичлэг бүр төлөвтэй (Ноорог, Хүлээгдэж буй, Батлагдсан).
+1. **Төлөв харагдана.** Үйлдэл бүр 100 ms дотор хариу өгнө. Удаан ажилд явц харагдана. Хэд хэдэн ХХК-д ажилладаг хүнд бичлэг аль ХХК-ийнх болохоо хэлнэ. Бичлэг бүр төлөвтэй (Ноорог, Хүлээгдэж буй, Батлагдсан).
 2. **Хэрэглэгчийн хэлээр.** Компанийн өөрийн нэр томьёог хэрэглэнэ. Талбаруудыг ажилчдын мэддэг цаасан маягтын дарааллаар байрлуулна.
 3. **Хяналт хэрэглэгчийн гарт.** "Болих", "Буцах" үргэлж байна. Буцааж болох үйлдэлд "Буцаах" санал болгоно. Урт формын ноорог хадгалагдана.
 4. **Нэгэн хэвийн.** Нэг төрлийн ажил нэг загвартай. Ижил үйлдэл ижил үгтэй, ижил байрлалтай.
@@ -47,7 +47,7 @@ NN/g, IBM Carbon, Shopify Polaris, GOV.UK Design System, W3C WCAG 2.2, Apple HIG
 - **Устгах.** Бага нөлөөтэй, буцааж болох үйлдэлд батлуулахгүй, харин "Буцаах" санал болгоно. Дунд нөлөөтэйд батлуулах цонх гаргана. Их нөлөөтэйд (ХХК, олон бичлэг) нэрийг нь бичүүлж батлуулна (Carbon).
 - **Жижиг тоо.** Нэг ХХК 10–25 ажилтантай тул сар бүрийн тоо ихэвчлэн 0–2 байдаг. Ийм тоог графикаар биш, нийт тоо ба нэрсийн жагсаалтаар харуулна. Хэрэглэгч ийм графикийг "ямар ч утга алга" гэсэн (2026-10-29).
 - **Горим.** Үндсэн горим нь цайвар. Бараан горим зөвхөн хүн өөрөө сонгосон үед идэвхжинэ: төхөөрөмж, хөтчийн харанхуй тохиргоог дагахгүй, «Автомат» сонголт байхгүй (хэрэглэгчийн шийдвэр, 2026-11-15). Дэлгэцийг эхлээд цайвар горимд зохиож, дараа нь бараан горимд шалгана.
-- **ХХК солих.** Одоогийн ХХК-ийн нэр толгой хэсгийн зүүн талд үргэлж харагдана. Шилжилт цэснээс тодорхой сонгосны дараа л хийгдэнэ. Хадгалаагүй өөрчлөлт байвал анхааруулна. Шилжсэний дараа "ХХК Б руу шилжлээ" гэж мэдэгдэнэ (GOV.UK, Carbon, WCAG 3.2.2).
+- **ХХК солихгүй** (хэрэглэгчийн шийдвэр, 2026-12-25). Хүн ажилладаг бүх ХХК-ийнхаа зүйлсийг нэг дор харна, «одоогийн ХХК» гэж байхгүй. Хэд хэдэн ХХК-д ажилладаг хүнд мөр, карт аль ХХК-ийнх болохоо хэлж (`CompanyTag`), жагсаалтын дээр «Бүх компани» шүүлтүүр (`CompanyPick`), маягтад «Компани» талбар (`CompanyField`) байна. Ганц ХХК-д ажилладаг хүнд эдгээр гарахгүй. Дэлгэрэнгүй: repo-гийн `CLAUDE.md`, «Бүх ХХК нэг дор».
 
 ## Эхлэлийн тоон утгууд
 

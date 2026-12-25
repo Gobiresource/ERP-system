@@ -3,6 +3,7 @@ import { ChevronRight, Clock, Mail, MessageSquare, PartyPopper } from 'lucide-re
 import '../styles/screens/team.css'
 import type { Presence } from '../lib/types'
 import { actions, scoped, useApp } from '../lib/store'
+import { coNames } from '../lib/company'
 import { close, open } from '../lib/ui'
 import { go } from '../lib/router'
 import { demoFocusHours, localTime, teamHue, thisWeek, workload } from '../lib/derive'
@@ -19,6 +20,7 @@ export function PersonDrawer({ id }: { id: string }) {
   const me = p.id === s.me
   const load = workload(p, sc.tasks)
   const where = localTime(p)
+  const companies = coNames(s, p)
   // This week runs from Monday, by the local date of each session; my sessions only
   const focusHours = me ? sc.focusLog.filter(f => thisWeek(ymd(new Date(f.at)))).reduce((n, f) => n + f.minutes, 0) / 60 : demoFocusHours(p)
   const tasks = sc.tasks.filter(t => t.assignees.includes(p.id) && t.status !== 'done').sort((a, b) => a.due.localeCompare(b.due))
@@ -57,6 +59,7 @@ export function PersonDrawer({ id }: { id: string }) {
         )}
 
         <dl className="meta">
+          {companies && <div><dt>Компани</dt><dd><span>{companies}</span></dd></div>}
           {p.email && (
             <div>
               <dt>Имэйл</dt>

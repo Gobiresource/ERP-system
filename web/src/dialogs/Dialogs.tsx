@@ -34,7 +34,7 @@ export function Dialogs() {
     case 'milestone': return <MilestoneForm key={dialog.id ?? 'new'} project={dialog.project} id={dialog.id} />
     case 'event': return <EventDrawer key={dialog.id} id={dialog.id} />
     case 'newEvent': return <NewEvent defaults={dialog.defaults} />
-    case 'dept': return <DeptForm id={dialog.id} />
+    case 'dept': return <DeptForm id={dialog.id} company={dialog.company} />
     case 'position': return <PositionForm id={dialog.id} dept={dialog.dept} />
     case 'doc': return <DocSheet key={dialog.id} id={dialog.id} />
     case 'docAdd': return <DocAdd company={dialog.company} />
@@ -54,10 +54,10 @@ export function Dialogs() {
     case 'contractRegister': return <ContractRegister key={dialog.id} id={dialog.id} />
     case 'contractAsk': return <ContractAsk key={dialog.id} id={dialog.id} />
     case 'contractPdf': return <ContractPdf key={dialog.id} id={dialog.id} />
-    case 'processRoles': return <ProcessRoles />
+    case 'processRoles': return <ProcessRoles company={dialog.company} />
     case 'reportReturn': return <ReportReturn key={dialog.id} id={dialog.id} />
     case 'reportPdf': return <ReportPdf key={dialog.id} id={dialog.id} />
-    case 'kpiRules': return <KpiRules />
+    case 'kpiRules': return <KpiRules company={dialog.company} />
     case 'scanSplit': return <ScanSplit key={dialog.id} id={dialog.id} ai={dialog.ai} />
     case 'password': return <PasswordReset key={dialog.id} id={dialog.id} />
     case 'signinLink': return <SigninLink key={dialog.url} id={dialog.id} url={dialog.url} />

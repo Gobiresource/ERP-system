@@ -1,11 +1,14 @@
 // Human resources (Хүний нөөц): overview, employees, one employee, the employee form, attendance from Timely, and
 // structure with headcount.
-// Built from the HR plan the user brought (docs/decisions.md, 2026-10-29). One ХХК at a time, like the rest of the app.
+// Built from the HR plan the user brought (docs/decisions.md, 2026-10-29). Every ХХК whose records the person keeps, together, or one
+// picked on the page.
+import { useState } from 'react'
 import '../styles/screens/hr.css'
-import type { EmpStatus, Employee } from '../lib/types'
+import type { EmpStatus, Employee, State } from '../lib/types'
 import { useApp } from '../lib/store'
 import { EMP_STATUS } from '../lib/hr'
-import { accessOf } from '../lib/access'
+import { accessOf, anyAccess, hrCompanies, hrView } from '../lib/access'
+import { coName, here, within } from '../lib/company'
 import { Avatar, NoAccess } from '../ui/bits'
 import { SubNav } from '../ui/SubNav'
 import Overview from './hr/Overview'
@@ -17,7 +20,7 @@ import Attendance, { AttendanceOne } from './hr/Attendance'
 
 export default function Hr({ id }: { id?: string }) {
   const s = useApp()
-  const a = accessOf(s, s.me, s.company)
+  const a = anyAccess(s)
   // Each page within the person's right: records, all of them for the structure, editing, and attendance apart
   const att = a.attendance !== 'none'
   if (id === 'attendance' || (!id && a.hr === 'none' && att)) return att ? <Attendance /> : <NoAccess />
@@ -27,16 +30,32 @@ export default function Hr({ id }: { id?: string }) {
   if (id === 'employees') return <Employees />
   if (id === 'structure') return a.hr === 'all' ? <Structure /> : <NoAccess />
   if (id === 'new') return a.hrEdit ? <EmployeeForm /> : <NoAccess />
-  if (id.endsWith('-edit')) return a.hrEdit ? <EmployeeForm id={id.slice(0, -5)} /> : <NoAccess />
+  if (id.endsWith('-edit')) {
+    const e = s.employees.find(x => x.id === id.slice(0, -5))
+    return (e ? accessOf(s, s.me, e.company) : a).hrEdit ? <EmployeeForm id={id.slice(0, -5)} /> : <NoAccess />
+  }
   return <EmployeePage id={id} />
+}
+
+/** The records a page shows, of every ХХК whose Хүний нөөц the person may open or of the one picked on it (CompanyPick) */
+export function useHr(whole = false) {
+  const app = useApp()
+  const among = hrCompanies(app, whole)
+  const [co, setCo] = useState('')
+  const s = within(app, co || among)
+  return { app, s, hr: hrView(s), co, setCo, among }
+}
+/** «7 компанид 40 ажилтан ажиллаж байна.», or the ХХК shown by its name, for someone who works in several */
+export function staffLine(app: State, s: State, n: number) {
+  const name = coName(app, s.company)
+  return `${here(s).length > 1 ? `${here(s).length} компанид ` : name ? `${name}: ` : ''}${n} ажилтан ажиллаж байна.`
 }
 
 const TABS = [['', 'Тойм'], ['employees', 'Ажилтан'], ['attendance', 'Ирц'], ['structure', 'Бүтэц, орон тоо']] as const
 
 /** The HR pages within the person's rights, above each page title */
 export function HrNav({ at }: { at: (typeof TABS)[number][0] }) {
-  const s = useApp()
-  const a = accessOf(s, s.me, s.company)
+  const a = anyAccess(useApp())
   const tabs = TABS.filter(([k]) => (k === 'attendance' ? a.attendance !== 'none' : k === 'structure' ? a.hr === 'all' : a.hr !== 'none'))
   return tabs.length > 1 ? <SubNav label="Хүний нөөц" base="hr" tabs={tabs} at={at} /> : null
 }
