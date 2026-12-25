@@ -1,5 +1,6 @@
 // Human resources: labels, the registration number (РД), and the numbers the HR screens show.
 import type { ContractKind, DocType, EmpStatus, Employee, FileItem, Hue, Id, MoveKind, State } from './types.ts'
+import { here } from './company.ts'
 import { daysFromToday, parse, today } from './format.ts'
 
 export const EMP_STATUS: Record<EmpStatus, string> = {
@@ -67,9 +68,13 @@ export function fileState(item: FileItem | undefined): { state: FileState; days?
   return { state: days < 0 ? 'expired' : days <= ALERT_DAYS ? 'soon' : 'ok', days }
 }
 
+/** Each person once: someone who works in two ХХК has a record in both, known by their sign-in or registration number */
+export const persons = (staff: Employee[]) =>
+  staff.filter((e, i) => !staff.slice(0, i).some(x => (!!e.user && x.user === e.user) || (!!e.regNo && x.regNo === e.regNo)))
+
 /** Required documents in place (and not expired) out of all required ones: "9 / 12" */
 export function fileScore(e: Employee, types: DocType[]) {
-  const req = types.filter(t => t.required)
+  const req = types.filter(t => t.required && t.company === e.company)
   const done = req.filter(t => {
     const st = fileState(e.files.find(f => f.type === t.id)).state
     return st === 'ok' || st === 'soon'
@@ -112,7 +117,7 @@ export function nextCode(prefix: string, employees: Employee[]) {
   return `${prefix}-${String(n).padStart(3, '0')}`
 }
 
-/** HR data of the current ХХК, plus lookups. Cached per state object, like scoped(). */
+/** HR data of the person's ХХК, plus lookups. Cached per state object, like scoped(). */
 export interface HrScoped {
   employees: Employee[]
   departments: State['departments']
@@ -128,15 +133,15 @@ const cache = new WeakMap<State, HrScoped>()
 export function hrScoped(s: State): HrScoped {
   let v = cache.get(s)
   if (!v) {
-    const c = s.company
-    const departments = s.departments.filter(d => d.company === c)
-    const positions = s.positions.filter(p => p.company === c)
-    const employees = s.employees.filter(e => e.company === c)
+    const mine = here(s)
+    const departments = s.departments.filter(d => mine.includes(d.company))
+    const positions = s.positions.filter(p => mine.includes(p.company))
+    const employees = s.employees.filter(e => mine.includes(e.company))
     const filled = new Map<Id, number>()
     for (const e of employees) if (current(e)) filled.set(e.position, (filled.get(e.position) ?? 0) + 1)
     v = {
       employees, departments, positions, filled,
-      docTypes: s.docTypes.filter(t => t.company === c),
+      docTypes: s.docTypes.filter(t => mine.includes(t.company)),
       dept: id => departments.find(d => d.id === id),
       position: id => positions.find(p => p.id === id),
       employee: id => employees.find(e => e.id === id),

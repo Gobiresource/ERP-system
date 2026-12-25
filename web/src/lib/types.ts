@@ -11,6 +11,8 @@ export interface Company {
   hue: Hue
   /** Short code, the start of employee codes, e.g. "ГР" */
   code: string
+  /** The file of its logo (lib/files.ts); without one, a coloured mark with its letters stands for it (ui/Company.tsx) */
+  logo?: Id
 }
 
 export type Presence = 'online' | 'focus' | 'meeting' | 'away'
@@ -43,11 +45,11 @@ export type Scope = 'none' | 'team' | 'all'
 
 /** What a person may see and do in one ХХК besides their own work, which everyone sees */
 export interface Access {
-  /** Users and their rights (Удирдлага) */
+  /** Any user's rights (Удирдлага), and the ХХК's own settings */
   admin: boolean
   /** Хүний нөөц: the employees' records */
   hr: Scope
-  /** Adds and edits employees, departments and positions */
+  /** Adds and edits employees, departments and positions; for everyone's records, gives access too (access.ts grants) */
   hrEdit: boolean
   /** Ирц */
   attendance: Scope
@@ -705,7 +707,10 @@ export interface Lesson {
 export interface State {
   version: 1
   me: Id
+  /** The person's main ХХК, the first they belong to: where something new goes unless another is chosen (lib/company.ts) */
   company: Id
+  /** Only on a view narrowed to these ХХК (lib/company.ts within); never kept */
+  only?: Id[]
   companies: Company[]
   people: Person[]
   projects: Project[]

@@ -2,15 +2,22 @@
 import { useState } from 'react'
 import { Trash2 } from 'lucide-react'
 import { actions, useApp } from '../lib/store'
+import { coName, here } from '../lib/company'
 import { close, toast } from '../lib/ui'
 import { current } from '../lib/hr'
-import { hrView } from '../lib/access'
+import { accessOf, hrView } from '../lib/access'
 import { collator, short } from '../lib/format'
 import { Field, FormSheet, fieldAria, type Errors } from '../ui/FormSheet'
+import { CompanyField } from '../ui/Company'
 
-export function DeptForm({ id }: { id?: string }) {
-  const hr = hrView(useApp())
+export function DeptForm({ id, company }: { id?: string; company?: string }) {
+  const s = useApp()
+  const hr = hrView(s)
   const d = id ? hr.dept(id) : undefined
+  // A new one goes into one of the ХХК whose records the person keeps
+  const kept = here(s).filter(c => accessOf(s, s.me, c).hrEdit)
+  const [co, setCo] = useState(d?.company ?? company ?? kept[0] ?? s.company)
+  const others = hr.departments.filter(x => x.id !== id && x.company === co)
   const [f, setF] = useState({ name: d?.name ?? '', code: d?.code ?? '', head: d?.head ?? '' })
   const staff = d ? hr.employees.filter(e => e.dept === d.id && current(e)).sort((a, b) => collator.compare(a.given, b.given)) : []
   const [errors, setErrors] = useState<Errors>({})
@@ -24,19 +31,20 @@ export function DeptForm({ id }: { id?: string }) {
     const name = f.name.trim()
     const code = f.code.trim().toUpperCase()
     if (!name) e['df-name'] = 'Хэлтсийн нэрийг бичнэ үү.'
-    else if (hr.departments.some(x => x.id !== id && x.name === name)) e['df-name'] = 'Ийм нэртэй хэлтэс бүртгэлтэй байна.'
+    else if (others.some(x => x.name === name)) e['df-name'] = 'Ийм нэртэй хэлтэс бүртгэлтэй байна.'
     if (!code) e['df-code'] = 'Товч кодыг бичнэ үү.'
-    else if (hr.departments.some(x => x.id !== id && x.code === code)) e['df-code'] = 'Ийм кодтой хэлтэс бүртгэлтэй байна.'
+    else if (others.some(x => x.code === code)) e['df-code'] = 'Ийм кодтой хэлтэс бүртгэлтэй байна.'
     setErrors(e)
     if (Object.keys(e).length) return false
     if (d) actions.updateDept(d.id, { name, code, head: f.head || undefined })
-    else actions.addDept({ name, code })
+    else actions.addDept({ name, code, company: co })
     toast(d ? 'Өөрчлөлт хадгалагдлаа.' : 'Хэлтэс нэмэгдлээ.')
     return true
   }
 
   return (
     <FormSheet title={d ? 'Хэлтэс засах' : 'Хэлтэс нэмэх'} submit={d ? 'Хадгалах' : 'Нэмэх'} onSubmit={submit} onClose={close} errors={errors}>
+      {!d && <CompanyField id="df-company" value={co} among={kept} onChange={id => { setCo(id); setErrors({}) }} wide />}
       <Field id="df-name" label="Нэр" error={errors['df-name']} wide>
         <input {...fieldAria('df-name', errors['df-name'])} value={f.name} onChange={set('name')} data-autofocus />
       </Field>
@@ -56,12 +64,16 @@ export function DeptForm({ id }: { id?: string }) {
 }
 
 export function PositionForm({ id, dept }: { id?: string; dept?: string }) {
-  const hr = hrView(useApp())
+  const s = useApp()
+  const hr = hrView(s)
   const p = id ? hr.position(id) : undefined
+  // A position stays in its ХХК, as the people who hold it do
+  const home = p?.company ?? hr.dept(dept ?? '')?.company
+  const departments = hr.departments.filter(d => (home ? d.company === home : accessOf(s, s.me, d.company).hrEdit))
   const taken = p ? hr.filled.get(p.id) ?? 0 : 0
   // Someone who left keeps it on their record, so it stays
   const held = !!p && hr.all.some(e => e.position === p.id)
-  const [f, setF] = useState({ name: p?.name ?? '', quota: String(p?.quota ?? 1), dept: p?.dept ?? dept ?? hr.departments[0]?.id ?? '' })
+  const [f, setF] = useState({ name: p?.name ?? '', quota: String(p?.quota ?? 1), dept: p?.dept ?? dept ?? departments[0]?.id ?? '' })
   const [errors, setErrors] = useState<Errors>({})
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => {
     setF({ ...f, [k]: e.target.value })
@@ -95,7 +107,7 @@ export function PositionForm({ id, dept }: { id?: string; dept?: string }) {
       </Field>
       <Field id="pf-dept" label="Хэлтэс">
         <select id="pf-dept" value={f.dept} onChange={set('dept')}>
-          {hr.departments.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
+          {departments.map(d => <option key={d.id} value={d.id}>{[d.name, !home && coName(s, d.company)].filter(Boolean).join(', ')}</option>)}
         </select>
       </Field>
       <Field id="pf-quota" label="Орон тоо" error={errors['pf-quota']} hint={p ? `Одоо ${taken} хүн ажиллаж байна` : undefined}>

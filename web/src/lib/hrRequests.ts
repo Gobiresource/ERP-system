@@ -106,12 +106,12 @@ export function workDays(from: string, to: string) {
   return n
 }
 
-/** Who of the ХХК is on leave each day (YYYY-MM-DD), for Календарь: leaves whose order the director has signed */
-export function awayByDay(s: Pick<State, 'hrRequests'>, company: Id) {
+/** Who of these ХХК is on leave each day (YYYY-MM-DD), for Календарь: leaves whose order the director has signed */
+export function awayByDay(s: Pick<State, 'hrRequests'>, companies: Id[]) {
   const m = new Map<string, Id[]>()
   for (const r of s.hrRequests) {
-    if (r.kind !== 'leave' || r.company !== company || !r.order || r.status === 'canceled') continue
-    for (let d = parse(r.from); ymd(d) <= r.to; d = addDays(d, 1)) m.set(ymd(d), [...(m.get(ymd(d)) ?? []), r.by])
+    if (r.kind !== 'leave' || !companies.includes(r.company) || !r.order || r.status === 'canceled') continue
+    for (let d = parse(r.from); ymd(d) <= r.to; d = addDays(d, 1)) m.set(ymd(d), [...new Set([...(m.get(ymd(d)) ?? []), r.by])])
   }
   return m
 }

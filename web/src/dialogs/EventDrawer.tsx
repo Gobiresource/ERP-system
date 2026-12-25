@@ -3,12 +3,14 @@ import { CalendarClock, Folder, MapPin, Trash } from 'lucide-react'
 import '../styles/screens/calendar.css'
 import '../styles/screens/team.css'
 import { actions, scoped, useApp } from '../lib/store'
+import { coName } from '../lib/company'
 import { close, open, toast } from '../lib/ui'
 import { go } from '../lib/router'
 import { eventEnd } from '../lib/derive'
 import { dueLabel, duration, hm, parse, short } from '../lib/format'
 import { Sheet, useCloseSheet } from '../ui/Sheet'
 import { Avatar, KIND, KIND_HUE, KIND_ICON, PRESENCE, eventHue } from '../ui/bits'
+import { CompanyTag } from '../ui/Company'
 
 export function EventDrawer({ id }: { id: string }) {
   return (
@@ -65,6 +67,7 @@ function Body({ id }: { id: string }) {
             {p ? <button type="button" className="ov__lead" onClick={() => { close(); go('projects', p.id) }}><span>{p.name}</span></button> : <span>Төсөлгүй</span>}
           </dd>
         </div>
+        {coName(s, e.company) && <div><dt>Компани</dt><dd><CompanyTag id={e.company} /></dd></div>}
       </dl>
       <section className="block" aria-labelledby="ep-people">
         <header><h3 id="ep-people">Оролцогчид</h3><span className="badge tnum">{people.length}</span></header>

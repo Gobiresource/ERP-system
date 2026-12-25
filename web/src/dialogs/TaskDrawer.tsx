@@ -4,6 +4,7 @@ import { Calendar, Clock, Folder, RotateCcw, Trash, User } from 'lucide-react'
 import '../styles/screens/tasks.css'
 import type { TaskStatus } from '../lib/types'
 import { actions, pickable, scoped, useApp } from '../lib/store'
+import { coName } from '../lib/company'
 import { close, open, toast } from '../lib/ui'
 import { go } from '../lib/router'
 import { UNSEEN, ago, collator, dateDots, daysFromToday, dueLabel, monthDayDots, parse, short } from '../lib/format'
@@ -11,6 +12,7 @@ import { Sheet, useCloseSheet } from '../ui/Sheet'
 import { Seg } from '../ui/Seg'
 import { Avatar, Prio, ProjectChip, STATUS, STATUSES } from '../ui/bits'
 import { PeoplePick } from '../ui/PeoplePick'
+import { CompanyTag } from '../ui/Company'
 import { mayChange, moveToTop } from '../screens/tasks/TaskCard'
 
 /** "Маргааш (10.30)" near today, otherwise "2026.11.19" */
@@ -42,7 +44,7 @@ function Body({ id }: { id: string }) {
   /** One of the people responsible: only they change the task (TaskCard.mayChange); the others look and comment */
   const can = mayChange(t, s.me)
   const who = t.assignees.map(x => sc.person(x)).filter(x => x !== undefined)
-  // The task's own ХХК: it may not be the one I am working in now
+  // Its ХХК never changes, so only the people of that one can be responsible
   const people = s.people.filter(x => x.companies.includes(t.company) && pickable(x, t.assignees)).sort((a, b) => collator.compare(a.given, b.given))
   const toggleWho = (x: string) => actions.updateTask(t.id, { assignees: t.assignees.includes(x) ? t.assignees.filter(y => y !== x) : [...t.assignees, x] })
   const late = t.status !== 'done' && daysFromToday(t.due) < 0
@@ -109,6 +111,7 @@ function Body({ id }: { id: string }) {
             {p ? <button type="button" onClick={() => { close(); go('projects', p.id) }}>{p.name}</button> : <span>Төсөлгүй</span>}
           </dd>
         </div>
+        {coName(s, t.company) && <div><dt>Компани</dt><dd><CompanyTag id={t.company} /></dd></div>}
         <div>
           <dt>Төлөвлөсөн цаг</dt>
           <dd><Clock className="ico" /><span className="tnum">{t.estimate} цаг</span></dd>

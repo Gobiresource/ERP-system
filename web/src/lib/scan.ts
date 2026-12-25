@@ -4,6 +4,8 @@
 // is set, the office says what a paper is, and where a stack splits, by hand (docs/decisions.md, 2026-10-30).
 import type { BoardFile, ContractType, Id, ScanFields, ScanItem, ScanReading } from './types'
 import { actions, getState } from './store'
+import { here } from './company'
+import { docView } from './access'
 import { getFile, putFile } from './files'
 import { drawPage, imagesToPdf, joinPdfs, pickPages, viewPdf } from './pdf'
 import { paperPdf, type PaperLine } from './paper'
@@ -20,6 +22,12 @@ const SIZE = 1800
 /** Smaller pages to tell where the papers of a stack begin, so many at a time */
 const SMALL = 768
 const CHUNK = 16
+
+/** Whose folder a paper goes to until AI or the office says: the first ХХК whose documents the person files */
+function folder(): Id {
+  const s = getState()
+  return here(s).find(c => docView(s).edit(c)) ?? s.company
+}
 
 export interface AiState { ready: boolean; model?: string }
 
@@ -99,7 +107,7 @@ export async function addFiles(files: File[], ready: boolean, progress?: (done: 
     await putFile(id, f)
     const { thumb, pages } = await thumbOf(id, f, f.name)
     const file: BoardFile = { id, name: f.name, type: f.type || 'application/pdf', size: f.size, pages }
-    const to: ScanFields = { company: s.company, kind: 'contract', title: f.name.replace(/\.[^.]+$/, ''), number: '', date: '', party: '', amount: '' }
+    const to: ScanFields = { company: folder(), kind: 'contract', title: f.name.replace(/\.[^.]+$/, ''), number: '', date: '', party: '', amount: '' }
     actions.addScans([{ id: cid(), file, thumb, by: s.me, added: new Date().toISOString(), state: ready ? 'waiting' : 'manual', mapped: (pages ?? 1) < 2, to }])
     if (ready) pump()
   }
@@ -379,7 +387,7 @@ export async function addSamples() {
     small.height = 360
     small.getContext('2d')!.drawImage(page, 0, 0, small.width, small.height)
     await putFile(`${id}-t`, await jpeg(small, 0.7))
-    const to = fieldsOf(x.reading, { company: s.company, kind: 'contract', title: '', number: '', date: '', party: '', amount: '' })
+    const to = fieldsOf(x.reading, { company: folder(), kind: 'contract', title: '', number: '', date: '', party: '', amount: '' })
     items.push({ id: cid(), file: { id, name: x.name, type: 'image/jpeg', size: blob.size, pages: 1 }, thumb: `${id}-t`, by: s.me, added: new Date().toISOString(), state: 'read', sample: true, mapped: true, reading: x.reading, to })
   }
   items.push(await sampleStack())
@@ -448,6 +456,6 @@ async function sampleStack(): Promise<ScanItem> {
   return {
     id: cid(), file: { id, name, type: 'application/pdf', size: file.size, pages: pics.length }, thumb, by: s.me, added: new Date().toISOString(),
     state: 'manual', sample: true, mapped: true, suggest: { starts, blank, readings: papers.map(x => x.reading) },
-    to: { company: s.company, kind: 'contract', title: 'scan_batch_0420', number: '', date: '', party: '', amount: '' },
+    to: { company: folder(), kind: 'contract', title: 'scan_batch_0420', number: '', date: '', party: '', amount: '' },
   }
 }

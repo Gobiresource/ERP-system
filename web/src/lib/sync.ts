@@ -8,8 +8,15 @@ import { DEMO } from './demo'
 import { Mirror, type Answer, type Change } from './merge'
 import type { Id, Person, State } from './types'
 
-/** What the server said of itself when the page opened: whether it is there, set up, and wants a code to be set up */
-export const link = { on: false, started: false, code: false }
+/** Whose PIN opens this browser (server/api.ts), as much of them as the sign-in page shows */
+export type Known = Pick<Person, 'id' | 'given' | 'family' | 'avatar' | 'hue'>
+const knownOf = ({ id, given, family, avatar, hue }: Person): Known => ({ id, given, family, avatar, hue })
+
+/**
+ * What the server said of itself when the page opened: whether it is there, set up, and wants a code to be set up, and
+ * whoever made a PIN in this browser last
+ */
+export const link = { on: false, started: false, code: false, known: null as Known | null }
 
 /** The store's side (lib/store.ts hands these over, so that neither file needs the other to load first) */
 interface Store { get(): State; adopt(next: State): void; empty(): void }
@@ -150,7 +157,7 @@ export async function boot(): Promise<{ mode: 'server' | 'local' | 'down'; me: I
   const marked = 'server' in document.documentElement.dataset
   const j = await fetch('/api/state', { signal: AbortSignal.timeout(10_000) }).then(r => (r.ok ? r.json() : null)).catch(() => null)
   if (!j?.server) return { mode: marked ? 'down' : 'local', me: null }
-  Object.assign(link, { on: true, started: !!j.started, code: !!j.code })
+  Object.assign(link, { on: true, started: !!j.started, code: !!j.code, known: j.known ?? null })
   store.empty()
   if (j.me && !(await load())) return { mode: 'down', me: null }
   addEventListener('pointerdown', () => (lastInput = Date.now()), { passive: true, capture: true })
@@ -164,21 +171,66 @@ export async function boot(): Promise<{ mode: 'server' | 'local' | 'down'; me: I
   return { mode: 'server', me: j.me ?? null }
 }
 
+/** What a password is stretched into, as the server knows it; null when it does not answer */
+async function stretched(login: string, password: string) {
+  const s = await post('login/salt', { login }).then(r => (r.ok ? r.json() : null)).catch(() => null)
+  return s?.salt ? hashOf(password, s.salt) : null
+}
+
+/** Signed in: who, and the proof of the password they typed, for a PIN made right after (setPinRemote) */
+export interface In { me: Id; proof: string }
+
 /** Signs in on the server and brings the data. The password never leaves the browser: only what it is stretched into. */
-export async function signInRemote(login: string, password: string): Promise<{ me: Id } | 'wrong' | 'inactive' | 'down' | { wait: number }> {
+export async function signInRemote(login: string, password: string): Promise<In | 'wrong' | 'inactive' | 'down' | { wait: number }> {
   try {
-    const s = await post('login/salt', { login })
-    if (!s.ok) return 'down'
-    const r = await post('login', { login, hash: await hashOf(password, (await s.json()).salt) })
+    const proof = await stretched(login, password)
+    if (!proof) return 'down'
+    const r = await post('login', { login, hash: proof })
     const j = await r.json().catch(() => null)
     if (r.status === 429 || (r.status === 401 && j?.wait)) return { wait: j.wait }
     if (r.status === 401) return 'wrong'
     if (r.status === 403) return 'inactive'
     if (!r.ok || !j?.me || !(await load())) return 'down'
-    return { me: j.me }
+    return { me: j.me, proof }
   } catch {
     return 'down'
   }
+}
+
+/** Signs in with the PIN of this browser: who, how many tries are left, or that the password is needed again */
+export async function pinInRemote(pin: string): Promise<{ me: Id } | { left: number } | 'forgotten' | 'inactive' | 'down'> {
+  try {
+    const r = await post('pin', { pin })
+    const j = await r.json().catch(() => null)
+    if (r.ok && j?.me) return (await load()) ? { me: j.me } : 'down'
+    if (r.status === 401 && j?.left) return { left: j.left }
+    if (r.status !== 401 && r.status !== 403) return 'down'
+    link.known = null
+    return r.status === 401 ? 'forgotten' : 'inactive'
+  } catch {
+    return 'down'
+  }
+}
+
+/**
+ * A PIN for this browser, in place of the one before. The server wants the present password for it: the proof of the one
+ * just signed in with, or the password typed for this. Null when done, else what to tell the person.
+ */
+export async function setPinRemote(pin: string, by: string | { login: string; password: string }): Promise<Refusal | null> {
+  const old = typeof by === 'string' ? by : await stretched(by.login, by.password)
+  if (!old) return { error: NO_ANSWER, status: 0 }
+  const bad = await ask('pin/set', { pin, old })
+  const s = store.get()
+  const me = s.people.find(p => p.id === s.me)
+  if (!bad && me) link.known = knownOf(me)
+  return bad
+}
+
+/** This browser takes no PIN any more: the password signs in here */
+export async function pinOffRemote() {
+  const bad = await ask('pin/off', {})
+  if (!bad) link.known = null
+  return bad
 }
 
 /** Signs out here and on the server: nothing of the data stays in this browser. Done when the server has heard. */
@@ -189,6 +241,9 @@ export function signOutRemote(): Promise<void> | undefined {
   clearTimeout(timer)
   mirror = new Mirror()
   say('saved')
+  // The PIN's page shows them as they are now: they may have changed their picture
+  const p = store.get().people.find(x => x.id === link.known?.id)
+  if (p) link.known = knownOf(p)
   store.empty()
   tell.out()
   if (was) return post('logout', {}).then(() => {}, () => {})
@@ -230,24 +285,21 @@ export const joining = () => (link.on ? (/^#j(?:oin)?-(.+)$/.exec(location.hash)
 /** Whose the link is, while it holds */
 export const linkWho = (token: string) => call<{ given: string; family: string; login: string }>('link/who', { token })
 /** Sets the password with the link and signs in, with the data here */
-export async function joinRemote(token: string, password: string): Promise<{ me: Id } | Refusal> {
+export async function joinRemote(token: string, password: string): Promise<In | Refusal> {
   // Someone else signed in here: out first, so nothing of theirs is taken for this person's (and their sign-out ends
   // before this one's cookie comes, which it would otherwise clear)
   if (live) await signOutRemote()
   const salt = newSalt()
-  const j = await call<{ me: Id }>('link/use', { token, salt, hash: await hashOf(password, salt) })
+  const proof = await hashOf(password, salt)
+  const j = await call<{ me: Id }>('link/use', { token, salt, hash: proof })
   if ('error' in j) return j
-  return (await load()) ? j : { error: NO_ANSWER, status: 0 }
+  return (await load()) ? { me: j.me, proof } : { error: NO_ANSWER, status: 0 }
 }
 
 /** A new password: one's own with the present one (`now`), or someone's by whoever manages their account */
 export async function passwordRemote(who: Id, login: string, password: string, now?: string) {
   const salt = newSalt()
-  let old: string | undefined
-  if (now !== undefined) {
-    const s = await post('login/salt', { login }).then(r => r.json()).catch(() => null)
-    if (!s?.salt) return { error: NO_ANSWER, status: 0 }
-    old = await hashOf(now, s.salt)
-  }
+  const old = now === undefined ? undefined : await stretched(login, now)
+  if (old === null) return { error: NO_ANSWER, status: 0 }
   return ask('password', { who, salt, hash: await hashOf(password, salt), old })
 }

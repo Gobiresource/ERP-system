@@ -96,10 +96,16 @@
 .mytask__body { display: grid; flex: 1; gap: 4px; min-width: 0; text-align: left; }
 .mytask__title { overflow: hidden; font-weight: 560; text-overflow: ellipsis; white-space: nowrap; transition: color .25s; }
 .mytask__meta { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 13px; color: var(--text-2); }
-.mytask__meta .pchip { min-width: 0; height: 22px; overflow: hidden; font-size: 12px; }
+/* Where there is no room for both, the project gives way before the ХХК */
+.mytask__meta .pchip { flex-shrink: 4; min-width: 72px; height: 22px; overflow: hidden; font-size: 12px; }
 .mytask__meta > :last-child { flex: none; }
 .mytask__meta .is-late { font-weight: 600; color: var(--bad-ink); }
 .mytask.is-done .mytask__title { color: var(--text-3); text-decoration: line-through; text-decoration-thickness: 1.5px; }
+/* Phones: the project on its own line, so that whose the work is keeps its name beside the day */
+@media (width <= 600px) {
+  .mytask__meta:has(.cotag) { display: grid; grid-template-columns: minmax(0, auto) 1fr; justify-items: start; row-gap: 3px; }
+  .mytask__meta:has(.cotag) .pchip { grid-column: 1 / -1; max-width: 100%; }
+}
 
 /* This week */
 .week__sum { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; margin: -4px 0 14px; font-size: 14px; color: var(--text-2); }

@@ -3,6 +3,7 @@ import { Calendar, CalendarPlus, Check, ChevronLeft, FolderSearch, Plus, Star, U
 import '../styles/screens/projects.css'
 import type { Project, ProjectStatus } from '../lib/types'
 import { actions, scoped, useApp, type Scoped } from '../lib/store'
+import { coName, within } from '../lib/company'
 import { open } from '../lib/ui'
 import { go } from '../lib/router'
 import { Flip, gsap, reduced, usePageEnter } from '../lib/motion'
@@ -12,6 +13,7 @@ import { PageHead } from '../ui/PageHead'
 import { Seg } from '../ui/Seg'
 import { Avatar, AvatarStack, Empty, KIND_HUE, PRESENCE, PSTATUS, Prio, ProjectGlyph, STATUS, STATUSES } from '../ui/bits'
 import { LineChart, Ring } from '../ui/charts'
+import { CompanyPick, CompanyTag } from '../ui/Company'
 
 export default function Projects({ id }: { id?: string }) {
   const s = useApp()
@@ -20,7 +22,7 @@ export default function Projects({ id }: { id?: string }) {
     const p = sc.projects.find(x => x.id === id)
     return p ? <Detail key={p.id} p={p} sc={sc} /> : <Missing />
   }
-  return <ProjectList sc={sc} />
+  return <ProjectList />
 }
 
 function StatusPill({ status }: { status: ProjectStatus }) {
@@ -62,7 +64,9 @@ function when(date: string) {
   return `${d}, ${-n} хоног хэтэрсэн`
 }
 
-function ProjectList({ sc }: { sc: Scoped }) {
+function ProjectList() {
+  const [co, setCo] = useState('')
+  const sc = scoped(within(useApp(), co))
   const ref = useRef<HTMLDivElement>(null)
   const grid = useRef<HTMLDivElement>(null)
   const flipState = useRef<Flip.FlipState | null>(null)
@@ -104,6 +108,7 @@ function ProjectList({ sc }: { sc: Scoped }) {
         ]}
         actions={
           <>
+            <CompanyPick value={co} onChange={setCo} />
             <Seg label="Төлвөөр шүүх" className="pfilter" value={filter} onChange={change}
               options={[{ value: 'all', label: 'Бүгд' }, { value: 'active', label: 'Хэрэгжиж буй' }, { value: 'planning', label: 'Төлөвлөж буй' }, { value: 'done', label: 'Дууссан' }]} />
             <button type="button" className="btn btn--accent" onClick={() => open({ kind: 'newProject' })}>
@@ -134,6 +139,7 @@ function ProjectCard({ p, sc, hidden }: { p: Project; sc: Scoped; hidden: boolea
         <div className="pcard__id">
           <h2 className="pcard__name"><a className="pcard__link" href={`#project-${p.id}`}>{p.name}</a></h2>
           <StatusPill status={p.status} />
+          <CompanyTag id={p.company} />
         </div>
         <PinButton p={p} />
       </div>
@@ -172,7 +178,7 @@ function Missing() {
     <div ref={ref}>
       <PageHead title="Төсөл олдсонгүй" />
       <div className="card glass" style={{ maxWidth: 560 }}>
-        <Empty icon={<FolderSearch className="ico" />} title="Энэ компанид уг төсөл алга" text="Өөр компани сонгосон эсвэл төсөл устсан байж магадгүй.">
+        <Empty icon={<FolderSearch className="ico" />} title="Ийм төсөл алга" text="Төсөл устсан эсвэл танд харах эрх байхгүй байж магадгүй.">
           <button type="button" className="btn btn--glass" onClick={() => go('projects')}>Бүх төсөл</button>
         </Empty>
       </div>
@@ -196,6 +202,7 @@ function Detail({ p, sc }: { p: Project; sc: Scoped }) {
   const tasks = sc.tasks.filter(t => t.project === p.id)
   const events = sc.events.filter(e => e.project === p.id && daysFromToday(e.start) >= 0).slice(0, 4)
   const [showDone, setShowDone] = useState(false)
+  const company = coName(useApp(), p.company)
 
   return (
     <div ref={ref}>
@@ -235,6 +242,7 @@ function Detail({ p, sc }: { p: Project; sc: Scoped }) {
           <section className="card glass pd-over" aria-labelledby="ov-t" data-enter>
             <div className="card__head"><h2 className="card__title" id="ov-t">Тойм</h2></div>
             <dl className="meta">
+              {company && <div><dt>Компани</dt><dd><CompanyTag id={p.company} /></dd></div>}
               <div>
                 <dt>Төслийн ахлах</dt>
                 <dd>{lead && <button type="button" className="ov__lead" onClick={() => open({ kind: 'person', id: lead.id })}><Avatar person={lead} size="xs" /><span>{short(lead)}</span></button>}</dd>

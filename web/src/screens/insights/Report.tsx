@@ -6,6 +6,7 @@ import '../../styles/screens/contracts.css'
 import '../../styles/screens/reports.css'
 import type { Band, Criterion, Id, MonthReport, ReportLine } from '../../lib/types'
 import { actions, useApp } from '../../lib/store'
+import { here } from '../../lib/company'
 import { open, toast } from '../../lib/ui'
 import { usePageEnter } from '../../lib/motion'
 import { cid } from '../../lib/draft'
@@ -14,6 +15,7 @@ import { ago, monthTitle, parse, short } from '../../lib/format'
 import { accessOf } from '../../lib/access'
 import { PageHead } from '../../ui/PageHead'
 import { NoAccess } from '../../ui/bits'
+import { CompanyMark } from '../../ui/Company'
 import { ActAs, useActor } from '../docs/Contracts'
 import { Grow } from '../docs/Contract'
 import { InsightsNav } from '../Insights'
@@ -27,29 +29,28 @@ export default function ReportPage({ id }: { id: string }) {
   const who = useActor()
   const ref = useRef<HTMLDivElement>(null)
   usePageEnter(ref)
-  const cut = id.indexOf('-')
-  const person = id.slice(0, cut)
-  const month = id.slice(cut + 1)
-  const p = s.people.find(x => x.id === person)
-  const r = findReport(s, s.company, person, month)
-  const manager = r?.manager ?? managerOf(s, s.company, person)
-  const allowed = who === person || who === manager || who === managerOf(s, s.company, person) || seesAll(s, s.company, who)
+  const [, person = '', month = '', given] = /^(.+?)-(\d{4}-\d\d)(?:-(.+))?$/.exec(id) ?? []
+  // An address without the ХХК (the tour's, an old link): the first where the person writes, or wrote, a report that month
+  const company = given ?? here(s).find(c => findReport(s, c, person, month) || writers(s, c, month).includes(person)) ?? s.company
+  const p = here(s).includes(company) ? s.people.find(x => x.id === person) : undefined
+  const r = findReport(s, company, person, month)
+  const manager = r?.manager ?? managerOf(s, company, person)
+  const allowed = who === person || who === manager || who === managerOf(s, company, person) || seesAll(s, company, who)
   const admin = accessOf(s, s.me, s.company).admin
-  const valid = /^\d{4}-\d\d$/.test(month)
-  if (!p || !valid || !allowed) {
+  if (!p || !allowed) {
     return (
       <div ref={ref}>
         <InsightsNav at="reports" />
-        {p && valid
+        {p
           ? <NoAccess text="Зөвхөн өөрийн болон өөрийн үнэлэх тайланг харах боломжтой." />
           : <PageHead title="Тайлан олдсонгүй" actions={<a className="btn btn--glass" href="#insights-reports">Бүх тайлан</a>} />}
         {admin && <ActAs ids={reportActors(s)} />}
       </div>
     )
   }
-  const e = recordOf(s, s.company, person)
+  const e = recordOf(s, company, person)
   const position = s.positions.find(x => x.id === e?.position)?.name
-  const writing = who === person && (!r || r.status === 'draft' || r.status === 'returned') && writers(s, s.company, month).includes(person)
+  const writing = who === person && (!r || r.status === 'draft' || r.status === 'returned') && writers(s, company, month).includes(person)
   return (
     <div ref={ref} className="ctpage">
       <InsightsNav at="reports" />
@@ -57,15 +58,14 @@ export default function ReportPage({ id }: { id: string }) {
       <PageHead title={`${ofMonth(month)} тайлан`} sub={`${short(p)}${position ? `, ${position}` : ''}`}
         actions={r && <button type="button" className="btn btn--glass" onClick={() => open({ kind: 'reportPdf', id: r.id })}><FileText className="ico" />PDF-ээр харах</button>} />
       {admin && <ActAs ids={reportActors(s)} />}
-      <Body key={`${who}-${writing}`} person={person} month={month} r={r} who={who} writing={writing} position={position} />
+      <Body key={`${who}-${writing}`} company={company} person={person} month={month} r={r} who={who} writing={writing} position={position} />
     </div>
   )
 }
 
 /** The paper and the side; while the writer writes, their text lives here and is saved a moment after each change */
-function Body({ person, month, r, who, writing, position }: { person: Id; month: string; r?: MonthReport; who: Id; writing: boolean; position?: string }) {
+function Body({ company, person, month, r, who, writing, position }: { company: Id; person: Id; month: string; r?: MonthReport; who: Id; writing: boolean; position?: string }) {
   const s = useApp()
-  const company = s.company
   const [text, setText] = useState<Text>(() => (r ? { done: r.done, issues: r.issues, plan: r.plan } : blankReport(s, company, person, month)))
   const [saved, setSaved] = useState<'' | 'saving' | 'saved'>('')
   const [errors, setErrors] = useState<Errs>({})
@@ -102,12 +102,13 @@ function Body({ person, month, r, who, writing, position }: { person: Id; month:
     if (actions.sendReport(company, person, month, who)) toast('Тайлан илгээгдлээ.')
   }
   const shown = writing ? text : r
+  const co = s.companies.find(c => c.id === company)
   return (
     <div className="ctgrid" data-enter>
       <div className="rmain">
         <article className="paper rpaper" aria-label="Тайлангийн текст">
           <header className="paper__head">
-            <span className="paper__co">{s.companies.find(c => c.id === company)?.name}</span>
+            <span className="paper__co">{co?.logo && <CompanyMark company={co} />}{co?.name}</span>
             <span className="paper__no">{monthTitle(parse(`${month}-01`))}</span>
             <h2 className="paper__name">Сарын тайлан</h2>
             <p className="paper__kind">{fullName(s.people, person)}{position ? `, ${position}` : ''}</p>
@@ -142,9 +143,9 @@ function Body({ person, month, r, who, writing, position }: { person: Id; month:
         {r && (r.status === 'sent' || r.status === 'scored') && <Score key={r.id} r={r} who={who} />}
       </div>
       <aside className="ctside">
-        <Status person={person} month={month} r={r} who={who} writing={writing} send={send} />
-        <Facts person={person} month={month} />
-        <LastPlan person={person} month={month} />
+        <Status company={company} person={person} month={month} r={r} who={who} writing={writing} send={send} />
+        <Facts company={company} person={person} month={month} />
+        <LastPlan company={company} person={person} month={month} />
         {writing && <Criteria list={kpiOf(s, company).criteria} />}
       </aside>
     </div>
@@ -231,10 +232,10 @@ function Lines({ name, lines, error, onChange, extra = [] }: { name: string; lin
 }
 
 /** Where the report is: written, scored by the manager, scored; then what the person can do, or who it waits for */
-function Status({ person, month, r, who, writing, send }: { person: Id; month: string; r?: MonthReport; who: Id; writing: boolean; send: () => void }) {
+function Status({ company, person, month, r, who, writing, send }: { company: Id; person: Id; month: string; r?: MonthReport; who: Id; writing: boolean; send: () => void }) {
   const s = useApp()
   const st = stateOf(r, month)
-  const manager = r?.manager ?? managerOf(s, s.company, person)
+  const manager = r?.manager ?? managerOf(s, company, person)
   const steps = [
     { label: 'Бөглөх', sub: `${shortName(s.people, person)}, хугацаа ${dueName(month)}`, past: st === 'sent' || st === 'scored', now: !r || r.status === 'draft' || r.status === 'returned' },
     { label: 'Үнэлэх', sub: `${shortName(s.people, manager)}, шууд удирдлага`, past: st === 'scored', now: st === 'sent' },
@@ -393,9 +394,9 @@ function Score({ r, who }: { r: MonthReport; who: Id }) {
 }
 
 /** The month's numbers from the system, for the manager to weigh the words against */
-function Facts({ person, month }: { person: Id; month: string }) {
+function Facts({ company, person, month }: { company: Id; person: Id; month: string }) {
   const s = useApp()
-  const f = factsOf(s, s.company, person, month)
+  const f = factsOf(s, company, person, month)
   if (!f.done && !f.meetings) return null
   return (
     <section className="card glass rfacts" aria-labelledby="rfacts-h">
@@ -410,9 +411,9 @@ function Facts({ person, month }: { person: Id; month: string }) {
 }
 
 /** Last month's plan, to set beside this month's work */
-function LastPlan({ person, month }: { person: Id; month: string }) {
+function LastPlan({ company, person, month }: { company: Id; person: Id; month: string }) {
   const s = useApp()
-  const prev = findReport(s, s.company, person, prevMonth(month))
+  const prev = findReport(s, company, person, prevMonth(month))
   if (!prev?.plan.length) return null
   return (
     <section className="card glass rprev" aria-labelledby="rprev-h">

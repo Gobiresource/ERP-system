@@ -9,12 +9,13 @@ import { seedDocs } from './docs'
 import { seedChats } from './chat'
 import { REVIEW, STAGE, canEdit, clausesFor, deciders, reviewsOf, rolesOf, seedContracts } from './contracts'
 import { bandOf, dueOf, empOf, findReport, kpiOf, managerOf, mayScore, nextMonth, seedReports, seesAll, total } from './reports'
-import { NO_ACCESS, PHONE_TAKEN, PRESETS, accessOf, demoAccounts, hashOf, loginKey, managesAccount, managesCompanies, newSalt, withDocRights } from './access'
+import { NO_ACCESS, PHONE_TAKEN, PRESETS, accessOf, demoAccounts, grants, hashOf, loginKey, managesAccount, managesCompanies, newSalt, withDocRights } from './access'
 import { companyMark, today } from './format'
 import { docTypesFor } from './seedHr'
 import { seedLessons, teaches } from './training'
 import { STEPS, firstStep, leaveMove, mayAct, mayCancel, mayReturn, orderLines, ORDER_NAME, seedHrRequests, seedPurchases, stepOf, withMove } from './hrRequests'
 import { attach, changed, found, inviteRemote, link, passwordRemote } from './sync'
+import { atHome, here } from './company'
 
 /** The system's own data, and apart from it the example data of checks and demonstrations (lib/demo.ts) */
 const KEY = DEMO ? 'erp:v1' : 'erp:data'
@@ -119,23 +120,20 @@ function load(): State | null {
   }
 }
 
-let state: State = load() ?? (DEMO ? seed() : blank())
+let state: State = atHome(load() ?? (DEMO ? seed() : blank()))
 const subs = new Set<() => void>()
 const subscribe = (f: () => void) => (subs.add(f), () => void subs.delete(f))
 let saveTimer = 0
 
-/**
- * With a server behind the app (lib/sync.ts) the shared data lives there, and this browser keeps only what is the
- * device's own: which ХХК is open and how the app looks
- */
+/** With a server behind the app (lib/sync.ts) the shared data lives there, and this browser keeps only what is the device's own: how the app looks */
 const PREFS = 'erp:prefs'
 
 function set(fn: (s: State) => State) {
-  state = fn(state)
+  state = atHome(fn(state))
   clearTimeout(saveTimer)
   saveTimer = window.setTimeout(() => {
     try {
-      if (link.on) localStorage.setItem(PREFS, JSON.stringify({ company: state.company, settings: state.settings }))
+      if (link.on) localStorage.setItem(PREFS, JSON.stringify({ settings: state.settings }))
       else localStorage.setItem(KEY, JSON.stringify(state))
     } catch { /* private window: keep working without saving */ }
   }, 150)
@@ -145,30 +143,23 @@ function set(fn: (s: State) => State) {
 
 attach({
   get: () => state,
-  /** The state as the server's answer left it: nothing in it is a change of this browser's to send. The ХХК stays one the person works in. */
+  /** The state as the server's answer left it: nothing in it is a change of this browser's to send */
   adopt(next) {
-    const me = next.people.find(p => p.id === next.me)
-    state = me && !me.companies.includes(next.company) ? { ...next, company: me.companies[0] } : next
+    state = atHome(next)
     subs.forEach(f => f())
   },
   /** Nothing of the shared data here (the server is found, or the person signed out): only the device's own, kept */
   empty() {
     clearTimeout(saveTimer)
-    let prefs: Partial<Pick<State, 'company' | 'settings'>> = {}
+    let prefs: Partial<Pick<State, 'settings'>> = {}
     try { prefs = JSON.parse(localStorage.getItem(PREFS) ?? '{}') ?? {} } catch { /* none kept */ }
-    state = { ...blank(), company: prefs.company ?? '', settings: { ...blank().settings, ...prefs.settings } }
+    state = { ...blank(), settings: { ...blank().settings, ...prefs.settings } }
     subs.forEach(f => f())
   },
 })
 
-/**
- * `s` as the person signed in here sees it: still them, in the same ХХК while they work in it. ui.ts signs out someone
- * who is not in `s`.
- */
-function asMe(s: State): State {
-  const me = s.people.find(p => p.id === state.me)
-  return me ? { ...s, me: me.id, company: me.companies.includes(state.company) ? state.company : me.companies[0] } : { ...s, me: state.me }
-}
+/** `s` as the person signed in here sees it: still them. ui.ts signs out someone who is not in `s`. */
+const asMe = (s: State): State => atHome({ ...s, me: state.me })
 
 /**
  * Another tab saved: this one carries on from that data, migrated like any saved data, and does not save it again.
@@ -188,13 +179,13 @@ export const getState = () => state
 /** The whole state. Re-renders on every change, which is fine at this size. */
 export const useApp = () => useSyncExternalStore(subscribe, () => state)
 
-/** Data of the current ХХК, plus lookups. Cached per state object. */
+/** Data of every ХХК the person works in, plus lookups. Cached per state object. */
 export interface Scoped {
   tasks: Task[]
   projects: Project[]
   events: CalEvent[]
   notices: State['notices']
-  /** My focus sessions, in every ХХК (the notices are mine too) */
+  /** My focus sessions (the notices are mine too) */
   focusLog: State['focusLog']
   people: Person[]
   person: (id: Id) => Person | undefined
@@ -205,8 +196,8 @@ const cache = new WeakMap<State, Scoped>()
 /** Whom a picker offers: nobody removed (Удирдлага → Устгах), unless already `chosen`, so that they can be taken off */
 export const pickable = (p: Person, chosen: readonly Id[] = []) => !p.account?.removed || chosen.includes(p.id)
 
-/** The person's HR record: in the ХХК open, or else in their main one, the first they belong to */
-export const hrRecord = (s: State, p: Person) => empOf(s, s.company, p.id) ?? empOf(s, p.companies[0], p.id)
+/** The person's HR record: in the ХХК a view is narrowed to, else in the first of theirs that has one, their main one before the others */
+export const hrRecord = (s: State, p: Person) => [...(s.only ?? []), ...p.companies].map(c => empOf(s, c, p.id)).find(e => e)
 /** Position and department have one place, Хүний нөөц: a person shows their record's, and without one no department (docs/decisions.md, 2026-12-23) */
 const placed = (s: State, p: Person): Person => {
   const e = hrRecord(s, p)
@@ -216,18 +207,18 @@ const placed = (s: State, p: Person): Person => {
 export function scoped(s: State): Scoped {
   let v = cache.get(s)
   if (!v) {
-    const c = s.company
+    const mine = here(s)
     const all = s.people.map(p => placed(s, p))
     const people = new Map(all.map(p => [p.id, p]))
     const projects = new Map(s.projects.map(p => [p.id, p]))
     v = {
-      tasks: s.tasks.filter(t => t.company === c),
-      projects: s.projects.filter(p => p.company === c),
-      events: s.events.filter(e => e.company === c).sort((a, b) => a.start.localeCompare(b.start)),
-      notices: s.notices.filter(x => x.company === c && x.to === s.me),
+      tasks: s.tasks.filter(t => mine.includes(t.company)),
+      projects: s.projects.filter(p => mine.includes(p.company)),
+      events: s.events.filter(e => mine.includes(e.company)).sort((a, b) => a.start.localeCompare(b.start)),
+      notices: s.notices.filter(x => mine.includes(x.company) && x.to === s.me),
       focusLog: s.focusLog.filter(f => f.who === s.me),
       // Someone removed (Удирдлага → Устгах) is in no list or picker; their name still shows on what they did
-      people: all.filter(p => p.companies.includes(c) && !p.account?.removed),
+      people: all.filter(p => p.companies.some(c => mine.includes(c)) && !p.account?.removed),
       person: id => people.get(id),
       project: id => (id ? projects.get(id) : undefined),
       me: people.get(s.me)!,
@@ -244,9 +235,12 @@ const patchTask = (id: Id, fn: (t: Task) => Task) => set(s => ({ ...s, tasks: s.
 const patchContract = (id: Id, fn: (c: Contract, s: State) => Contract) => set(s => ({ ...s, contracts: s.contracts.map(c => (c.id === id ? fn(c, s) : c)) }))
 const editAccount = (who: Id, patch: Partial<Account>) =>
   set(s => ({ ...s, people: s.people.map(p => (p.id === who && p.account ? { ...p, account: { ...p.account, ...patch } } : p)) }))
-/** Adds and edits employees, departments and positions in the current ХХК */
-const mayEditHr = () => accessOf(state, state.me, state.company).hrEdit
-/** Whoever sets the system up, or an admin of every ХХК the person works in: a login and password reach them all */
+/** Adds and edits employees, departments and positions in the ХХК of the record */
+const mayEditHr = (r?: { company: Id }) => !!r && accessOf(state, state.me, r.company).hrEdit
+const employee = (id: Id) => state.employees.find(e => e.id === id)
+const dept = (id: Id) => state.departments.find(d => d.id === id)
+const position = (id: Id) => state.positions.find(p => p.id === id)
+/** Whoever sets the system up, or gives access in every ХХК the person works in: a login and password reach them all */
 const manages = (who: Id) => managesAccount(state, state.me, who)
 /** Keeps the office of the ХХК: its documents, requests and scans */
 const keepsDocs = (company: Id) => accessOf(state, state.me, company).docsEdit
@@ -279,22 +273,21 @@ export const actions = {
     set(s => first(s, me))
     return me
   },
-  switchCompany: (company: Id) => set(s => ({ ...s, company })),
   /**
-   * A new ХХК, with its folder in Бичиг хэрэг. I work in it from the start, so it is in my company menu, and hold its
-   * contract roles (Үүрэг тохируулах) as its only person. Only whoever sets the system up adds one.
+   * A new ХХК, with its folder in Бичиг хэрэг. I work in it from the start, and hold its contract roles (Үүрэг
+   * тохируулах) as its only person. Only whoever sets the system up adds one.
    */
-  addCompany(c: Pick<Company, 'name' | 'hue'>) {
+  addCompany(c: Pick<Company, 'name' | 'hue' | 'logo'>) {
     if (!sysadmin()) return null
     const company: Company = { ...c, id: uid('c'), code: companyMark(c.name) }
     set(s => ({ ...s, companies: [...s.companies, company], docTypes: [...s.docTypes, ...docTypesFor(company.id)], people: s.people.map(p => (p.id === s.me ? { ...p, companies: [...p.companies, company.id] } : p)), roles: { ...s.roles, [company.id]: { finance: s.me, legal: s.me, clerk: s.me, director: s.me, supply: s.me } } }))
     return company
   },
-  /** Its name and folder colour, by an admin of the ХХК */
-  updateCompany: (id: Id, patch: Pick<Company, 'name' | 'hue'>) => accessOf(state, state.me, id).admin && set(s => ({ ...s, companies: s.companies.map(c => (c.id === id ? { ...c, ...patch } : c)) })),
+  /** Its name, logo and colour, by an admin of the ХХК */
+  updateCompany: (id: Id, patch: Pick<Company, 'name' | 'hue' | 'logo'>) => accessOf(state, state.me, id).admin && set(s => ({ ...s, companies: s.companies.map(c => (c.id === id ? { ...c, ...patch } : c)) })),
 
-  addTask(t: Omit<Task, 'id' | 'company' | 'subtasks' | 'comments' | 'createdAt'>) {
-    const task: Task = { ...t, id: uid('t'), company: state.company, subtasks: [], comments: [], createdAt: new Date().toISOString(), by: state.me }
+  addTask({ company = state.company, ...t }: Omit<Task, 'id' | 'company' | 'subtasks' | 'comments' | 'createdAt'> & { company?: Id }) {
+    const task: Task = { ...t, id: uid('t'), company, subtasks: [], comments: [], createdAt: new Date().toISOString(), by: state.me }
     if (task.status === 'done') task.doneAt = task.createdAt
     set(s => ({ ...s, tasks: [task, ...s.tasks] }))
     return task
@@ -329,8 +322,8 @@ export const actions = {
   addComment: (id: Id, text: string) =>
     patchTask(id, t => ({ ...t, comments: [...t.comments, { id: uid('k'), author: state.me, text, at: new Date().toISOString() }] })),
 
-  addEvent(e: Omit<CalEvent, 'id' | 'company'>) {
-    const ev = { ...e, id: uid('e'), company: state.company }
+  addEvent({ company = state.company, ...e }: Omit<CalEvent, 'id' | 'company'> & { company?: Id }) {
+    const ev = { ...e, id: uid('e'), company }
     set(s => ({ ...s, events: [...s.events, ev] }))
     return ev
   },
@@ -341,9 +334,9 @@ export const actions = {
     return () => set(s => ({ ...s, events: [...s.events, e] }))
   },
 
-  addProject(p: Omit<Project, 'id' | 'company' | 'pinned' | 'milestones' | 'members'> & { members?: Id[] }) {
+  addProject({ company = state.company, ...p }: Omit<Project, 'id' | 'company' | 'pinned' | 'milestones' | 'members'> & { company?: Id; members?: Id[] }) {
     // Whoever makes it is in it: a project is seen only by its people (lib/access.ts inProject)
-    const project: Project = { ...p, id: uid('p'), company: state.company, pinned: false, milestones: [], members: [...new Set([...(p.members ?? [p.lead]), state.me])] }
+    const project: Project = { ...p, id: uid('p'), company, pinned: false, milestones: [], members: [...new Set([...(p.members ?? [p.lead]), state.me])] }
     set(s => ({ ...s, projects: [...s.projects, project] }))
     return project
   },
@@ -367,15 +360,15 @@ export const actions = {
 
   setPresence: (id: Id, presence: Presence) => set(s => ({ ...s, people: s.people.map(p => (p.id === id ? { ...p, presence } : p)) })),
   /**
-   * A new user, who signs in with the login and password given: their main ХХК first, with `access` in it, and as staff
-   * in the others; only an admin of each adds them. For an `employee` of the main one, their HR record names the user,
-   * and gives their position and department. With a server the password may be left out: the person comes with the
+   * A new user, who signs in with the login and password given: their main ХХК first, with `access` in every one of
+   * them; only someone who may give that in each adds them. For an `employee` of the main one, their HR record names the
+   * user, and gives their position and department. With a server the password may be left out: the person comes with the
    * sign-in link (`link`) they set their own with.
    */
   async invite(p: Pick<Person, 'given' | 'family' | 'email'>, login: string, password: string, access: Access, companies = [state.company], employee?: Id): Promise<(Person & { link?: string }) | { error: string } | null> {
-    if (!companies.every(c => accessOf(state, state.me, c).admin) || !loginFree(login)) return null
+    if (!companies.every(c => grants(accessOf(state, state.me, c), access)) || !loginFree(login)) return null
     const hues = ['blue', 'purple', 'pink', 'orange', 'green', 'teal', 'indigo'] as const
-    const rights = { login: loginKey(login), active: true, access: Object.fromEntries(companies.map((c, i) => [c, i ? { ...NO_ACCESS } : access])) }
+    const rights = { login: loginKey(login), active: true, access: Object.fromEntries(companies.map(c => [c, { ...access }])) }
     const person = { ...p, id: uid('u'), role: 'Ажилтан', team: '', companies, presence: 'away' as const, hue: hues[state.people.length % hues.length], capacity: 40 }
     if (link.on) {
       // The server makes the person with what signs them in, or says why not (a login taken in a ХХК not seen from here)
@@ -390,7 +383,7 @@ export const actions = {
     return made
   },
 
-  // Удирдлага: accounts and rights. Only an admin of the ХХК changes them there; whoever sets the system up, anywhere.
+  // Удирдлага: accounts and rights. Only who gives access in the ХХК changes them there (access.ts grants); whoever sets the system up, anywhere.
   setMe: (me: Id) => set(s => ({ ...s, me })),
   /** When the person signed in last */
   /** Notes the sign-in. True the first time, when the person is to be welcomed (lib/auth.ts). */
@@ -400,16 +393,19 @@ export const actions = {
     return first
   },
   /**
-   * The person's rights in a ХХК. An admin keeps their own Удирдлага right, so the ХХК never loses its last admin. The
-   * system admin's are only a system admin's to change.
+   * The person's rights in these ХХК, all of them given or none. An admin keeps their own Удирдлага right, so the ХХК never loses its last admin, and
+   * nobody else changes their own. The system admin's are only a system admin's to change.
    */
-  setAccess(who: Id, company: Id, access: Access) {
-    if (!accessOf(state, state.me, company).admin) return false
-    if (who === state.me && !access.admin && !state.people.find(p => p.id === who)?.account?.sysadmin) return false
+  setAccess(who: Id, rights: Record<Id, Access>) {
     const p = state.people.find(p => p.id === who)
     const a = p?.account
-    if (!a || !p.companies.includes(company) || (a.sysadmin && !sysadmin())) return false
-    editAccount(who, { access: { ...a.access, [company]: access } })
+    if (!a || (a.sysadmin && !sysadmin())) return false
+    for (const [company, access] of Object.entries(rights)) {
+      const mine = accessOf(state, state.me, company)
+      if (!p.companies.includes(company) || !grants(mine, access) || !grants(mine, a.access[company])) return false
+      if (who === state.me && !access.admin && !a.sysadmin) return false
+    }
+    editAccount(who, { access: { ...a.access, ...rights } })
     return true
   },
   /** One account in several ХХК: a new membership starts as staff; leaving it drops its rights, not its records. */
@@ -464,7 +460,7 @@ export const actions = {
 
   // Each person reads only their own notices
   markRead: (id: Id) => set(s => ({ ...s, notices: s.notices.map(n => (n.id === id && n.to === s.me ? { ...n, read: true } : n)) })),
-  markAllRead: () => set(s => ({ ...s, notices: s.notices.map(n => (n.company === s.company && n.to === s.me ? { ...n, read: true } : n)) })),
+  markAllRead: () => set(s => ({ ...s, notices: s.notices.map(n => (n.to === s.me && !n.read ? { ...n, read: true } : n)) })),
 
   setSettings: (patch: Partial<Settings>) => set(s => ({ ...s, settings: { ...s.settings, ...patch } })),
   setProfile: (patch: Partial<Pick<Person, 'given' | 'family' | 'email' | 'role' | 'avatar'>>) =>
@@ -482,11 +478,11 @@ export const actions = {
 
   // Human resources
   /**
-   * A new employee of the ХХК: the one open, or any other whose HR records the person keeps (screens/hr/EmployeeForm.tsx).
-   * For someone who signs in already (`user`), the name and e-mail also change on their account.
+   * A new employee of a ХХК whose HR records the person keeps (screens/hr/EmployeeForm.tsx). For someone who signs in
+   * already (`user`), the name and e-mail also change on their account.
    */
-  addEmployee(e: Omit<Employee, 'id' | 'company' | 'moves' | 'files' | 'hue'>, company = state.company) {
-    if (!accessOf(state, state.me, company).hrEdit) return null
+  addEmployee(e: Omit<Employee, 'id' | 'company' | 'moves' | 'files' | 'hue'>, company: Id) {
+    if (!mayEditHr({ company })) return null
     const hues = ['blue', 'purple', 'pink', 'orange', 'green', 'teal', 'indigo'] as const
     const note = state.positions.find(p => p.id === e.position)?.name
     const emp: Employee = { ...e, id: uid('e'), company, moves: [{ id: uid('m'), date: e.hired, kind: 'hired', note }], files: [], hue: hues[state.employees.length % hues.length] }
@@ -500,7 +496,7 @@ export const actions = {
    * writes its line, dated the day it is saved.
    */
   updateEmployee: (id: Id, patch: Partial<Employee>) =>
-    mayEditHr() &&
+    mayEditHr(employee(id)) &&
     set(s => {
       const user = 'user' in patch ? patch.user : s.employees.find(e => e.id === id)?.user
       const same = user ? { given: patch.given, family: patch.family, email: patch.email } : {}
@@ -528,40 +524,42 @@ export const actions = {
     }),
   /** Adds or replaces one document of the personal file */
   setFile: (id: Id, item: FileItem) =>
-    mayEditHr() &&
+    mayEditHr(employee(id)) &&
     set(s => ({ ...s, employees: s.employees.map(e => (e.id === id ? { ...e, files: [...e.files.filter(f => f.type !== item.type), item] } : e)) })),
   removeFile(id: Id, type: Id) {
-    if (!mayEditHr()) return () => {}
-    const item = state.employees.find(e => e.id === id)?.files.find(f => f.type === type)
+    if (!mayEditHr(employee(id))) return () => {}
+    const item = employee(id)?.files.find(f => f.type === type)
     set(s => ({ ...s, employees: s.employees.map(e => (e.id === id ? { ...e, files: e.files.filter(f => f.type !== type) } : e)) }))
     return () => item && actions.setFile(id, item)
   },
-  addDept(d: Pick<Department, 'name' | 'code'>) {
-    if (!mayEditHr()) return null
-    const dept: Department = { ...d, id: uid('d'), company: state.company }
-    set(s => ({ ...s, departments: [...s.departments, dept] }))
-    return dept
+  addDept(d: Pick<Department, 'name' | 'code' | 'company'>) {
+    if (!mayEditHr(d)) return null
+    const made: Department = { ...d, id: uid('d') }
+    set(s => ({ ...s, departments: [...s.departments, made] }))
+    return made
   },
   updateDept: (id: Id, patch: Partial<Department>) =>
-    mayEditHr() &&
+    mayEditHr(dept(id)) &&
     set(s => ({ ...s, departments: s.departments.map(d => (d.id === id ? { ...d, ...patch } : d)) })),
   /** Removes an empty department with its positions; returns undo */
   removeDept(id: Id) {
     // Kept while any record names it or one of its positions, a former employee's too
-    if (!mayEditHr() || state.employees.some(e => e.dept === id || state.positions.find(p => p.id === e.position)?.dept === id)) return () => {}
+    if (!mayEditHr(dept(id)) || state.employees.some(e => e.dept === id || position(e.position)?.dept === id)) return () => {}
     const before = { departments: state.departments, positions: state.positions }
     set(s => ({ ...s, departments: s.departments.filter(d => d.id !== id), positions: s.positions.filter(p => p.dept !== id) }))
     return () => set(s => ({ ...s, ...before }))
   },
+  /** Into the department's ХХК */
   addPosition(p: Pick<Position, 'dept' | 'name' | 'quota'>) {
-    if (!mayEditHr()) return null
-    const pos: Position = { ...p, id: uid('o'), company: state.company }
+    const d = dept(p.dept)
+    if (!d || !mayEditHr(d)) return null
+    const pos: Position = { ...p, id: uid('o'), company: d.company }
     set(s => ({ ...s, positions: [...s.positions, pos] }))
     return pos
   },
   /** Saves a position. Moved to another department, the people who hold it or held it move with it. */
   updatePosition: (id: Id, patch: Partial<Position>) =>
-    mayEditHr() &&
+    mayEditHr(position(id)) &&
     set(s => ({
       ...s,
       positions: s.positions.map(p => (p.id === id ? { ...p, ...patch } : p)),
@@ -569,15 +567,15 @@ export const actions = {
     })),
   removePosition(id: Id) {
     // Kept while any record names it, a former employee's too
-    if (!mayEditHr() || state.employees.some(e => e.position === id)) return () => {}
+    if (!mayEditHr(position(id)) || state.employees.some(e => e.position === id)) return () => {}
     const before = state.positions
     set(s => ({ ...s, positions: s.positions.filter(p => p.id !== id) }))
     return () => set(s => ({ ...s, positions: before }))
   },
 
   // Ноорог
-  addDraft(name: string, cards: DraftCard[] = []) {
-    const d: Draft = { id: uid('b'), company: state.company, owner: state.me, name, cards, view: { x: 40, y: 40, z: 1 }, updated: new Date().toISOString() }
+  addDraft(name: string, cards: DraftCard[] = [], company = state.company) {
+    const d: Draft = { id: uid('b'), company, owner: state.me, name, cards, view: { x: 40, y: 40, z: 1 }, updated: new Date().toISOString() }
     set(s => ({ ...s, drafts: [d, ...s.drafts] }))
     return d
   },
@@ -638,11 +636,11 @@ export const actions = {
   // Гэрээ. Who may do a step is checked here, as a server would: a hidden button is not enough (the user's HR system does
   // the same). `who` is the person acting, which the demo lets one change.
   /** Starts a contract from its kind's text; whoever starts it writes it (Хариуцсан ажилтан) */
-  addContract(c: Pick<Contract, 'title' | 'party' | 'kind' | 'amount'>, who: Id) {
+  addContract(c: Pick<Contract, 'company' | 'title' | 'party' | 'kind' | 'amount'>, who: Id) {
     const at = new Date().toISOString()
     const clauses = clausesFor(c.kind, c.party, c.amount)
     const contract: Contract = {
-      ...c, id: uid('ct'), company: state.company, owner: who, stage: 'draft', agreed: [], asked: [], clauses,
+      ...c, id: uid('ct'), owner: who, stage: 'draft', agreed: [], asked: [], clauses,
       versions: [{ id: uid('cv'), by: who, at, clauses }], events: [{ id: uid('ce'), by: who, at, kind: 'start' }], created: at, updated: at,
     }
     set(s => ({ ...s, contracts: [contract, ...s.contracts] }))
@@ -799,7 +797,7 @@ export const actions = {
 
   // Скан оруулах: the office's, like the rest of Бичиг хэрэг's keeping
   /** New scans go last: AI reads them in the order they came, like the paper stack */
-  addScans: (items: ScanItem[]) => keepsDocs(state.company) && set(s => ({ ...s, scans: [...s.scans, ...items] })),
+  addScans: (items: ScanItem[]) => items.every(x => keepsDocs(x.to.company)) && set(s => ({ ...s, scans: [...s.scans, ...items] })),
   /** A stack's place in the inbox goes to the papers cut from it */
   replaceScan: (id: Id, items: ScanItem[]) => set(s => ({ ...s, scans: s.scans.flatMap(x => (x.id === id ? items : [x])) })),
   setScan: (id: Id, patch: Partial<ScanItem>) => set(s => ({ ...s, scans: s.scans.map(x => (x.id === id ? { ...x, ...patch } : x)) })),
@@ -815,9 +813,9 @@ export const actions = {
   addAiCost: (usd: number) => set(s => ({ ...s, aiSpent: s.aiSpent + usd })),
   /** Takes a scan out of the inbox; returns undo */
   dropScan(id: Id) {
-    if (!keepsDocs(state.company)) return () => {}
     const i = state.scans.findIndex(x => x.id === id)
     const it = state.scans[i]
+    if (!it || !keepsDocs(it.to.company)) return () => {}
     set(s => ({ ...s, scans: s.scans.filter(x => x.id !== id) }))
     return () => set(s => ({ ...s, scans: [...s.scans.slice(0, i), it, ...s.scans.slice(i)] }))
   },
@@ -841,17 +839,17 @@ export const actions = {
   },
 
   // Бичиг хэрэг
-  /** Into a company's folder, the current one unless another is given: by the office, or Гэрээ's clerk filing a contract */
-  addDoc({ company = state.company, ...d }: Pick<Doc, 'name' | 'kind' | 'file' | 'to'> & { company?: Id }) {
-    if (!keepsDocs(company) && rolesOf(state, company)?.clerk !== state.me) return null
-    const doc: Doc = { ...d, id: uid('dc'), company, by: state.me, added: new Date().toISOString() }
+  /** Into a company's folder: by the office, or Гэрээ's clerk filing a contract */
+  addDoc(d: Pick<Doc, 'company' | 'name' | 'kind' | 'file' | 'to'>) {
+    if (!keepsDocs(d.company) && rolesOf(state, d.company)?.clerk !== state.me) return null
+    const doc: Doc = { ...d, id: uid('dc'), by: state.me, added: new Date().toISOString() }
     set(s => ({ ...s, docs: [doc, ...s.docs] }))
     return doc
   },
   updateDoc: (id: Id, patch: Partial<Doc>) => keepsDocs(state.docs.find(d => d.id === id)?.company ?? '') && set(s => ({ ...s, docs: s.docs.map(d => (d.id === id ? { ...d, ...patch } : d)) })),
-  addRequest(r: Pick<DocRequest, 'what' | 'purpose' | 'where' | 'paper' | 'copies' | 'need' | 'note'>) {
+  addRequest(r: Pick<DocRequest, 'company' | 'what' | 'purpose' | 'where' | 'paper' | 'copies' | 'need' | 'note'>) {
     const at = new Date().toISOString()
-    const req: DocRequest = { ...r, id: uid('rq'), company: state.company, by: state.me, status: 'sent', steps: [{ status: 'sent', at, by: state.me }] }
+    const req: DocRequest = { ...r, id: uid('rq'), by: state.me, status: 'sent', steps: [{ status: 'sent', at, by: state.me }] }
     set(s => ({ ...s, requests: [req, ...s.requests] }))
     return req
   },
@@ -866,11 +864,11 @@ export const actions = {
 
   // Хүсэлт: ээлжийн амралт, илүү цаг, шинэ ажилтан авах (lib/hrRequests.ts). `who` acts: me, or whoever an admin tries
   // the steps as, as in Гэрээ.
-  /** A new request in the current ХХК, or one sent back, fixed and sent again: from the first step either way */
-  sendHrRequest(d: HrRequestDraft, who: Id, id?: Id): HrRequest | null {
+  /** A new request in the ХХК, or one sent back, fixed and sent again: from the first step either way */
+  sendHrRequest(d: HrRequestDraft, who: Id, into: Id, id?: Id): HrRequest | null {
     const old = id ? state.hrRequests.find(r => r.id === id) : undefined
     if (id && (!old || old.by !== who || old.status !== 'returned' || old.kind !== d.kind)) return null
-    const company = old?.company ?? state.company
+    const company = old?.company ?? into
     const manager = STEPS[d.kind].includes('manager') ? managerOf(state, company, who) : undefined
     const at = new Date().toISOString()
     const r = { ...old, ...d, id: old?.id ?? uid('hq'), company, by: who, status: 'open', step: firstStep(d.kind, manager), manager, history: [...(old?.history ?? []), { what: 'sent', by: who, at }] } as HrRequest
@@ -927,10 +925,10 @@ export const actions = {
   },
 
   // Сургалт
-  /** Into the current ХХК, by whoever keeps its records or runs it */
-  addLesson(l: Pick<Lesson, 'title' | 'topic' | 'text' | 'files'>) {
-    if (!teaches(state, state.me, state.company)) return null
-    const lesson: Lesson = { ...l, id: uid('ls'), company: state.company, by: state.me, added: new Date().toISOString() }
+  /** By whoever keeps the ХХК's records or runs it */
+  addLesson(l: Pick<Lesson, 'company' | 'title' | 'topic' | 'text' | 'files'>) {
+    if (!teaches(state, state.me, l.company)) return null
+    const lesson: Lesson = { ...l, id: uid('ls'), by: state.me, added: new Date().toISOString() }
     set(s => ({ ...s, lessons: [lesson, ...s.lessons] }))
     return lesson
   },

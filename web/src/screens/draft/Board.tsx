@@ -74,7 +74,7 @@ async function pictureRatio(f: Blob) {
 
 export default function Board({ id }: { id: string }) {
   const s = useApp()
-  const d = s.drafts.find(x => x.id === id && x.company === s.company && x.owner === s.me)
+  const d = s.drafts.find(x => x.id === id && x.owner === s.me)
   return d ? <Desk d={d} /> : <Missing />
 }
 
@@ -83,7 +83,7 @@ function Missing() {
   usePageEnter(ref)
   return (
     <div ref={ref}>
-      <PageHead title="Самбар олдсонгүй" sub="Устгагдсан эсвэл өөр ХХК-ийн самбар байж магадгүй." actions={<a className="btn btn--glass" href="#draft">Ноорог руу буцах</a>} />
+      <PageHead title="Самбар олдсонгүй" sub="Устгагдсан эсвэл өөр хүний самбар байж магадгүй." actions={<a className="btn btn--glass" href="#draft">Ноорог руу буцах</a>} />
     </div>
   )
 }

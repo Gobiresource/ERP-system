@@ -56,7 +56,7 @@ export function Prio({ prio, always }: { prio: Priority; always?: boolean }) {
   )
 }
 
-export function Avatar({ person, size = 'sm', presence }: { person: Pick<Person, 'id' | 'given' | 'family' | 'hue' | 'presence' | 'avatar'>; size?: 'xs' | 'sm' | 'md' | 'lg' | 'xl'; presence?: boolean }) {
+export function Avatar({ person, size = 'sm', presence }: { person: Pick<Person, 'id' | 'given' | 'family' | 'hue' | 'avatar'> & Partial<Pick<Person, 'presence'>>; size?: 'xs' | 'sm' | 'md' | 'lg' | 'xl'; presence?: boolean }) {
   const emoji = avatarOf(person)
   const photo = useFileUrl(photoOf(person) ?? '')
   const pic = photo ?? emoji

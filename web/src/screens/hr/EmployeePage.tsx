@@ -6,7 +6,8 @@ import { actions, useApp } from '../../lib/store'
 import { open, toast } from '../../lib/ui'
 import { usePageEnter } from '../../lib/motion'
 import { ALERT_DAYS, CONTRACT, MOVE, MOVE_HUE, ageOn, alertsOf, current, dots, fileScore, fileState, readRegNo, tenure, whenEnds, type FileState } from '../../lib/hr'
-import { docView, hrView, noLogin } from '../../lib/access'
+import { accessOf, docView, grants, hrView, noLogin } from '../../lib/access'
+import { coName } from '../../lib/company'
 import { addDays, daysFromToday, short, today, ymd } from '../../lib/format'
 import { bossOf } from '../../lib/reports'
 import { PageHead } from '../../ui/PageHead'
@@ -31,7 +32,7 @@ export default function EmployeePage({ id }: { id: string }) {
       <div ref={ref}>
         <PageHead title="Ажилтан олдсонгүй" />
         <div className="card glass">
-          <Empty icon={<UserRound className="ico" />} title="Энэ компанид уг ажилтан алга" text="Өөр компани сонгосон эсвэл бүртгэл устсан байж магадгүй.">
+          <Empty icon={<UserRound className="ico" />} title="Ийм ажилтан алга" text="Бүртгэл нь устсан эсвэл танд харагдахгүй байж магадгүй.">
             <a className="btn btn--glass" href="#hr-employees">Бүх ажилтан</a>
           </Empty>
         </div>
@@ -39,11 +40,14 @@ export default function EmployeePage({ id }: { id: string }) {
     )
   }
 
+  // Rights are those in the employee's own ХХК
+  const may = accessOf(s, s.me, e.company)
+  const types = hr.docTypes.filter(t => t.company === e.company)
   const pos = hr.position(e.position)
   const dept = hr.dept(e.dept)
-  const f = fileScore(e, hr.docTypes)
+  const f = fileScore(e, types)
   const end = e.contract.end ? daysFromToday(e.contract.end) : null
-  const alerts = alertsOf([e], hr.docTypes)
+  const alerts = alertsOf([e], types)
   const user = s.people.find(p => p.id === e.user && !p.account?.removed)
 
   return (
@@ -51,7 +55,7 @@ export default function EmployeePage({ id }: { id: string }) {
       <div className="emp-head">
         <PageHead
           title={short(e)}
-          sub={[pos?.name, dept?.name].filter(Boolean).join(', ')}
+          sub={[pos?.name, dept?.name, coName(s, e.company)].filter(Boolean).join(', ')}
           lead={
             <>
               <a className="ibtn ibtn--glass head__back" href="#hr-employees" aria-label="Бүх ажилтан руу буцах"><ChevronLeft className="ico" /></a>
@@ -67,9 +71,9 @@ export default function EmployeePage({ id }: { id: string }) {
           ]}
           actions={
             <>
-              {hr.access.attendance !== 'none' && <a className="btn btn--glass" href={`#hr-attendance-${e.id}`}><CalendarCheck className="ico" />Ирц</a>}
-              {hr.access.hrEdit && <a className="btn btn--glass" href={`#hr-${e.id}-edit`}><Pencil className="ico" />Засах</a>}
-              {hr.access.admin && current(e) && noLogin(s, e) && <button type="button" className="btn btn--glass" onClick={() => open({ kind: 'invite', employee: e.id })}><KeyRound className="ico" />Нэвтрэх эрх өгөх</button>}
+              {may.attendance !== 'none' && <a className="btn btn--glass" href={`#hr-attendance-${e.id}`}><CalendarCheck className="ico" />Ирц</a>}
+              {may.hrEdit && <a className="btn btn--glass" href={`#hr-${e.id}-edit`}><Pencil className="ico" />Засах</a>}
+              {grants(may) && current(e) && noLogin(s, e) && <button type="button" className="btn btn--glass" onClick={() => open({ kind: 'invite', employee: e.id })}><KeyRound className="ico" />Нэвтрэх эрх өгөх</button>}
             </>
           }
         />
@@ -103,7 +107,7 @@ export default function EmployeePage({ id }: { id: string }) {
 
       {tab === 'general' && <General e={e} />}
       {tab === 'history' && <History e={e} />}
-      {tab === 'file' && <PersonalFile e={e} types={hr.docTypes} edit={hr.access.hrEdit} />}
+      {tab === 'file' && <PersonalFile e={e} types={types} edit={may.hrEdit} />}
     </div>
   )
 }

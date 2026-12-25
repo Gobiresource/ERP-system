@@ -18,31 +18,77 @@ export const avatarUrl = (key: string) => files[`../assets/avatars/${key}.webp`]
 
 /** Side of a profile photo as kept: sharp in the largest avatar (96 px) on a screen of twice the pixels */
 const PHOTO = 256
-/**
- * A picture made into a profile photo: its middle square (a portrait's from higher up, where the face is), 256 px, as a
- * JPEG on white. Null when the browser cannot read it (an iPhone's HEIC on a computer, a file that is no picture).
- */
-export async function photoFrom(file: Blob): Promise<Blob | null> {
+type Part = { x: number; y: number; w: number; h: number }
+
+/** A part of a picture, drawn at a size on a new canvas */
+function cut(img: HTMLImageElement, p: Part, w: number, h: number, ground?: string) {
+  const c = document.createElement('canvas')
+  c.width = Math.max(1, Math.round(w))
+  c.height = Math.max(1, Math.round(h))
+  const g = c.getContext('2d')!
+  if (ground) {
+    g.fillStyle = ground
+    g.fillRect(0, 0, c.width, c.height)
+  }
+  g.imageSmoothingQuality = 'high'
+  g.drawImage(img, p.x, p.y, p.w, p.h, 0, 0, c.width, c.height)
+  return c
+}
+
+/** A picture file made into another. Null when the browser cannot read it (an iPhone's HEIC on a computer, a file that is no picture). */
+async function remade(file: Blob, type: string, draw: (img: HTMLImageElement, w: number, h: number) => HTMLCanvasElement): Promise<Blob | null> {
   const url = URL.createObjectURL(file)
   try {
     const img = new Image()
     img.src = url
     await img.decode()
-    const { naturalWidth: w, naturalHeight: h } = img
-    const side = Math.min(w, h)
-    const c = document.createElement('canvas')
-    c.width = c.height = PHOTO
-    const g = c.getContext('2d')!
-    g.fillStyle = '#fff'
-    g.fillRect(0, 0, PHOTO, PHOTO)
-    g.imageSmoothingQuality = 'high'
-    g.drawImage(img, (w - side) / 2, (h - side) / 3, side, side, 0, 0, PHOTO, PHOTO)
-    return await new Promise<Blob | null>(ok => c.toBlob(ok, 'image/jpeg', 0.88))
+    const c = draw(img, img.naturalWidth, img.naturalHeight)
+    return await new Promise<Blob | null>(ok => c.toBlob(ok, type, 0.88))
   } catch {
     return null
   } finally {
     URL.revokeObjectURL(url)
   }
+}
+
+/** A picture made into a profile photo: its middle square (a portrait's from higher up, where the face is), 256 px, as a JPEG on white */
+export const photoFrom = (file: Blob) => remade(file, 'image/jpeg', (img, w, h) => {
+  const side = Math.min(w, h)
+  return cut(img, { x: (w - side) / 2, y: (h - side) / 3, w: side, h: side }, PHOTO, PHOTO, '#fff')
+})
+
+/** Longest side of a logo as kept: sharp on a printed page too */
+const LOGO = 512
+/**
+ * A picture made into a ХХК's logo: whole, with what is see-through left so, as a PNG. The empty edge many come with is
+ * cut off, or in the small marks there would be little of the logo itself.
+ */
+export const logoFrom = (file: Blob) => remade(file, 'image/png', (img, w, h) => {
+  const p = drawn(img, w, h)
+  const k = LOGO / Math.max(p.w, p.h)
+  // A vector drawing is sharp at any size
+  const by = file.type === 'image/svg+xml' ? k : Math.min(1, k)
+  return cut(img, p, p.w * by, p.h * by)
+})
+
+/** The part of a picture inside its empty (white or see-through) edge, found on a small copy; all of it when it is empty throughout */
+function drawn(img: HTMLImageElement, w: number, h: number): Part {
+  const k = Math.min(1, 256 / Math.max(w, h))
+  const c = cut(img, { x: 0, y: 0, w, h }, w * k, h * k)
+  const { width: cw, height: ch } = c
+  const px = c.getContext('2d')!.getImageData(0, 0, cw, ch).data
+  let left = cw, top = ch, right = -1, bottom = -1
+  for (let i = 0; i < px.length; i += 4) {
+    if (px[i + 3] < 8 || (px[i] > 244 && px[i + 1] > 244 && px[i + 2] > 244)) continue
+    const x = (i / 4) % cw
+    const y = Math.floor(i / 4 / cw)
+    left = Math.min(left, x)
+    right = Math.max(right, x)
+    top = Math.min(top, y)
+    bottom = Math.max(bottom, y)
+  }
+  if (right < 0) return { x: 0, y: 0, w, h }
+  return { x: left / cw * w, y: top / ch * h, w: (right - left + 1) / cw * w, h: (bottom - top + 1) / ch * h }
 }
 
 /** The file of the person's own photo (Тохиргоо → Дүрс, docs/decisions.md, 2026-12-13), or null */
