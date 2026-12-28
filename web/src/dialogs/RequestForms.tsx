@@ -656,7 +656,7 @@ function LeaveContext({ r, e }: { r: LeaveRequest; e?: Employee }) {
   const tl = useTimely(e, today().slice(0, 7))
   const leave = tl?.t?.leave
   const away = s.hrRequests.filter((x): x is LeaveRequest => x.kind === 'leave' && x.id !== r.id && x.company === r.company
-    && (x.status === 'open' || x.status === 'done') && x.from <= r.to && r.from <= x.to && !!e && empOf(s, x.company, x.by)?.dept === e.dept)
+    && (x.status === 'open' || x.status === 'done') && x.from <= r.to && r.from <= x.to && !!e?.dept && empOf(s, x.company, x.by)?.dept === e.dept)
   return (
     <>
       {e && (

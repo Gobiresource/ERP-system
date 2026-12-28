@@ -1,16 +1,17 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type InputHTMLAttributes } from 'react'
-import { AtSign, Bell, CalendarClock, Camera, Check, ChevronRight, Database, Download, Flag, Grip, Hourglass, Inbox, KeyRound, Layers, Mail, Minus, Moon, Palette, Play, Plus, RotateCcw, Shield, Smile, Square, Sun, SunMoon, Timer, User, BadgeCheck, Droplet } from 'lucide-react'
+import { AtSign, Bell, CalendarClock, Camera, Check, ChevronRight, Database, Download, Flag, Grip, Hourglass, IdCard, Inbox, KeyRound, Layers, Mail, Minus, Moon, Palette, Play, Plus, RotateCcw, Shield, Smile, Square, Sun, SunMoon, Timer, User, BadgeCheck, Droplet } from 'lucide-react'
 import '../styles/screens/settings.css'
 import type { Accent, Settings as Prefs, Wall } from '../lib/types'
 import { actions, getState, hrRecord, scoped, useApp } from '../lib/store'
 import { link, pinOffRemote, setPinRemote } from '../lib/sync'
 import { clock, dayOf, initials, short, today } from '../lib/format'
-import { focus, focusLeft, resetDemo, toast, useUi } from '../lib/ui'
+import { focus, focusLeft, open, resetDemo, toast, useUi } from '../lib/ui'
 import { applyAppearance } from '../lib/theme'
 import { DEMO } from '../lib/demo'
 import { gsap, reduced, useLens, usePageEnter } from '../lib/motion'
 import { downloadCsv } from '../lib/insights'
 import { isPhone, pinOk, strongEnough } from '../lib/access'
+import { ownMissing, ownRecords } from '../lib/hr'
 import { PageHead } from '../ui/PageHead'
 import { Seg } from '../ui/Seg'
 import { Avatar, PRIO, STATUS } from '../ui/bits'
@@ -299,6 +300,17 @@ function Profile() {
       <InlineField id="pf-family" icon={User} hue="indigo" label="Эцэг/эхийн нэр" value={me.family} onSave={v => save({ family: v })} validate={v => (v ? null : 'Эцэг/эхийн нэрээ бичнэ үү.')} />
       <InlineField id="pf-email" icon={Mail} hue="purple" label="Имэйл" type="email" value={me.email} onSave={v => save({ email: v })}
         validate={v => (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v) ? null : 'Имэйл хаягаа зөв бичнэ үү, жишээ нь bold@example.mn.')} />
+      {ownRecords(s, me.id).length > 0 && (
+        <div className="cell">
+          <Icon icon={IdCard} hue="teal" />
+          <div className="cell__main">
+            <span className="cell__text"><b>Хувийн мэдээлэл</b><small>Регистр, хаяг, боловсрол, холбоо барих хүн</small></span>
+            <span className="cell__ctl">
+              <button type="button" className="btn btn--glass btn--sm" aria-label={ownMissing(s) ? 'Хувийн мэдээлэл бөглөх' : 'Хувийн мэдээлэл засах'} onClick={() => open({ kind: 'ownData' })}>{ownMissing(s) ? 'Бөглөх' : 'Засах'}</button>
+            </span>
+          </div>
+        </div>
+      )}
       {!hrRecord(s, me) && <InlineField id="pf-role" icon={BadgeCheck} hue="teal" label="Албан тушаал" value={me.role} onSave={v => save({ role: v })} validate={v => (v ? null : 'Албан тушаалаа бичнэ үү.')} />}
     </Group>
   )

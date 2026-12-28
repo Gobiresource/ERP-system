@@ -12,8 +12,10 @@
 // POST /api/pin/set       a PIN for one's own sign-in in this browser, with the present password
 // POST /api/pin/off       this browser takes no PIN any more
 // POST /api/logout        keeps the PIN: the next sign-in here is with it
-// POST /api/invite        a new person with their login, and a password or a sign-in link, by an admin of each ХХК of theirs
+// POST /api/invite        a new person with their login, and a password or a sign-in link, by whoever gives access in each
+//                         ХХК of theirs, and their HR record: a new one, or one there already
 // POST /api/password      one's own new password (with the present one), or someone's by whoever manages their account
+// POST /api/own           what someone fills in about themself, on each HR record of theirs
 // POST /api/link/new      a sign-in link for someone, by whoever manages their account
 // POST /api/link/who      whose a sign-in link is, while it holds
 // POST /api/link/use      the link's person sets their password with it, and is signed in
@@ -28,6 +30,8 @@ import { handleAttendance, plainCode, same, type Gate, type TimelyEnv } from './
 import { handleScan } from './scan.ts'
 import { PHONE_FORMAT, PHONE_TAKEN, accessOf, grants, managesAccount, noLogin, pinOk, teamOf } from '../src/lib/access.ts'
 import { linkOf } from '../src/lib/attendance.ts'
+import { ownPatch, ownRecords, ownWrong, type OwnData } from '../src/lib/hr.ts'
+import { diff } from '../src/lib/patch.ts'
 import type { Employee, Id, Person } from '../src/lib/types.ts'
 
 export interface ApiEnv extends TimelyEnv { DB?: Db; FILES?: FileStore; OPENROUTER_API_KEY?: string }
@@ -269,8 +273,8 @@ async function setPin(req: Request, db: Db, me: Id, sid: string, b: Body) {
 
 /**
  * A new person as dialogs/Invite.tsx makes them, their main ХХК first: the record, and the password they sign in with, or
- * none: then the answer carries the sign-in link they set their own with. For an `employee` of one of these ХХК, their HR
- * record names the person in the same step.
+ * none: then the answer carries the sign-in link they set their own with. In the same step an `employee` of one of these
+ * ХХК gets the person's id on their HR record, or `hire`, the person's new record in the main ХХК, is made.
  */
 async function invite(db: Db, x: Ctx, b: Body) {
   const p = b.person as Person | undefined
@@ -283,15 +287,27 @@ async function invite(db: Db, x: Ctx, b: Body) {
   if (x.rec('people', p.id) || (await one(db, `SELECT 1 FROM accounts WHERE login = ?`, a.login))) return said(PHONE_TAKEN, 409)
   const e = text(b.employee) ? x.rec<Employee>('employees', b.employee) : undefined
   if (b.employee !== undefined && (!e || !p.companies.includes(e.company) || !noLogin(x.s, e))) return said('Энэ ажилтан нэвтрэх эрхтэй болсон байна.', 409)
+  const h = b.hire as Employee | undefined
+  if (h !== undefined && (e || !text(h?.id) || x.rec('employees', h.id) || h.company !== p.companies[0] || h.user !== p.id)) return said('Хүсэлт буруу байна.', 400)
   // Rights in these ХХК only, and never the system's own
   const record: Person = { ...p, account: { login: a.login, active: true, access: Object.fromEntries(p.companies.map(c => [c, a.access?.[c]])) } as Person['account'] }
   const changes: Change[] = [{ c: 'people', id: p.id, ops: [[[], record]], pos: typeof b.pos === 'number' ? b.pos : undefined }]
-  if (e) changes.push({ c: 'employees', id: e.id, ops: [[['user'], p.id]] })
+  if (e) changes.push({ c: 'employees', id: e.id, ops: e.phone ? [[['user'], p.id]] : [[['user'], p.id], [['phone'], a.login]] })
+  if (h) changes.push({ c: 'employees', id: h.id, ops: [[[], h]], pos: x.s.employees.length + 1 })
   // By link: a password nobody knows, until the person sets their own
   const [salt, hash] = byLink ? [b64(crypto.getRandomValues(new Uint8Array(16))), random()] : [b.salt as string, await kept(b.hash as string)]
   const refused = await push(db, null, changes, [db.prepare(`INSERT INTO accounts (person, login, salt, hash) VALUES (?, ?, ?, ?)`).bind(p.id, a.login, salt, hash)])
   if (refused.some(r => r[2])) return said('Хэрэглэгчийг нэмж чадсангүй. Дахин оролдоно уу.', 409)
   return json(byLink ? { link: await newLink(db, p.id) } : { ok: true })
+}
+
+/** What someone fills in about themself (screens/OwnData.tsx): not by sync, whose rules leave an HR record to the HR */
+async function own(db: Db, x: Ctx, b: Body) {
+  const wrong = ownWrong(x.s, x.me, b.data)
+  if (wrong) return said(wrong.error, wrong.field ? 409 : 400, { field: wrong.field })
+  const patch = ownPatch(b.data as OwnData)
+  const changes = ownRecords(x.s, x.me).map((e): Change => ({ c: 'employees', id: e.id, ops: diff(e, { ...e, ...patch }) })).filter(ch => ch.ops?.length)
+  return (await push(db, null, changes)).some(r => r[2]) ? said('Мэдээллийг хадгалж чадсангүй. Дахин оролдоно уу.', 409) : json({ ok: true })
 }
 
 async function password(req: Request, db: Db, x: Ctx, sid: string, b: Body) {
@@ -395,6 +411,7 @@ async function route(req: Request, env: ApiEnv, db: Db, url: URL, path: string, 
   if (!session || !x) return said('Нэвтэрнэ үү.', 401, { signedOut: true })
   if (post && path === 'invite') return invite(db, x, b)
   if (post && path === 'password') return password(req, db, x, session.sid, b)
+  if (post && path === 'own') return own(db, x, b)
   if (post && path === 'pin/set') return setPin(req, db, x.me, session.sid, b)
   if (post && path === 'pin/off') {
     await all(db, `DELETE FROM devices WHERE id = ?`, await deviceId(req))

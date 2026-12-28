@@ -18,6 +18,9 @@ type StatusFilter = 'current' | 'all' | EmpStatus
 type SortKey = 'name' | 'hired' | 'contract' | 'files'
 const STATUS_LABEL = (f: StatusFilter) => (f === 'current' ? 'Одоо ажиллаж буй' : f === 'all' ? 'Бүх төлөв' : EMP_STATUS[f])
 
+/** A record made with the access (store.ts, invite) has its place still to choose; the employee page says it the same way */
+const BLANK = <span className="muted">Бөглөөгүй</span>
+
 export default function Employees() {
   const { app, s, hr, co, setCo, among } = useHr()
   const ref = useRef<HTMLDivElement>(null)
@@ -179,13 +182,13 @@ export default function Employees() {
                           <EmpAvatar e={e} size="sm" />
                           <span>
                             <a href={`#hr-${e.id}`}>{short(e)}</a>
-                            <small>{[e.code, coName(s, e.company)].filter(Boolean).join(', ')}<span className="show-sm">, {pos}</span></small>
+                            <small>{[e.code, coName(s, e.company)].filter(Boolean).join(', ')}{pos && <span className="show-sm">, {pos}</span>}</small>
                             <span className="show-sm"><EmpStatusPill status={e.status} /></span>
                           </span>
                         </span>
                       </th>
-                      <td className="hide-md">{hr.dept(e.dept)?.name}</td>
-                      <td className="hide-sm">{pos}</td>
+                      <td className="hide-md">{hr.dept(e.dept)?.name ?? BLANK}</td>
+                      <td className="hide-sm">{pos ?? BLANK}</td>
                       <td className="hide-sm"><EmpStatusPill status={e.status} /></td>
                       <td className="num tnum hide-md">{dots(e.hired)}</td>
                       <td className={`num tnum hide-md${end !== null && end <= ALERT_DAYS && current(e) ? ' is-warn' : ''}`}>

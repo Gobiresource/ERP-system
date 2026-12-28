@@ -365,7 +365,7 @@ async function main() {
   ok(h3.regNo && h7.regNo && !h3.card && !h7.card, 'the head gets their own record and their people\'s whole')
   ok(h9.card === true && h9.regNo === '' && h9.phone === '' && h9.moves.length === 0 && h9.given === 'Бүртгэлгүй' && h9.manager === 'e1', 'and of the others only their place in the structure')
   await under.pull()
-  ok(under.ids('employees').length === 4 && ['e1', 'e3', 'e7', 'e9'].every(id => under.get<Employee>('employees', id)?.card), 'plain staff get only places in the structure, their own record too')
+  ok(under.ids('employees').length === 4 && ['e1', 'e3', 'e7', 'e9'].every(id => under.get<Employee>('employees', id)?.card), 'plain staff get only places in the structure, of their own record too')
   r = await under.edit<Employee>('employees', 'e7', e => ({ ...e, phone: '88001122' }))
   ok(r.j.refused.length === 1, 'and change no record')
   r = await under.edit<Employee>('employees', 'e7', e => ({ ...e, given: 'Шинэ' }))
@@ -894,6 +894,62 @@ async function main() {
     r = await give(admin, 'u53', 'second-staff', ['c1', 'c2'], 'e52')
     await admin.pull()
     ok(r.status === 200 && admin.get<Person>('people', 'u53')?.companies[0] === 'c1' && admin.get<Employee>('employees', 'e52')?.user === 'u53', 'an employee of any of the ХХК chosen, not only of the main one')
+  }
+
+  console.log('An HR record made with the access, the rest of it its person\'s to fill in (docs/decisions.md, 2026-12-28)')
+  {
+    /** As dialogs/Invite.tsx sends them: the person, and their new record in the main ХХК */
+    const hire = (who: Browser, id: string, login: string, companies: string[], more: Partial<Employee> = {}, also: Record<string, unknown> = {}) => who.call('POST', 'invite', { pos: 9, ...also,
+      person: { ...person(id, 'Шинэ', companies[0], login, NO_ACCESS), companies, account: { login, active: true, access: Object.fromEntries(companies.map(c => [c, NO_ACCESS])) } },
+      hire: employee(`h${id}`, companies[0], id, 'Шинэ', { regNo: '', phone: login, dept: '', position: '', manager: 'none', contract: { kind: 'open', no: '', start: '2026-12-28' }, ...more }) })
+    const record = (id: string) => admin.get<Employee>('employees', id)
+    ok((await hire(admin, 'u70', '88110070', ['c1', 'c2'], { company: 'c2' })).status === 400 && (await hire(admin, 'u70', '88110070', ['c1'], { user: 'u7' })).status === 400
+      && (await hire(admin, 'u70', '88110070', ['c1'], { id: 'e7' })).status === 400 && (await hire(admin, 'u70', '88110070', ['c1'], {}, { employee: 'e1' })).status === 409, 'a record of another ХХК, of someone else, in place of one that is there, or besides one is refused')
+    ok((await hire(staff, 'u70', '88110070', ['c1'])).status === 403, 'and whoever may not give access makes none')
+    await admin.pull()
+    ok(!admin.get('people', 'u70') && !record('hu70') && record('e7')?.user === 'u7', 'and none of it left anything behind')
+    await hr.pull()
+    r = await hire(hr, 'u70', '88110070', ['c1'])
+    await admin.pull(); await hr.pull()
+    ok(r.status === 200 && !!r.j.link && record('hu70')?.user === 'u70' && hr.get<Employee>('employees', 'hu70')?.phone === '88110070', 'Хүний нөөц gives access to someone new: their record is there with it, no department or position needed')
+    ok((await hire(admin, 'u71', '88110070', ['c1'])).status === 409 && (await admin.pull()).status === 200 && !record('hu71'), 'a number that signs in someone else makes no record either')
+
+    const anew = new Browser(env)
+    r = await anew.call('POST', 'link/use', { token: r.j.link, salt: SALT, hash: hashOf('mine1234') })
+    await anew.pull()
+    const mine = () => anew.get<Employee>('employees', 'hu70')!
+    ok(r.status === 200 && mine().card === true && mine().phone === '' && mine().regNo === '', 'signed in, the person has their own record short')
+    const own = (who: Browser, data: unknown) => who.call('POST', 'own', { data })
+    const said = async (data: unknown) => { const a = await own(anew, data); return `${a.status} ${a.j.field ?? ''}` }
+    ok((await own(new Browser(env), { clan: 'Боржигон' })).status === 401, 'nobody fills in anything without signing in')
+    ok((await own(hr, { clan: 'Боржигон' })).status === 400, 'nor someone with no record')
+    ok(await said({ position: 'o1' }) === '400 ' && await said({ clan: 'Б', status: 'left' }) === '400 ' && await said({ phone: '99887766' }) === '400 ' && await said({ clan: 5 }) === '400 ' && await said(['clan']) === '400 ' && await said({ address: 'а'.repeat(201) }) === '400 ', 'what the HR keeps, what is not text and what is too long are refused')
+    ok(await said({ regNo: 'УБ9001' }) === '409 regNo' && await said({ regNo: record('e7')!.regNo }) === '409 regNo', "a registration number that is none, and one that is a colleague's, are refused at that answer")
+    ok(await said({ contact: { name: '', relation: 'Ээж', phone: '99112233' } }) === '409 contact' && await said({ contact: { name: 'Туяа', relation: 'Ээж', phone: '12' } }) === '409 contact' && await said({ contact: { name: 'Туяа', phone: '99112233' } }) === '400 ', 'whom to call goes with their name and number')
+    ok(await said({ clan: 'Боржигон', regNo: 'УБ9001' }) === '409 regNo' && (await anew.pull()).status === 200 && !mine().clan, 'one wrong answer keeps none of them')
+    r = await own(anew, { clan: 'Боржигон', regNo: 'УБ95010112', address: 'Улаанбаатар', education: 'Бакалавр', contact: { name: 'Туяа', relation: 'Ээж', phone: '99112233' } })
+    await anew.pull(); await admin.pull(); await under.pull()
+    ok(r.status === 200 && record('hu70')?.regNo === 'УБ95010112' && record('hu70')?.contact?.name === 'Туяа' && record('hu70')?.phone === '88110070' && record('hu70')?.moves !== undefined && !record('hu70')?.card, 'what they fill in is on their record, and the rest of it stays')
+    ok(mine().card === true && mine().regNo === 'УБ95010112' && mine().address === 'Улаанбаатар' && mine().phone === '', 'they see it again themselves')
+    const seen = under.get<Employee>('employees', 'hu70')!
+    ok(seen.card === true && seen.regNo === '' && !('address' in seen) && !('contact' in seen) && !('clan' in seen), 'a colleague is sent none of it')
+    ok(await said({ regNo: 'УБ95010113' }) === '409 regNo', 'the registration number is written once: from then on it is for the HR to change')
+    r = await own(anew, { clan: '', contact: { name: '', relation: '', phone: '' } })
+    await anew.pull()
+    ok(r.status === 200 && !mine().clan && !mine().contact && mine().address === 'Улаанбаатар', 'an answer taken out is gone from the record')
+    ok((await anew.edit<Employee>('employees', 'hu70', e => ({ ...e, address: 'Өөр' }))).j.refused.length === 1, 'and no record is changed by the way everything else goes')
+
+    // Someone with a record in each of two ХХК, and one registered before without a phone number
+    await admin.put('employees', employee('e71', 'c1', undefined, 'Утасгүй', { regNo: '', phone: '', manager: 'none' }))
+    r = await admin.call('POST', 'invite', { pos: 9, employee: 'e71', person: { ...person('u71', 'Утасгүй', 'c1', '88110071', NO_ACCESS), companies: ['c1', 'c2'], account: { login: '88110071', active: true, access: { c1: NO_ACCESS, c2: NO_ACCESS } } } })
+    await admin.pull()
+    ok(r.status === 200 && record('e71')?.user === 'u71' && record('e71')?.phone === '88110071', 'the number someone signs in with goes on a record that had none')
+    await admin.put('employees', employee('e72', 'c2', 'u71', 'Утасгүй', { regNo: '', manager: 'none' }))
+    const twice = new Browser(env)
+    await twice.call('POST', 'link/use', { token: r.j.link, salt: SALT, hash: hashOf('mine1234') })
+    r = await own(twice, { regNo: 'УБ96010112', address: 'Дархан' })
+    await admin.pull()
+    ok(r.status === 200 && ['e71', 'e72'].every(id => record(id)?.regNo === 'УБ96010112' && record(id)?.address === 'Дархан') && record('e72')?.phone === '99112233', 'filled in once, it is on the record of each ХХК')
   }
 
   console.log('A ХХК\'s logo (docs/decisions.md, 2026-12-25)')
