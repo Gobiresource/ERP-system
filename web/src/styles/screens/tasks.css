@@ -135,8 +135,9 @@
 .tk-row__title:hover { color: var(--accent-ink); }
 .tk-row.is-done .tk-row__title { color: var(--text-3); text-decoration: line-through; text-decoration-thickness: 1.5px; }
 .tk-row__meta { display: contents; }
-.tk-row__proj { display: flex; min-width: 0; }
-.tk-row__proj .pchip { overflow: hidden; }
+/* The project, and the ХХК under it for someone who works in several */
+.tk-row__proj { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; min-width: 0; }
+.tk-row__proj .pchip { max-width: 100%; overflow: hidden; }
 .tk-row__due { display: inline-flex; align-items: center; gap: 6px; font-size: 13.5px; font-weight: 560; white-space: nowrap; color: var(--text-2); }
 .tk-row__due .ico { width: 15px; height: 15px; }
 .tk-row__due.is-late { color: var(--bad-ink); }
@@ -181,6 +182,7 @@
   .tk-row__title { grid-area: title; white-space: normal; }
   .tk-row__who { grid-area: who; }
   .tk-row__meta { grid-area: meta; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; min-width: 0; }
+  .tk-row__proj { flex-flow: row wrap; align-items: center; gap: 6px 12px; }
   .tk-row__proj .pchip { height: 22px; font-size: 12px; }
 }
 @media (width <= 760px) {

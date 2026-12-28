@@ -7,7 +7,7 @@ import { AtSign, CalendarDays, Check, CheckCheck, ChevronLeft, Download, FileTex
 import '../styles/screens/chat.css'
 import type { BoardFile, Chat, ChatRef, Id, Message, State } from '../lib/types'
 import { actions, pickable, scoped, useApp } from '../lib/store'
-import { open, setActAs, toast, type Dialog } from '../lib/ui'
+import { open, toast } from '../lib/ui'
 import { chatName, myChats, readers, unread } from '../lib/chat'
 import { DOC_KIND } from '../lib/docs'
 import { docView } from '../lib/access'
@@ -313,22 +313,13 @@ function Words({ m }: { m: Message }) {
 function RefCard({ r }: { r: ChatRef }) {
   const s = useApp()
   const mine = scoped(s).me.companies
-  // A task or a meeting of my other ХХК opens in that ХХК, so its people and project are that ХХК's
-  const there = (company: Id, dialog: Dialog) => () => {
-    if (company !== s.company) {
-      setActAs(null) // the demo's act-as person belongs to the company left, as in the ХХК switcher
-      actions.switchCompany(company)
-      toast(`Компани солигдлоо: ${s.companies.find(c => c.id === company)?.name}.`, { kind: 'info' })
-    }
-    open(dialog)
-  }
   let card: { icon: ReactNode; title: string; sub: string; go: () => void } | null = null
   if (r.kind === 'task') {
     const t = s.tasks.find(x => x.id === r.id && mine.includes(x.company))
-    if (t) card = { icon: <span className="cref__ico"><SquareCheck className="ico" /></span>, title: t.title, sub: `Ажил, ${STATUS[t.status].toLowerCase()}, ${dueLabel(t.due)}`, go: there(t.company, { kind: 'task', id: t.id }) }
+    if (t) card = { icon: <span className="cref__ico"><SquareCheck className="ico" /></span>, title: t.title, sub: `Ажил, ${STATUS[t.status].toLowerCase()}, ${dueLabel(t.due)}`, go: () => open({ kind: 'task', id: t.id }) }
   } else if (r.kind === 'event') {
     const e = s.events.find(x => x.id === r.id && mine.includes(x.company))
-    if (e) card = { icon: <span className="cref__ico"><CalendarDays className="ico" /></span>, title: e.title, sub: `${KIND[e.kind]}, ${dueLabel(e.start.slice(0, 10))} ${hm(parse(e.start))}`, go: there(e.company, { kind: 'event', id: e.id }) }
+    if (e) card = { icon: <span className="cref__ico"><CalendarDays className="ico" /></span>, title: e.title, sub: `${KIND[e.kind]}, ${dueLabel(e.start.slice(0, 10))} ${hm(parse(e.start))}`, go: () => open({ kind: 'event', id: e.id }) }
   } else if (r.kind === 'doc') {
     const d = s.docs.find(x => x.id === r.id && mine.includes(x.company))
     if (d && docView(s).doc(d)) card = { icon: <DocTile kind={d.kind} />, title: d.name, sub: `Бичиг баримт, ${DOC_KIND[d.kind].toLowerCase()}`, go: () => open({ kind: 'doc', id: d.id }) }
@@ -408,7 +399,7 @@ function Composer({ chat }: { chat: Chat }) {
       return sc.events.filter(e => e.start.slice(0, 10) >= today() && has(e.title)).sort((a, b) => a.start.localeCompare(b.start))
         .map(e => ({ key: `e${e.id}`, icon: icon(<CalendarDays className="ico" />), label: e.title, sub: `${KIND[e.kind]}, ${dueLabel(e.start.slice(0, 10))} ${hm(parse(e.start))}`, ref: { kind: 'event', id: e.id, label: e.title } }))
     }
-    return s.docs.filter(d => d.company === s.company && docView(s).doc(d) && has(d.name))
+    return s.docs.filter(d => docView(s).doc(d) && has(d.name))
       .map(d => ({ key: `d${d.id}`, icon: <DocTile kind={d.kind} />, label: d.name, sub: DOC_KIND[d.kind], ref: { kind: 'doc', id: d.id, label: d.name } }))
   }, [panel, s, sc, chat.members])
   const current = Math.min(active, Math.max(0, rows.length - 1))

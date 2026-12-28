@@ -11,7 +11,7 @@ import type { About, FileStore } from '../server/files.ts'
 import { openDb } from '../server/sqlite.ts'
 import { forget } from '../server/timely.ts'
 import { restDb } from './d1-rest.ts'
-import { PRESETS, NO_ACCESS } from '../src/lib/access.ts'
+import { PRESETS, NO_ACCESS, grants } from '../src/lib/access.ts'
 import { Mirror, type Answer, type Change } from '../src/lib/merge.ts'
 import { diff, type Op } from '../src/lib/patch.ts'
 import { LISTS, MAPS, type Shared, type Table } from '../src/lib/tables.ts'
@@ -34,9 +34,9 @@ const hashOf = (password: string) => Buffer.from(password.padEnd(32, '.').slice(
 const SALT = b64(16, 7)
 
 type Row = [c: Table, id: string, pos: number, data: unknown]
-/** A browser as far as the server sees one: its cookie, the last change it saw, and the records it holds */
+/** A browser as far as the server sees one: its cookies, the last change it saw, and the records it holds */
 class Browser {
-  cookie = ''
+  cookies = new Map<string, string>()
   since = 0
   scope = ''
   recs = new Map<string, unknown>()
@@ -45,16 +45,21 @@ class Browser {
     this.env = env
   }
   async call(method: 'GET' | 'POST', path: string, body?: unknown, headers: Record<string, string> = {}) {
-    const req = new Request(`https://erp.test/api/${path}`, { method, headers: { cookie: this.cookie, 'sec-fetch-site': 'same-origin', ...(body === undefined ? {} : { 'content-type': 'application/json' }), ...headers }, body: body === undefined ? undefined : JSON.stringify(body) })
+    const req = new Request(`https://erp.test/api/${path}`, { method, headers: { ...this.cookie(), 'sec-fetch-site': 'same-origin', ...(body === undefined ? {} : { 'content-type': 'application/json' }), ...headers }, body: body === undefined ? undefined : JSON.stringify(body) })
     const res = (await handleApi(req, this.env))!
-    const set = res.headers.get('set-cookie')
-    if (set) this.cookie = set.split(';')[0]
+    const set = res.headers.getSetCookie()
+    for (const c of set) {
+      const [, name, value] = /^(\w+)=([^;]*)/.exec(c)!
+      if (/Max-Age=0\b/.test(c)) this.cookies.delete(name)
+      else this.cookies.set(name, value)
+    }
     const j = await res.json().catch(() => null)
     return { status: res.status, j, set }
   }
+  cookie = () => ({ cookie: [...this.cookies].map(c => c.join('=')).join('; ') })
   /** A file as it goes up or comes down: its bytes, not JSON */
   async file(method: 'GET' | 'PUT', id: string, body?: Uint8Array, headers: Record<string, string> = {}) {
-    const req = new Request(`https://erp.test/api/files/${id}`, { method, headers: { cookie: this.cookie, 'sec-fetch-site': 'same-origin', ...headers }, body })
+    const req = new Request(`https://erp.test/api/files/${id}`, { method, headers: { ...this.cookie(), 'sec-fetch-site': 'same-origin', ...headers }, body })
     const res = (await handleApi(req, this.env))!
     return { status: res.status, bytes: res.status === 200 && method === 'GET' ? new Uint8Array(await res.arrayBuffer()) : undefined, type: res.headers.get('content-type'), tag: res.headers.get('etag'), j: res.headers.get('content-type')?.includes('json') ? await res.json().catch(() => null) : null }
   }
@@ -150,7 +155,7 @@ async function main() {
   r = await admin.call('POST', 'setup', { code: 'TEST-code 0123456789abcdef', login: 'admin', salt: SALT, hash: hashOf('pass1234'), changes: founding }, { 'sec-fetch-site': 'cross-site' })
   ok(r.status === 403, 'another site cannot found it')
   r = await admin.call('POST', 'setup', { code: 'TEST-code 0123456789abcdef', login: 'admin', salt: SALT, hash: hashOf('pass1234'), changes: founding })
-  ok(r.status === 200 && r.j.me === 'u1' && /HttpOnly/.test(r.set ?? '') && /Secure/.test(r.set ?? '') && /SameSite=Strict/.test(r.set ?? ''), 'the right code (however typed) founds it and signs the founder in with a cookie scripts cannot read')
+  ok(r.status === 200 && r.j.me === 'u1' && /HttpOnly/.test(r.set[0]) && /Secure/.test(r.set[0]) && /SameSite=Strict/.test(r.set[0]), 'the right code (however typed) founds it and signs the founder in with a cookie scripts cannot read')
   r = await new Browser(env).call('POST', 'setup', { code: CODE, login: 'other', salt: SALT, hash: hashOf('pass1234'), changes: founding.map(ch => (ch.c === 'people' ? { ...ch, id: 'u9', ops: [[[], { ...founder, id: 'u9' }]] } : ch)) })
   ok(r.status === 409, 'it is founded once only')
   r = await admin.call('GET', 'state')
@@ -226,7 +231,7 @@ async function main() {
   ok(staff.ids('people').join() === 'u2,u3,u5' && hr.ids('people').join() === 'u2,u3,u5', 'everyone of the ХХК sees its people, but not the system admin: the owner\'s own way in')
   ok((await admin.pull()).status === 200 && admin.ids('people').join() === 'u1,u2,u3,u5', 'the system admin sees everyone')
   const loginOf = (b: Browser, id: string) => b.get<Person>('people', id)?.account?.login
-  ok(loginOf(staff, 'u3') === 'staff' && loginOf(staff, 'u2') === '' && loginOf(hr, 'u3') === '' && loginOf(admin, 'u2') === 'keeper',
+  ok(loginOf(staff, 'u3') === 'staff' && loginOf(staff, 'u2') === '' && loginOf(hr, 'u3') === 'staff' && loginOf(hr, 'u5') === '' && loginOf(admin, 'u2') === 'keeper',
     'a login, now the phone number, goes only to its person and whoever manages their account (docs/decisions.md, 2026-12-13)')
   r = await staff.edit<Person>('people', 'u3', p => ({ ...p, account: { ...p.account!, access: { c1: preset('director') } } }))
   ok(r.j.refused.length === 1 && !staff.get<Person>('people', 'u3')?.account?.access.c1.admin, 'nobody gives themself rights; the record comes back as it is')
@@ -288,6 +293,39 @@ async function main() {
   await admin.pull()
   r = await admin.edit<Person>('people', 'u41', back)
   ok(r.j.refused[0]?.[2] === 'Энэ утасны дугаар өөр хүнд бүртгэлтэй байна.' && admin.get<Person>('people', 'u41')?.account?.removed, 'once the number is someone else\'s, they do not come back with it')
+
+  console.log('Access given by Хүний нөөц (docs/decisions.md, 2026-12-24)')
+  {
+    const byLink = (who: Browser, id: string, login: string, access: Access) => who.call('POST', 'invite', { person: person(id, 'Хүний нөөцөөс', 'c1', login, access), pos: 9 })
+    const refused = async (who: Browser, id: string, at: string[], value: unknown) => (await who.push([{ c: 'people', id, ops: [[['account', ...at], value]] }])).j.refused.length === 1
+    const status = async (who: Browser, id: string) => (await who.call('POST', 'link/new', { who: id })).status
+    const setPassword = async (who: Browser, id: string) => (await who.call('POST', 'password', { who: id, salt: SALT, hash: hashOf('taken1234') })).status
+    await hr.pull()
+    r = await byLink(hr, 'u43', '88110088', NO_ACCESS)
+    const newcomer = new Browser(env)
+    ok(r.status === 200 && /^[A-Za-z0-9]{12}$/.test(r.j.link) && (await newcomer.call('POST', 'link/use', { token: r.j.link, salt: SALT, hash: hashOf('mine1234') })).status === 200, 'Хүний нөөц gives an employee access, and the link it hands over lets them in')
+    ok((await byLink(hr, 'u44', '88110099', preset('director'))).status === 403, "but nobody a director's rights")
+    await hr.pull()
+    ok(loginOf(hr, 'u43') === '88110088' && !hr.get('people', 'u44'), 'it sees the number it gave access with')
+    ok(!(await refused(hr, 'u43', ['access', 'c1'], preset('clerk'))) && !(await refused(hr, 'u43', ['access', 'c1'], preset('hr'))) && (await refused(hr, 'u43', ['access', 'c1'], preset('director'))), 'it changes rights up to its own, never to Удирдлага')
+    ok((await refused(hr, 'u43', ['access', 'c2'], NO_ACCESS)) && (await refused(hr, 'u43', ['sysadmin'], true)), 'nor in a ХХК it does not work in, nor to the system admin')
+    ok((await refused(hr, 'u2', ['access', 'c1'], preset('director'))) && (await refused(hr, 'u2', ['access', 'c1'], NO_ACCESS)), 'nor its own, up or down')
+    ok((await refused(hr, 'u5', ['active'], true)) && (await refused(hr, 'u5', ['access', 'c1'], NO_ACCESS)) && (await refused(hr, 'u5', ['login'], '88110055')) && (await status(hr, 'u5')) === 403 && (await setPassword(hr, 'u5')) === 403,
+      'a director, stopped or not, stays out of its reach: rights, number, link and password')
+    ok((await status(hr, 'u1')) === 403 && (await setPassword(hr, 'u1')) === 403, 'so does the system admin')
+    ok(!(await refused(hr, 'u43', ['login'], '88110099')) && !(await refused(hr, 'u43', ['active'], false)) && !(await refused(hr, 'u43', ['active'], true)) && (await status(hr, 'u43')) === 200, 'for anyone else it changes the number, stops and lets sign in, and makes a new link')
+    await admin.pull()
+    ok(!(await refused(admin, 'u43', ['access', 'c1'], { ...NO_ACCESS, hr: 'team', hrEdit: true })) && (await newcomer.login('88110099', 'mine1234')).status === 200 && (await byLink(newcomer, 'u44', '88110044', NO_ACCESS)).status === 403 && (await status(newcomer, 'u3')) === 403,
+      "someone who keeps only their team's records gives nobody access")
+    ok(!(await refused(admin, 'u43', ['access', 'c1'], { ...preset('hr'), docs: 'none', docsEdit: false })) && (await byLink(newcomer, 'u44', '88110044', preset('clerk'))).status === 403 && (await status(newcomer, 'u2')) === 403 && (await byLink(newcomer, 'u44', '88110044', NO_ACCESS)).status === 200,
+      'without the right to documents it gives nobody that right, nor makes a link for someone who has it')
+    const keeper = { ...preset('hr'), docsEdit: false }
+    ok(!grants({ ...keeper, docs: 'team' }, { ...NO_ACCESS, docs: 'all' }) && !grants({ ...keeper, attendance: 'team' }, { ...NO_ACCESS, attendance: 'all' }) && !grants(keeper, { ...NO_ACCESS, docsEdit: true })
+      && !grants({ ...keeper, hrEdit: false }) && grants(keeper, { ...NO_ACCESS, docs: 'all', attendance: 'all' }), 'each right by itself: none wider than its own, and only from someone who keeps the records')
+    await hr.pull()
+    r = await hr.edit<Person>('people', 'u43', p => ({ ...p, account: { ...p.account!, removed: '2026-12-24T09:00:00.000Z', active: false, login: '' } }))
+    ok(r.j.refused.length === 0 && (await newcomer.pull()).status === 401, 'it takes someone who left off the system')
+  }
 
   console.log('Passwords')
   r = await staff.call('POST', 'password', { who: 'u3', salt: SALT, hash: hashOf('newpass99'), old: hashOf('wrong') })
@@ -525,7 +563,7 @@ async function main() {
   ok((await days(staff, 107)) === 200 && (await days(staff, 109)) === 403, 'a head: their people\'s days, not the others\'')
   ok((await days(admin, 109)) === 200 && (await days(admin, 151)) === 200, 'whoever sees everyone: anyone\'s')
   r = await under.call('POST', 'attendance/unlock', { code: CODE })
-  ok(r.status !== 200 || !r.set, 'the code opens nothing by itself any more')
+  ok(r.status !== 200 || !r.set.length, 'the code opens nothing by itself any more')
   ok(!asked.includes('/employees/info'), 'salaries and bank details are never asked of Timely')
   globalThis.fetch = real
   delete env.TIMELY_API_KEYS
@@ -675,7 +713,7 @@ async function main() {
     ok(r.status === 404 && r.j.error === BAD, 'a link one letter off is no link, and the page says what to do')
     ok((await guest.call('POST', 'link/who', { token: `u1.${token}` })).status === 404 && (await guest.call('POST', 'link/who', { token: 'nonsense' })).status === 404, "nor is its secret with someone else's id, or a made-up one")
     r = await guest.call('POST', 'link/use', { token, salt: SALT, hash: hashOf('mine1234') })
-    ok(r.status === 200 && r.j.me === 'u20' && /HttpOnly/.test(r.set ?? ''), 'with it, the person makes their own password and is signed in')
+    ok(r.status === 200 && r.j.me === 'u20' && /HttpOnly/.test(r.set[0]), 'with it, the person makes their own password and is signed in')
     ok((await guest.pull()).status === 200 && guest.ids('companies').join() === 'c1', 'and gets their data')
     ok(!guest.get('people', 'u1') && guest.ids('people').includes('u20'), 'an admin of the ХХК does not see the system admin either')
     ok((await new Browser(env).call('POST', 'link/use', { token, salt: SALT, hash: hashOf('again1234') })).status === 404, 'a link works once')
@@ -805,6 +843,17 @@ async function main() {
     await worker.pull()
     ok(worker.ids('companies').join() === 'c1,c2' && !worker.get<Person>('people', 'u31')!.account!.access.c2.docsEdit, 'rejoining starts as staff instead of reviving the old company rights')
     ok((await new Browser(env).login('members-staff', 'pass1234')).status === 200, 'adding or removing companies leaves the account login and password unchanged')
+
+    // Хүний нөөц, as an admin, manages an account only from every ХХК its person works in (docs/decisions.md, 2026-12-24)
+    await invite(admin, { ...person('u32', 'Хоёр компанийн ажилтан', 'c1', 'both-staff', NO_ACCESS), companies: ['c1', 'c2'], account: { login: 'both-staff', active: true, access: { c1: NO_ACCESS, c2: NO_ACCESS } } })
+    await worker.pull()
+    ok(await denied(worker, 'u32', ['c1']) && (await worker.call('POST', 'link/new', { who: 'u32' })).status === 403, 'Хүний нөөц of only one of the ХХК someone works in changes neither their ХХК nor their way in')
+    await admin.pull()
+    await admin.edit<Person>('people', 'u31', p => ({ ...p, account: { ...p.account!, access: { ...p.account!.access, c2: preset('hr') } } }))
+    await worker.pull()
+    r = await worker.edit<Person>('people', 'u32', p => ({ ...p, companies: ['c2'], account: { ...p.account!, access: { c2: { ...NO_ACCESS } } } }))
+    ok(r.j.refused.length === 0 && (await worker.call('POST', 'link/new', { who: 'u32' })).status === 200, 'of all of them, it does both')
+    ok(await denied(worker, 'u30', ['c1']), "but a director's ХХК are not its to change")
   }
 
   console.log('Access for an employee (docs/decisions.md, 2026-12-23)')
@@ -818,7 +867,7 @@ async function main() {
     await one.login('one-admin', 'pass1234'); await one.pull()
     ok((await give(one, 'u51', 'both', ['c1', 'c2'], 'e9')).status === 403, 'an admin of the main ХХК alone does not give someone another')
     ok((await give(admin, 'u51', 'both', ['c1', 'missing'], 'e9')).status === 403 && (await give(admin, 'u51', 'both', ['c1', 'c1'], 'e9')).status === 400 && (await give(admin, 'u51', 'both', [])).status === 400, 'nor does anyone a ХХК that is not there, the same one twice, or none')
-    ok((await give(admin, 'u51', 'both', ['c2', 'c1'], 'e9')).status === 409 && (await give(admin, 'u51', 'both', ['c1'], 'e7')).status === 409 && (await give(admin, 'u51', 'both', ['c1'], 'nobody')).status === 409, 'an employee of another ХХК than the main one, one who signs in already, or one who is not there is refused')
+    ok((await give(admin, 'u51', 'both', ['c2'], 'e9')).status === 409 && (await give(admin, 'u51', 'both', ['c1'], 'e7')).status === 409 && (await give(admin, 'u51', 'both', ['c1'], 'nobody')).status === 409, 'an employee of a ХХК not chosen, one who signs in already, or one who is not there is refused')
     await admin.pull()
     ok(!admin.get('people', 'u51') && !record().user, 'and none of it left anything behind')
     r = await give(admin, 'u51', 'both', ['c1', 'c2'], 'e9')
@@ -841,6 +890,128 @@ async function main() {
     r = await give(admin, 'u52', 'both', ['c1'], 'e9')
     await admin.pull()
     ok(r.status === 200 && record().user === 'u52', 'someone removed is given access again: the same record, a new account, their old number')
+    await admin.put('employees', employee('e52', 'c2', undefined, 'Хоёрдугаарынх', { manager: 'none' }))
+    r = await give(admin, 'u53', 'second-staff', ['c1', 'c2'], 'e52')
+    await admin.pull()
+    ok(r.status === 200 && admin.get<Person>('people', 'u53')?.companies[0] === 'c1' && admin.get<Employee>('employees', 'e52')?.user === 'u53', 'an employee of any of the ХХК chosen, not only of the main one')
+  }
+
+  console.log('A ХХК\'s logo (docs/decisions.md, 2026-12-25)')
+  {
+    const director = new Browser(env)
+    await director.login('one-admin', 'pass1234'); await director.pull()
+    await hr.pull(); await staff.pull()
+    const logo = (who: Browser, id: string | undefined) => who.edit<{ logo?: string }>('companies', 'c1', c => ({ ...c, logo: id }))
+    ok((await logo(staff, 'logo00000001')).j.refused.length === 1 && (await logo(hr, 'logo00000001')).j.refused.length === 1, 'neither staff nor Хүний нөөц puts one in')
+    ok((await logo(director, 'logo00000001')).j.refused.length === 0, 'whoever manages the ХХК does')
+    await staff.pull()
+    ok(staff.get<{ logo?: string }>('companies', 'c1')?.logo === 'logo00000001', 'everyone in the ХХК sees it')
+    ok((await logo(director, undefined)).j.refused.length === 0 && (await staff.pull()).status === 200 && !('logo' in staff.get<object>('companies', 'c1')!), 'and takes it off again')
+  }
+
+  console.log('The PIN of one browser (docs/decisions.md, 2026-12-25)')
+  {
+    await invite(admin, person('u60', 'Кодтой', 'c1', 'coded', NO_ACCESS))
+    await invite(admin, person('u61', 'Өөр хүн', 'c1', 'coded-too', NO_ACCESS))
+    const set = (who: Browser, pin: unknown, old = 'pass1234') => who.call('POST', 'pin/set', { pin, old: hashOf(old) })
+    const enter = (who: Browser, pin: unknown) => who.call('POST', 'pin', { pin })
+    const known = async (who: Browser) => (await who.call('GET', 'state')).j.known
+    const sid = (who: Browser) => createHash('sha256').update(who.cookies.get('erp_sid')!).digest('base64url')
+    const until = async (who: Browser) => Number((await env.DB!.prepare('SELECT until FROM sessions WHERE id = ?').bind(sid(who)).all<{ until: number }>()).results[0]?.until ?? 0) - Math.floor(Date.now() / 1000)
+    const hold = (who: Browser, seconds: number) => env.DB!.prepare('UPDATE sessions SET until = ? WHERE id = ?').bind(Math.floor(Date.now() / 1000) + seconds, sid(who)).all()
+    const about = (n: number, seconds: number) => Math.abs(n - seconds) < 30
+    const HOUR = 3600
+
+    const mine = new Browser(env)
+    ok((await known(mine)) === null && (await enter(mine, '2580')).j.forgotten && (await set(mine, '2580')).status === 401, 'a browser no PIN was made in asks for none and takes none; signed out, nobody makes one')
+    await mine.login('coded', 'pass1234')
+    r = await set(mine, '2580', 'wrong')
+    ok(r.status === 401 && r.j.field === 'old' && (await known(mine)) === null, 'a PIN needs the present password')
+    const weak = []
+    for (const pin of ['1234', '7890', '0987', '8765', '7777', '258', '25801', '25a0', ' 258', '', 2580, null]) weak.push(await set(mine, pin))
+    ok(weak.every(w => w.status === 400 && w.j.field === 'pin') && (await known(mine)) === null, 'four figures, and not the ones anybody would try first')
+
+    const before = new Browser(env)
+    before.cookies = new Map(mine.cookies)
+    r = await set(mine, '2580')
+    ok(r.status === 200 && r.set.length === 2 && r.set.every(c => /; Path=\/api; Max-Age=\d+; HttpOnly; SameSite=Strict; Secure$/.test(c)) && (await mine.pull()).status === 200, 'made: the browser holds two cookies scripts cannot read, and stays signed in')
+    ok((await before.pull()).status === 200 && (await until(before)) <= 60, 'what was on its way still arrives: the sign-in it replaces holds a minute more')
+    before.cookies = new Map(mine.cookies)
+    ok((await set(mine, '2580')).status === 200 && (await before.pull()).status === 200 && (await until(before)) <= 60, 'no longer than that for being used, when it was with a PIN too')
+    const k = await known(mine)
+    ok(k.id === 'u60' && k.given === 'Кодтой' && Object.keys(k).sort().join() === 'family,given,hue,id', 'from now on the sign-in page knows whose PIN it asks for: a name and a colour, nothing more')
+    const leaked = JSON.stringify((await env.DB!.prepare('SELECT * FROM devices').all()).results)
+    ok(leaked.includes('u60') && !leaked.includes('2580') && !leaked.includes(mine.cookies.get('erp_dev')!), 'the database holds neither the figures nor what the browser holds')
+
+    await mine.call('POST', 'logout', {})
+    ok((await mine.pull()).status === 401 && (await known(mine))?.id === 'u60', 'signed out, the browser still knows them')
+    r = await enter(mine, '2580')
+    ok(r.status === 200 && r.j.me === 'u60' && (await mine.pull()).status === 200 && mine.ids('people').includes('u60'), 'and the PIN signs them in')
+    const stranger = new Browser(env)
+    ok((await enter(stranger, '2580')).j.forgotten, 'the figures open nothing in another browser')
+    stranger.cookies.set('erp_dev', randomBytes(32).toString('base64url'))
+    ok((await enter(stranger, '2580')).j.forgotten && (await known(stranger)) === null, 'nor in one with a made-up cookie')
+
+    ok(about(await until(mine), 12 * HOUR), 'a sign-in with a PIN holds 12 hours')
+    await hold(mine, 5 * HOUR)
+    ok((await mine.pull()).status === 200 && about(await until(mine), 12 * HOUR), 'and as long as it is used: the 12 hours begin again')
+    await hold(mine, 0)
+    ok((await mine.pull()).status === 401 && (await enter(mine, '2580')).status === 200, 'left alone longer, it asks for the PIN again')
+    const word = new Browser(env)
+    await word.login('coded', 'pass1234')
+    await hold(word, 5 * HOUR)
+    ok((await word.pull()).status === 200 && about(await until(word), 5 * HOUR), 'a sign-in with a password is not made longer by using it')
+
+    ok((await enter(mine, '2581')).j.left === 4 && (await enter(mine, '')).j.left === 3 && (await enter(mine, '2580')).status === 200 && (await enter(mine, '2581')).j.left === 4, 'wrong ones in a row are counted, and forgotten once the right one comes')
+    const tries = await Promise.all(['0001', '0002', '0003', '0004', '0005', '0006'].map(p => enter(mine, p)))
+    ok(tries.filter(t => t.j.wrong).length === 3 && tries.filter(t => t.j.forgotten).length === 3, 'sent at one moment they are counted too: the fifth makes the server forget the browser')
+    ok((await enter(mine, '2580')).j.forgotten && (await known(mine)) === null, 'after that the right one is no use either')
+    ok((await mine.login('coded', 'pass1234')).status === 200 && (await set(mine, '1379')).status === 200 && (await enter(mine, '1379')).status === 200, 'the password signs in, and a new PIN is made')
+
+    // The same browser, whoever made a PIN there last
+    const shared = new Browser(env)
+    await shared.login('coded-too', 'pass1234'); await set(shared, '4602')
+    await shared.login('coded', 'pass1234'); await set(shared, '8021')
+    ok((await known(shared)).id === 'u60' && (await enter(shared, '4602')).j.wrong && (await enter(shared, '8021')).j.me === 'u60', 'one browser knows one person: the last who made a PIN in it')
+
+    // A photo shows on the sign-in page, and nothing else does
+    await mine.file('PUT', 'face00000001', pdf, { 'content-type': 'image/jpeg' })
+    await mine.file('PUT', 'other0000001', pdf, { 'content-type': 'image/jpeg' })
+    await mine.pull()
+    await mine.edit<Person>('people', 'u60', p => ({ ...p, avatar: 'photo:face00000001' }))
+    await mine.call('POST', 'logout', {})
+    ok((await known(mine)).avatar === 'photo:face00000001' && (await mine.file('GET', 'face00000001')).status === 200, 'signed out, the browser gets the picture of the person it knows')
+    ok((await mine.file('GET', 'other0000001')).status === 401 && (await mine.file('PUT', 'face00000001', pdf)).status === 401 && (await stranger.file('GET', 'face00000001')).status === 401, 'no other file, puts none in, and a browser that knows nobody gets not even that')
+
+    // Someone who may no longer sign in
+    await admin.pull()
+    const active = (on: boolean) => admin.edit<Person>('people', 'u60', p => ({ ...p, account: { ...p.account!, active: on } }))
+    await active(false)
+    ok((await known(mine)) === null && (await enter(mine, '1379')).status === 403 && (await enter(mine, '1379')).j.inactive, 'stopped from signing in, their PIN lets nobody in')
+    await active(true)
+    ok((await enter(mine, '1379')).status === 200, 'allowed again, it does')
+
+    // A new password: whoever had the old one is out, their PINs too
+    r = await mine.call('POST', 'password', { who: 'u60', salt: SALT, hash: hashOf('newer1234'), old: hashOf('pass1234') })
+    ok(r.status === 200 && (await known(mine))?.id === 'u60' && (await known(shared)) === null && (await enter(shared, '8021')).j.forgotten, "one's own new password keeps the PIN of this browser and drops the others'")
+    r = await admin.call('POST', 'password', { who: 'u60', salt: SALT, hash: hashOf('given1234') })
+    ok(r.status === 200 && (await enter(mine, '1379')).j.forgotten, 'one set by whoever manages the account drops them all')
+    await mine.login('coded', 'given1234'); await set(mine, '1379', 'given1234')
+    const token = (await admin.call('POST', 'link/new', { who: 'u60' })).j.link
+    ok((await enter(mine, '1379')).status === 200, 'a new sign-in link takes nothing away before it is used')
+    const phone = new Browser(env)
+    r = await phone.call('POST', 'link/use', { token, salt: SALT, hash: hashOf('again1234') })
+    ok(r.status === 200 && (await enter(mine, '1379')).j.forgotten, 'used, it drops them all')
+    ok((await set(phone, '1379', 'again1234')).status === 200 && (await phone.call('POST', 'pin/off', {})).status === 200 && (await phone.pull()).status === 200 && !phone.cookies.has('erp_dev') && (await known(phone)) === null, 'taken off by its person: they stay signed in, and the browser knows nobody')
+
+    // The database of the time before PINs gets its table by itself, whatever is asked of it first
+    const gone = () => env.DB!.prepare('DROP TABLE devices').all()
+    await gone()
+    ok((await phone.call('POST', 'password', { who: 'u60', salt: SALT, hash: hashOf('older1234'), old: hashOf('again1234') })).status === 200 && (await new Browser(env).login('coded', 'older1234')).status === 200, 'a database without the table: a new password is set all the same')
+    await gone()
+    ok((await set(phone, '1379', 'older1234')).status === 200 && (await enter(phone, '1379')).status === 200, 'and a PIN made')
+    await gone()
+    ok((await known(phone)) === null && (await enter(phone, '1379')).j.forgotten, 'and one asked for')
   }
 
   console.log(`\n${passed} passed, ${failed} failed`)

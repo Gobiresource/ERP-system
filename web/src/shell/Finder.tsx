@@ -1,7 +1,8 @@
-// Search (Ctrl K): pages, tasks, projects, events, people, boards, documents and HR records of the current company in one list.
+// Search (Ctrl K): pages, tasks, projects, events, people, boards, documents and HR records of all the person's ХХК in one list.
 import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { CalendarDays, ChevronRight, FilePen, FileText, FolderOpen, GraduationCap, MessagesSquare, NotebookPen, Search } from 'lucide-react'
 import { scoped, useApp } from '../lib/store'
+import { coName, here } from '../lib/company'
 import { chatName, myChats } from '../lib/chat'
 import { open, setFinder, useUi } from '../lib/ui'
 import { go } from '../lib/router'
@@ -56,6 +57,7 @@ function FinderDialog() {
   const hits = useMemo(() => {
     const t = lower(q.trim())
     const has = (...xs: (string | undefined)[]) => !t || xs.some(x => x && lower(x).includes(t))
+    const line = (...xs: (string | undefined)[]) => xs.filter(Boolean).join(', ')
     const out: Hit[] = []
     const add = (items: Hit[]) => out.push(...items.slice(0, t ? 6 : 3))
     add(navFor(s).filter(n => has(n.label)).map(n => ({
@@ -67,26 +69,26 @@ function FinderDialog() {
     add(sc.tasks.filter(x => has(x.title)).map(x => {
       const p = sc.project(x.project)
       return {
-        id: x.id, group: 'Ажил', title: x.title, sub: [p?.name, STATUS[x.status], dueLabel(x.due)].filter(Boolean).join(', '),
+        id: x.id, group: 'Ажил', title: x.title, sub: line(p?.name, STATUS[x.status], dueLabel(x.due), coName(s, x.company)),
         lead: p ? <ProjectGlyph project={p} size="md" /> : <span className="lead"><CalendarDays className="ico" /></span>,
         run: () => open({ kind: 'task', id: x.id }),
       }
     }))
     add(sc.projects.filter(x => has(x.name, x.goal)).map(x => ({
-      id: x.id, group: 'Төсөл', title: x.name, sub: x.goal, lead: <ProjectGlyph project={x} size="md" />, run: () => go('projects', x.id),
+      id: x.id, group: 'Төсөл', title: x.name, sub: line(x.goal, coName(s, x.company)), lead: <ProjectGlyph project={x} size="md" />, run: () => go('projects', x.id),
     })))
     add(sc.events.filter(x => has(x.title, x.where)).map(x => {
       const d = parse(x.start)
       return {
-        id: x.id, group: 'Календарь', title: x.title, sub: `${dueLabel(x.start.slice(0, 10))}, ${hm(d)}`,
+        id: x.id, group: 'Календарь', title: x.title, sub: line(dueLabel(x.start.slice(0, 10)), hm(d), coName(s, x.company)),
         lead: <span className="lead"><CalendarDays className="ico" /></span>, run: () => open({ kind: 'event', id: x.id }),
       }
     }))
     add(sc.people.filter(x => has(x.given, x.family, short(x), fullName(x), x.role, x.team)).map(x => ({
-      id: x.id, group: 'Хүмүүс', title: short(x), sub: [x.role, x.team].filter(Boolean).join(', '), lead: <Avatar person={x} size="md" />, run: () => open({ kind: 'person', id: x.id }),
+      id: x.id, group: 'Хүмүүс', title: short(x), sub: line(x.role, x.team), lead: <Avatar person={x} size="md" />, run: () => open({ kind: 'person', id: x.id }),
     })))
     // Ноорог: my boards, also by what their cards say
-    add(s.drafts.filter(d => d.company === s.company && d.owner === s.me && has(d.name, ...d.cards.map(c => c.text ?? c.file?.name))).map(d => ({
+    add(s.drafts.filter(d => d.owner === s.me && has(d.name, ...d.cards.map(c => c.text ?? c.file?.name))).map(d => ({
       id: d.id, group: 'Ноорог', title: d.name, sub: `${d.cards.length} зүйл`, lead: <span className="lead"><NotebookPen className="ico" /></span>, run: () => go('draft', d.id),
     })))
     // Зурвас: my chats by their name
@@ -98,20 +100,20 @@ function FinderDialog() {
     add(s.companies.filter(c => sc.me.companies.includes(c.id) && has(c.name)).map(c => ({
       id: `folder-${c.id}`, group: 'Хавтас', title: c.name, sub: 'Бичиг хэрэг', lead: <span className="lead"><FolderOpen className="ico" /></span>, run: () => go('docs', `folder-${c.id}`),
     })))
-    add(s.docs.filter(d => d.company === s.company && docView(s).doc(d) && has(d.name, d.paper?.number ?? '', d.paper?.party ?? '')).map(d => ({
-      id: d.id, group: 'Бичиг баримт', title: d.name, sub: [DOC_KIND[d.kind], sharedWith(d, s.people)].filter(Boolean).join(' · '), lead: <span className="lead"><FileText className="ico" /></span>, run: () => open({ kind: 'doc', id: d.id }),
+    add(s.docs.filter(d => docView(s).doc(d) && has(d.name, d.paper?.number ?? '', d.paper?.party ?? '')).map(d => ({
+      id: d.id, group: 'Бичиг баримт', title: d.name, sub: line(DOC_KIND[d.kind], sharedWith(d, s.people), coName(s, d.company)), lead: <span className="lead"><FileText className="ico" /></span>, run: () => open({ kind: 'doc', id: d.id }),
     })))
     // Contracts, also by the other side and the number
-    add(s.contracts.filter(c => c.company === s.company && docView(s).contract(c) && has(c.title, c.party, c.number ?? '')).map(c => ({
-      id: c.id, group: 'Гэрээ', title: c.title, sub: `${c.party}, ${STAGE[c.stage].pill.toLowerCase()}`, lead: <span className="lead"><FilePen className="ico" /></span>, run: () => go('docs', `contract-${c.id}`),
+    add(s.contracts.filter(c => docView(s).contract(c) && has(c.title, c.party, c.number ?? '')).map(c => ({
+      id: c.id, group: 'Гэрээ', title: c.title, sub: line(c.party, STAGE[c.stage].pill.toLowerCase(), coName(s, c.company)), lead: <span className="lead"><FilePen className="ico" /></span>, run: () => go('docs', `contract-${c.id}`),
     })))
-    // Сургалт: the ХХК's lessons by title and topic
-    add(s.lessons.filter(l => l.company === s.company && has(l.title, l.topic)).map(l => ({
-      id: l.id, group: 'Сургалт', title: l.title, sub: l.topic, lead: <span className="lead"><GraduationCap className="ico" /></span>, run: () => go('training', l.id),
+    // Сургалт: the lessons of my ХХК by title and topic
+    add(s.lessons.filter(l => here(s).includes(l.company) && has(l.title, l.topic)).map(l => ({
+      id: l.id, group: 'Сургалт', title: l.title, sub: line(l.topic, coName(s, l.company)), lead: <span className="lead"><GraduationCap className="ico" /></span>, run: () => go('training', l.id),
     })))
     // HR records, also by code, registration number and phone
     add(hr.employees.filter(x => has(x.given, x.family, short(x), fullName(x), x.code, x.regNo, x.phone)).map(x => ({
-      id: x.id, group: 'Ажилтан', title: short(x), sub: `${x.code}, ${hr.position(x.position)?.name ?? ''}, ${EMP_STATUS[x.status].toLowerCase()}`,
+      id: x.id, group: 'Ажилтан', title: short(x), sub: line(x.code, hr.position(x.position)?.name, EMP_STATUS[x.status].toLowerCase(), coName(s, x.company)),
       lead: <EmpAvatar e={x} size="md" />, run: () => go('hr', x.id),
     })))
     return out

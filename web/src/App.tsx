@@ -31,6 +31,7 @@ import Admin from './screens/Admin'
 import Login from './screens/Login'
 import Setup from './screens/Setup'
 import Join from './screens/Join'
+import Arrive from './screens/Arrive'
 import { NoAccess } from './ui/bits'
 
 // All screens ship in one file: a page change never waits for the network (about 100 KB more on first load)
@@ -40,7 +41,7 @@ const SCREENS: Record<Page, ComponentType<{ id?: string }>> = {
 
 export function App() {
   const s = useApp()
-  const { session } = useUi()
+  const { session, arriving } = useUi()
   const route = useRoute()
   const main = useRef<HTMLElement>(null)
   const first = useRef(true)
@@ -65,6 +66,7 @@ export function App() {
   }, [route.page, route.id])
 
   if (join) return <Join token={join} />
+  if (arriving) return <Arrive proof={arriving.proof} />
   if (!session) return started ? <Login /> : <Setup />
   // A page outside the person's rights says so instead of showing anything
   const Screen = navFor(s).some(n => n.page === route.page) ? SCREENS[route.page] : NoAccess
@@ -76,8 +78,8 @@ export function App() {
       <Toolbar />
       <Island />
       <main id="main" className="main" ref={main} tabIndex={-1}>
-        {/* A page starts afresh for each record and company. Зурвас stays: changing chats keeps the list where it was. */}
-        <Screen key={route.page === 'chat' ? 'chat' : `${route.page}-${route.id ?? ''}-${s.company}`} id={route.id} />
+        {/* A page starts afresh for each record. Зурвас stays: changing chats keeps the list where it was. */}
+        <Screen key={route.page === 'chat' ? 'chat' : `${route.page}-${route.id ?? ''}`} id={route.id} />
       </main>
       <TabBar />
       <Dialogs />

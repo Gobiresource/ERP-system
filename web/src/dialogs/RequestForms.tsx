@@ -5,6 +5,7 @@ import { ChevronRight, FileText, Plus, X } from 'lucide-react'
 import '../styles/screens/docs.css'
 import type { Employee, HireRequest, HrRequest, HrRequestKind, Id, LeaveRequest, OvertimeRequest, PurchaseItem, PurchaseRequest, TimelyCompany, TimelyEmployee } from '../lib/types'
 import { actions, getState, useApp } from '../lib/store'
+import { here, within } from '../lib/company'
 import { close, open, toast } from '../lib/ui'
 import { DID, HR_KIND, STEPS, STEP_WHO, WILL, actorsOf, doOf, doneAt, firstStep, hoursText, involves, mayAct, mayCancel, mayReturn, spanMinutes, stepOf, totalOf, workDays } from '../lib/hrRequests'
 import { NO_CAP, linkOf, loadDays, loadMonth, rowOf, sampleFor, timelyState } from '../lib/attendance'
@@ -15,6 +16,7 @@ import { addDaysYmd, collator, dateDots, hm, num, parse, short, today, weekday, 
 import { docView } from '../lib/access'
 import { Sheet } from '../ui/Sheet'
 import { Field, FormSheet, fieldAria, type Errors } from '../ui/FormSheet'
+import { CompanyField } from '../ui/Company'
 import { Avatar } from '../ui/bits'
 import { DocTile } from '../screens/Docs'
 import { HrPill, KIND_HUE, KIND_ICON, whatOf } from '../screens/Requests'
@@ -39,13 +41,11 @@ const PICK: { type: HrRequestKind | 'doc'; title: string; text: string }[] = [
 
 /** Хүсэлт гаргах: the kind, then its form */
 export function NewRequest() {
-  const s = useApp()
   return (
     <Sheet label="Хүсэлт гаргах" onClose={close}>
       <div className="rnew">
         <div className="rnew__head">
           <h2 className="mform__title">Хүсэлт гаргах</h2>
-          <p className="mform__sub">{s.companies.find(c => c.id === s.company)?.name}</p>
         </div>
         <ul className="rnew__list">
           {PICK.map((k, i) => {
@@ -145,6 +145,18 @@ function Back({ r }: { r?: HrRequest }) {
   return ev?.note ? <div className="field--wide rq__back" role="note"><b>Буцаасан шалтгаан</b><p>{ev.note}</p><small>{nameOf(ev.by)}, {when(ev.at)}</small></div> : null
 }
 
+/**
+ * The ХХК a request goes to: its own when it was sent back, else chosen on the form, starting where the person is an
+ * employee. Leave and overtime can only be of such a ХХК.
+ */
+function useCompany(old: HrRequest | undefined, who: Id, job = false): [Id, ReactNode] {
+  const s = useApp()
+  const jobs = here(s).filter(c => empOf(s, c, who))
+  const [company, set] = useState(old?.company ?? jobs[0] ?? s.company)
+  const among = job && jobs.length ? jobs : here(s)
+  return [company, old || among.length < 2 ? null : <CompanyField id="hr-company" value={company} among={among} onChange={set} wide />]
+}
+
 /** Ээлжийн амралт хүсэх, or fixing one sent back */
 export function HrRequestForm({ type, id }: { type: HrRequestKind; id?: Id }) {
   const old = useApp().hrRequests.find(r => r.id === id && r.kind === type)
@@ -173,11 +185,13 @@ function send(...args: Parameters<typeof actions.sendHrRequest>) {
 function LeaveForm({ old }: { old?: LeaveRequest }) {
   const s = useApp()
   const who = useActor()
-  const company = old?.company ?? s.company
+  const [company, pickCompany] = useCompany(old, who, true)
   const me = empOf(s, company, who)
   const tl = useTimely(me, today().slice(0, 7))
   const { f, setF, errors, setErrors, drop } = useFormState({ from: old?.from ?? '', to: old?.to ?? '', days: old ? String(old.days) : '', stand: old?.stand ?? '', note: old?.note ?? '' })
-  const staff = hrScoped(s).employees.filter(e => current(e) && e.id !== me?.id).sort((a, b) => collator.compare(a.given, b.given))
+  const hr = hrScoped(within(s, company))
+  const staff = hr.employees.filter(e => current(e) && e.id !== me?.id).sort((a, b) => collator.compare(a.given, b.given))
+  const stand = staff.some(e => e.id === f.stand) ? f.stand : ''
   const leave = tl?.t?.leave
   const days = Number(f.days)
 
@@ -197,12 +211,13 @@ function LeaveForm({ old }: { old?: LeaveRequest }) {
     if (!(Number.isInteger(days) && days >= 1 && days <= 60)) e['lv-days'] = '1-ээс 60 хүртэлх тоо бичнэ үү.'
     setErrors(e)
     if (Object.keys(e).length) return false
-    return send({ kind: 'leave', from: f.from, to: f.to, days, stand: f.stand || undefined, note: f.note.trim() || undefined }, who, old?.id)
+    return send({ kind: 'leave', from: f.from, to: f.to, days, stand: stand || undefined, note: f.note.trim() || undefined }, who, company, old?.id)
   }
 
   return (
     <FormSheet title="Ээлжийн амралт хүсэх" sub={firstSays('leave', company, who)} submit="Илгээх" onSubmit={submit} onClose={close} errors={errors}>
       <Back r={old} />
+      {pickCompany}
       {me && (
         <section className="field--wide rbal" aria-labelledby="lv-bal">
           <div className="rbal__head">
@@ -237,9 +252,9 @@ function LeaveForm({ old }: { old?: LeaveRequest }) {
           : <><b>Ажлын {days} өдөр</b><small className="rq__over">Үлдэгдлээс {days - leave.left} өдөр хэтэрсэн байна.</small></>) : null}
       </div>
       <Field id="lv-stand" label="Орлох хүн" hint="Таныг амрах үед ажлыг тань хариуцна." optional wide>
-        <select {...fieldAria('lv-stand', undefined, true)} value={f.stand} onChange={e => setF({ ...f, stand: e.target.value })}>
+        <select {...fieldAria('lv-stand', undefined, true)} value={stand} onChange={e => setF({ ...f, stand: e.target.value })}>
           <option value="">Сонгоогүй</option>
-          {staff.map(e => <option key={e.id} value={e.id}>{short(e)}, {hrScoped(s).position(e.position)?.name}</option>)}
+          {staff.map(e => <option key={e.id} value={e.id}>{short(e)}, {hr.position(e.position)?.name}</option>)}
         </select>
       </Field>
       <Field id="lv-note" label="Тайлбар" optional wide>
@@ -251,9 +266,8 @@ function LeaveForm({ old }: { old?: LeaveRequest }) {
 }
 
 function OvertimeForm({ old }: { old?: OvertimeRequest }) {
-  const s = useApp()
   const who = useActor()
-  const company = old?.company ?? s.company
+  const [company, pickCompany] = useCompany(old, who, true)
   const { f, setF, errors, setErrors, drop } = useFormState({ date: old?.date ?? '', start: old?.start ?? '18:00', end: old?.end ?? '20:00', work: old?.work ?? '' })
   const minutes = f.start && f.end ? spanMinutes(f.start, f.end) : 0
   const set = (k: keyof typeof f, id: string) => (e: { target: { value: string } }) => {
@@ -270,12 +284,13 @@ function OvertimeForm({ old }: { old?: OvertimeRequest }) {
     if (!f.work.trim()) e['ot-work'] = 'Хийх ажлаа бичнэ үү.'
     setErrors(e)
     if (Object.keys(e).length) return false
-    return send({ kind: 'overtime', date: f.date, start: f.start, end: f.end, work: f.work.trim() }, who, old?.id)
+    return send({ kind: 'overtime', date: f.date, start: f.start, end: f.end, work: f.work.trim() }, who, company, old?.id)
   }
 
   return (
     <FormSheet title="Илүү цаг хүсэх" sub={firstSays('overtime', company, who)} submit="Илгээх" onSubmit={submit} onClose={close} errors={errors}>
       <Back r={old} />
+      {pickCompany}
       <p className="field--wide rq__info">Ажиллахаас өмнө хүснэ. Хөлс эсвэл нөхөн амралт олгохыг санхүү шийднэ.</p>
       <Field id="ot-date" label="Өдөр" error={errors['ot-date']} wide>
         <input type="date" {...fieldAria('ot-date', errors['ot-date'])} value={f.date} min={today()} onChange={set('date', 'ot-date')} data-autofocus />
@@ -316,16 +331,17 @@ function Quota({ position }: { position: Id }) {
 function HireForm({ old }: { old?: HireRequest }) {
   const s = useApp()
   const who = useActor()
-  const hr = hrScoped(s)
-  const company = old?.company ?? s.company
-  const startDept = (old && hr.position(old.position)?.dept) ?? hr.departments[0]?.id ?? ''
-  const firstOf = (dept: Id) => hr.positions.find(p => p.dept === dept)?.id ?? ''
+  const [company, pickCompany] = useCompany(old, who)
+  const hr = hrScoped(within(s, company))
   const nextMonth = ymd(new Date(new Date().getFullYear(), new Date().getMonth() + 1, 1))
   const { f, setF, errors, setErrors, drop } = useFormState({
-    dept: startDept, position: old?.position ?? firstOf(startDept), count: old ? String(old.count) : '1', start: old?.start ?? nextMonth,
+    dept: hr.position(old?.position ?? '')?.dept ?? '', position: old?.position ?? '', count: old ? String(old.count) : '1', start: old?.start ?? nextMonth,
     reason: old?.reason ?? 'vacant', duties: old?.duties ?? '', needs: old?.needs ?? '',
   })
-  const pos = hr.position(f.position)
+  // Another ХХК or department chosen: its first ones until others are
+  const dept = hr.dept(f.dept) ? f.dept : hr.departments[0]?.id ?? ''
+  const held = hr.positions.filter(p => p.dept === dept)
+  const pos = held.find(p => p.id === f.position) ?? held[0]
   const free = pos ? pos.quota - (hr.filled.get(pos.id) ?? 0) : 0
   const count = Number(f.count)
   const set = (k: keyof typeof f, id: string) => (e: { target: { value: string } }) => {
@@ -341,20 +357,21 @@ function HireForm({ old }: { old?: HireRequest }) {
     if (!f.duties.trim()) e['hq-duties'] = 'Гүйцэтгэх ажлыг бичнэ үү.'
     setErrors(e)
     if (Object.keys(e).length) return false
-    return send({ kind: 'hire', position: f.position, count, start: f.start, reason: f.reason as HireRequest['reason'], duties: f.duties.trim(), needs: f.needs.trim() || undefined }, who, old?.id)
+    return send({ kind: 'hire', position: pos!.id, count, start: f.start, reason: f.reason as HireRequest['reason'], duties: f.duties.trim(), needs: f.needs.trim() || undefined }, who, company, old?.id)
   }
 
   return (
     <FormSheet title="Шинэ ажилтан авах" sub={firstSays('hire', company, who)} submit="Илгээх" onSubmit={submit} onClose={close} errors={errors}>
       <Back r={old} />
+      {pickCompany}
       <Field id="hq-dept" label="Хэлтэс">
-        <select {...fieldAria('hq-dept')} value={f.dept} onChange={e => { setF({ ...f, dept: e.target.value, position: firstOf(e.target.value) }); drop('hq-position', 'hq-reason') }} data-autofocus>
+        <select {...fieldAria('hq-dept')} value={dept} onChange={e => { setF({ ...f, dept: e.target.value }); drop('hq-position', 'hq-reason') }} data-autofocus>
           {hr.departments.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
         </select>
       </Field>
       <Field id="hq-position" label="Албан тушаал" error={errors['hq-position']}>
-        <select {...fieldAria('hq-position', errors['hq-position'])} value={f.position} onChange={e => { set('position', 'hq-position')(e); drop('hq-reason') }}>
-          {hr.positions.filter(p => p.dept === f.dept).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+        <select {...fieldAria('hq-position', errors['hq-position'])} value={pos?.id} onChange={e => { set('position', 'hq-position')(e); drop('hq-reason') }}>
+          {held.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
         </select>
       </Field>
       {pos && <div className="field--wide"><Quota position={pos.id} /></div>}
@@ -399,10 +416,11 @@ const UNITS = ['ширхэг', 'хайрцаг', 'боодол', 'багц', 'к
 function PurchaseForm({ old }: { old?: PurchaseRequest }) {
   const s = useApp()
   const who = useActor()
-  const company = old?.company ?? s.company
+  const [company, pickCompany] = useCompany(old, who)
   const projects = s.projects.filter(p => p.company === company && p.status !== 'done')
   const [lines, setLines] = useState<Line[]>(() => (old ? old.items.map(x => ({ name: x.name, qty: String(x.qty), unit: x.unit, price: x.price === undefined ? '' : String(x.price) })) : [{ ...LINE }]))
   const { f, setF, errors, setErrors, drop } = useFormState({ purpose: old?.purpose ?? '', need: old?.need ?? addDaysYmd(today(), 7), project: old?.project ?? '' })
+  const project = projects.some(p => p.id === f.project) ? f.project : ''
   const setLine = (i: number, k: keyof Line, v: string) => {
     setLines(ls => ls.map((l, j) => (j === i ? { ...l, [k]: v } : l)))
     drop('pq-items')
@@ -428,12 +446,13 @@ function PurchaseForm({ old }: { old?: PurchaseRequest }) {
     if (!f.need || f.need < today()) e['pq-need'] = 'Өнөөдөр эсвэл түүнээс хойших өдөр сонгоно уу.'
     setErrors(e)
     if (Object.keys(e).length) return false
-    return send({ kind: 'purchase', items, purpose: f.purpose.trim(), need: f.need, project: f.project || undefined }, who, old?.id)
+    return send({ kind: 'purchase', items, purpose: f.purpose.trim(), need: f.need, project: project || undefined }, who, company, old?.id)
   }
 
   return (
     <FormSheet title="Худалдан авах" sub={firstSays('purchase', company, who)} submit="Илгээх" onSubmit={submit} onClose={close} errors={errors}>
       <Back r={old} />
+      {pickCompany}
       <fieldset className="field field--wide pq" aria-describedby={errors['pq-items'] ? 'pq-items-error' : undefined}>
         <legend className="field__label">Худалдан авах зүйлс</legend>
         <div className="pq__head" aria-hidden="true"><span>Нэр</span><span>Тоо хэмжээ</span><span>Нэгж</span><span>Нэгжийн үнэ, ₮</span><span /></div>
@@ -476,7 +495,7 @@ function PurchaseForm({ old }: { old?: PurchaseRequest }) {
         <input type="date" {...fieldAria('pq-need', errors['pq-need'])} value={f.need} min={today()} onChange={e => { setF({ ...f, need: e.target.value }); drop('pq-need') }} />
       </Field>
       <Field id="pq-project" label="Төсөл" optional>
-        <select {...fieldAria('pq-project')} value={f.project} onChange={e => setF({ ...f, project: e.target.value })}>
+        <select {...fieldAria('pq-project')} value={project} onChange={e => setF({ ...f, project: e.target.value })}>
           <option value="">Төсөлгүй</option>
           {projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
         </select>

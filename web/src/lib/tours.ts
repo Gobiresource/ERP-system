@@ -11,8 +11,9 @@ import {
 } from 'lucide-react'
 import type { State } from './types'
 import { getState, scoped } from './store'
+import { here } from './company'
 import { getUi, type Dialog } from './ui'
-import { accessOf, docView, hrView } from './access'
+import { accessOf, anyAccess, docView, grants, hrView } from './access'
 import { myChats } from './chat'
 import { teaches } from './training'
 import { today } from './format'
@@ -60,11 +61,12 @@ const keep = (kind: NonNullable<Dialog>['kind'], make: () => Dialog | undefined)
 }
 
 // Records the tours open, found when a tour runs: the first the person can see
+const teacher = () => here(s()).some(c => teaches(s(), s().me, c))
 const aProject = () => { const p = scoped(s()).projects[0]; return p && `project-${p.id}` }
 const aChat = () => { const c = myChats(s())[0]; return c && `chat-${c.id}` }
-const aBoard = () => { const d = s().drafts.find(x => x.company === s().company && x.owner === s().me); return d && `draft-${d.id}` }
+const aBoard = () => { const d = s().drafts.find(x => x.owner === s().me); return d && `draft-${d.id}` }
 const anEmployee = () => { const e = hrView(s()).employees[0]; return e && `hr-${e.id}` }
-const aContract = () => { const c = s().contracts.find(x => x.company === s().company && docView(s()).contract(x)); return c && `docs-contract-${c.id}` }
+const aContract = () => { const c = s().contracts.find(x => here(s()).includes(x.company) && docView(s()).contract(x)); return c && `docs-contract-${c.id}` }
 const aUser = () => { const p = scoped(s()).people.find(x => x.id !== s().me); return p && `admin-${p.id}` }
 const aTask = (): Dialog | undefined => { const t = scoped(s()).tasks.find(x => x.status !== 'done'); return t && { kind: 'task', id: t.id } }
 const myReport = () => `insights-report-${s().me}-${today().slice(0, 7)}`
@@ -80,11 +82,11 @@ export const TOURS: Tour[] = [
     id: 'intro', group: START, icon: Compass, title: 'Системтэй танилцах', sub: 'Цэс, хайлт, мэдэгдэл хаана байдгийг үзнэ.',
     steps: [
       { page: 'home', at: ['.side nav', '.tabbar__bar'], title: 'Үндсэн цэс', text: 'Системийн бүх хэсэг рүү эндээс орно. Утсан дээр эхний дөрөв нь доод мөрөнд, үлдсэн нь «Бусад» дотор байна.' },
-      { at: ['.side .brand', '.company-pill'], title: 'Компани', text: 'Одоо аль ХХК-ийн мэдээллийг харж байгааг энд харуулна. Хэд хэдэн ХХК-д ажилладаг бол эндээс солино.' },
+      { at: ['.side .brand', '.company-pill'], title: 'Компани', text: 'Энэ нь таны үндсэн компани. Хэд хэдэн компанид ажилладаг бол бүгдийнх нь ажил, төлөвлөгөө, хүмүүсийг нэг дор харна. Аль нэгийг нь үзэх бол хуудас дээрх «Бүх компани» дээр дарж сонгоно.' },
       { at: ['.search-pill', '.tabbar__search'], title: 'Хайлт', text: 'Ажил, төсөл, хүн, бичиг баримт, хуудсыг нэрээр нь хайна.' },
       { at: '.toolbar [aria-label="Үүсгэх"]', title: 'Үүсгэх', text: 'Шинэ ажил, тов, төсөл, зурвасыг аль ч хуудаснаас эндээс үүсгэнэ.' },
       { at: '.toolbar [aria-label^="Мэдэгдэл"]', title: 'Мэдэгдэл', text: 'Таныг дурдсан, танд ажил оноосон зэрэг шинэ зүйлийг энд мэдэгдэнэ. Улаан цэг нь уншаагүй мэдэгдэл байгааг илтгэнэ.' },
-      { at: ['.side__me', '.tbtn--me'], title: 'Хувийн цэс', text: 'Тохиргоо, гарын товчлол болон системээс гарах үйлдэл энд байна.' },
+      { at: ['.side__me', '.tbtn--me'], title: 'Хувийн цэс', text: 'Профайл, тохиргоо, гарын товчлол болон системээс гарах үйлдэл энд байна.' },
       { at: ['.side a[href="#training"]', '.tabbar__bar'], title: 'Сургалт', text: 'Бусад заавар «Сургалт» хэсэгт байна. Хэсэг бүрийг хэрхэн ашиглахыг тэндээс үзнэ.' },
     ],
   },
@@ -221,7 +223,7 @@ export const TOURS: Tour[] = [
     id: 'docs', group: OFFICE, icon: Files, title: 'Бичиг баримт', sub: 'Хавтаснаас баримт олох, бичиг хэргээс хүсэх.',
     steps: [
       { page: 'docs', at: '.folder', title: 'Хавтас', text: 'ХХК бүр өөрийн хавтастай. Хавтас дээр бичиг баримтын тоо харагдана. Дарж нээнэ.' },
-      { at: '.dcats', optional: true, title: 'Ангилал', text: 'Одоогийн ХХК-ийн бичиг баримтыг төрлөөр нь харуулна: гэрээ, тушаал, журам, маягт гэх мэт. Дарж тэр төрлийг нээнэ.' },
+      { at: '.dcats', optional: true, title: 'Ангилал', text: 'Бүх хавтасны бичиг баримтыг төрлөөр нь харуулна: гэрээ, тушаал, журам, маягт гэх мэт. Төрөл дээр дарахад баримтууд нь доор гарна.' },
       { at: '.head__actions .btn--accent', title: 'Бичиг баримт хүсэх', text: 'Тодорхойлолт зэрэг бичиг баримтыг бичиг хэргээс хүсэхдээ энэ товчийг дарна.' },
       { page: () => `docs-folder-${s().company}`, at: '.dpaper__open', optional: true, title: 'Бичиг баримт', text: 'Бичиг баримт дээр дарж томоор нээн уншина. Хажуугийн товчоор татаж авна.' },
       { at: '.head__actions .btn--accent', optional: true, title: 'Бичиг баримт нэмэх', text: 'Бичиг хэргийн ажилтан шинэ бичиг баримтыг эндээс нэмж, хэнд харагдахыг сонгоно.' },
@@ -244,7 +246,7 @@ export const TOURS: Tour[] = [
   },
   {
     id: 'scan', group: OFFICE, icon: ScanLine, title: 'Скан оруулах', sub: 'Цаасан баримтыг скан хийж хавтаслах.',
-    can: st => docView(st).edit(st.company),
+    can: st => here(st).some(docView(st).edit),
     steps: [
       { page: 'docs-scan', at: '.sdrop', title: 'Скан оруулах', text: 'Скан хийсэн файл эсвэл хавтсаа энд чирж тавина. PDF, JPG, PNG файл болно.' },
       { at: '.sbar', optional: true, title: 'AI уншилт', text: 'AI холбогдсон үед баримтын төрөл, дугаар, огноо, харилцагчийг уншиж бөглөнө. Та шалгаад хавтаслана.' },
@@ -260,7 +262,7 @@ export const TOURS: Tour[] = [
   },
   {
     id: 'hr', group: HR, icon: IdCard, title: 'Ажилтны бүртгэл', sub: 'Ажилтан хайх, бүртгэлийг нь харах.',
-    can: st => accessOf(st, st.me, st.company).hr !== 'none',
+    can: st => anyAccess(st).hr !== 'none',
     steps: [
       { page: 'hr', at: '.head__stats', title: 'Хүний нөөцийн үзүүлэлт', text: 'Ажилтны тоо, орон тооны бүрдэлт, хувийн хэргийн бүрдэлтийг харуулна.' },
       { at: 'section[aria-labelledby="hra-t"]', optional: true, title: 'Анхаарах зүйл', text: 'Ойрын 30 хоногт хугацаа нь дуусах гэрээ болон дутуу бичиг баримтыг сануулна.' },
@@ -268,12 +270,12 @@ export const TOURS: Tour[] = [
       { at: '.emp-table', optional: true, title: 'Ажилтны жагсаалт', text: 'Баганын нэр дээр дарж эрэмбэлнэ. Ажилтны нэр дээр дарж бүртгэлийг нь нээнэ.' },
       { at: 'a[href="#hr-new"]', optional: true, title: 'Ажилтан нэмэх', text: 'Шинэ ажилтны бүртгэлийг эндээс үүсгэнэ. Хэд хэдэн компанийн хүний нөөцийг хөтөлдөг бол компанийг маягт дээрээ сонгоно. Регистрийн дугаараас төрсөн огноо, хүйсийг систем өөрөө гаргана.' },
       { page: anEmployee, at: '.esheet', optional: true, title: 'Ажилтны бүртгэл', text: 'Хувийн мэдээлэл, ажлын мэдээлэл, хувийн хэргийн бичиг баримтыг харуулна. «Түүх» хэсэгт албан тушаалын өөрчлөлт харагдана.' },
-      { at: '.head__actions', optional: true, title: 'Ирц, засах', text: '«Ирц» дээр дарж тухайн ажилтны ирцийг харна. Засах эрхтэй бол «Засах» дээр дарж бүртгэлийг өөрчилнө. Удирдлагын эрхтэй бол «Нэвтрэх эрх өгөх» дээр дарж системд нэвтэрдэг болгоно.' },
+      { at: '.head__actions', optional: true, title: 'Ирц, засах', text: '«Ирц» дээр дарж тухайн ажилтны ирцийг харна. Засах эрхтэй бол «Засах» дээр дарж бүртгэлийг өөрчилнө. Бүх ажилтны бүртгэлийг хөтөлдөг хүн «Нэвтрэх эрх өгөх» дээр дарж системд нэвтэрдэг болгоно.' },
     ],
   },
   {
     id: 'structure', group: HR, icon: Network, title: 'Бүтэц, орон тоо', sub: 'Хэлтэс, албан тушаал, орон тоо.',
-    can: st => accessOf(st, st.me, st.company).hr === 'all',
+    can: st => anyAccess(st).hr === 'all',
     steps: [
       { page: 'hr-structure', at: '.head__stats', title: 'Орон тоо', text: 'Нийт орон тоо, бүрдсэн болон сул орон тоог харуулна.' },
       { at: '.dcard', optional: true, title: 'Хэлтэс', text: 'Хэлтэс бүрийн албан тушаал, орон тоог харуулна. Албан тушаал бүрт хэдэн хүн ажиллаж байгаа нь харагдана.' },
@@ -282,7 +284,7 @@ export const TOURS: Tour[] = [
   },
   {
     id: 'attendance', group: HR, icon: CalendarCheck, title: 'Ирц', sub: 'Ажилтнуудын ирцийг сараар харах.',
-    can: st => accessOf(st, st.me, st.company).attendance !== 'none',
+    can: st => anyAccess(st).attendance !== 'none',
     steps: [
       { page: 'hr-attendance', at: '#page-title', title: 'Ирц', text: 'Ирцийн мэдээлэл Timely системээс ирнэ. Ажилтныг регистрийн дугаараар нь тулгана.' },
       { at: 'main .seg.seg--sm', optional: true, title: 'Сар', text: 'Харах сараа сонгоно.' },
@@ -291,14 +293,15 @@ export const TOURS: Tour[] = [
   },
   {
     id: 'admin', group: ADMIN, icon: ShieldCheck, title: 'Хэрэглэгч, эрх', sub: 'Нэвтрэх эрх өгөх, компани оноох, эрхийг нь тохируулах.',
-    can: st => accessOf(st, st.me, st.company).admin,
+    can: st => here(st).some(c => grants(accessOf(st, st.me, c))),
     steps: [
       { page: 'admin', at: '.head__stats', title: 'Хэрэглэгчийн тоо', text: 'Хэдэн хэрэглэгч байгаа, хэд нь идэвхгүй, хэд нь удирдлагын эрхтэйг харуулна.' },
       { at: '.adm-table', title: 'Хэрэглэгчид', text: 'Хэрэглэгч бүрийн утасны дугаар, эрхийг харуулна. Мөр дээр дарж эрхийг нь өөрчлөх, хэрэглэгчийг идэвхгүй болгох эсвэл устгах боломжтой.' },
-      { at: '.head__actions .btn--accent', title: 'Нэвтрэх эрх өгөх', text: 'Хүний нөөцөд бүртгэсэн ажилтнаа сонгож, системд нэвтрэх эрх өгнө. Үндсэн болон бусад компанийг нь мөн эндээс сонгоно.' },
-      { page: aUser, at: '.adm-companies', optional: true, title: 'Харьяалагдах компаниуд', text: 'Ажиллах компаниудыг сонгоно. Хэд хэдэн компанитай бол үндсэнийг нь заана. Шинээр нэмсэн компанид эхлээд Ажилтан эрхтэй байна. Харьяаллыг бүх компанид нь удирдлагын эрхтэй хүн өөрчилнө.' },
-      { at: '.adm-rights', optional: true, title: 'Компани бүрийн эрх', text: 'Олон компанид харьяалдаг бол эрх тохируулах компаниа сонгоно. Нэг компанийн эрхийг өөрчлөхөд бусдынх нь хэвээр үлдэнэ.' },
-      { at: '.adm-presets', optional: true, title: 'Бэлэн эрх', text: 'Захирал, Хүний нөөц, Бичиг хэрэг, Салбарын захирал, Ажилтан гэсэн бэлэн эрхээс сонгоно.' },
+      { at: '.head__actions .btn--accent', title: 'Нэвтрэх эрх өгөх', text: 'Хүний нөөцөд бүртгэсэн ажилтнаа сонгож, системд нэвтрэх эрх өгнө. Ажиллах бүх компанийг нь мөн эндээс сонгоно. Сонгосон эрх тэр бүх компанид үйлчилнэ.' },
+      { at: '.adm-cos', optional: true, title: 'Компаниуд', text: 'Компанийн нэр, лого, хавтасны өнгийг эндээс өөрчилнө. Лого цэс, бичиг баримт, тайлан дээр харагдана.' },
+      { page: aUser, at: '.adm-companies', optional: true, title: 'Харьяалагдах компаниуд', text: 'Ажиллах компаниудыг сонгоно. Хэд хэдэн компанитай бол үндсэнийг нь заана. Шинээр нэмсэн компанид эхлээд Ажилтан эрхтэй байна. Харьяаллыг бүх компанид нь нэвтрэх эрх өгдөг хүн өөрчилнө.' },
+      { at: '.adm-rights', optional: true, title: 'Эрх', text: 'Олон компанид харьяалдаг бол эрхийг бүх компанид нь нэг дор өгнө. Нэг компанийг нь сонговол зөвхөн тэнд өөрчлөгдөж, бусдынх нь хэвээр үлдэнэ.' },
+      { at: '.adm-presets', optional: true, title: 'Бэлэн эрх', text: 'Хүний нөөц, Бичиг хэрэг, Салбарын захирал, Ажилтан гэсэн бэлэн эрхээс сонгоно. «Захирал» эрхийг зөвхөн удирдлага өгнө.' },
       { at: '.adm-each', optional: true, title: 'Эрх тус бүр', text: 'Шаардлагатай бол эрх бүрийг тусад нь тохируулна: хэний мэдээллийг харах, юуг засах.' },
       { at: '.adm-side', optional: true, title: 'Нэвтрэлт', text: 'Утасны дугаарыг солих, нууц үгээ мартсан хүнд туслах, хэрэглэгчийг идэвхгүй болгох, устгах үйлдлийг эндээс хийнэ.' },
     ],
@@ -308,10 +311,10 @@ export const TOURS: Tour[] = [
     steps: [
       { page: 'training', at: ['.tr-grid', 'main .card'], title: 'Материал', text: 'Байгууллагын заавар, зураг, бичлэг энд байна. Дарж нээн үзнэ.' },
       { at: '.tr-topics', optional: true, title: 'Сэдэв', text: 'Сэдвээр шүүж хэрэгтэй материалаа хурдан олно.' },
-      { when: () => teaches(s(), s().me, s().company), at: '.head__actions .btn--accent', click: true, title: 'Материал нэмэх', text: 'Хүний нөөцийн ажилтан болон удирдлага шинэ материал нэмнэ.' },
-      { when: () => teaches(s(), s().me, s().company), win: { kind: 'lessonForm' }, at: '.field:has(#lf-title)', title: 'Гарчиг', text: 'Материалын гарчгийг бичнэ. Хажууд нь сэдвийг бичвэл сэдвээр шүүхэд амар болно.' },
-      { when: () => teaches(s(), s().me, s().company), at: '.field:has(#lf-text)', title: 'Заавар', text: 'Алхам бүрийг шинэ мөрөнд бичнэ. «1.» гэж эхэлсэн мөрүүд дугаартай жагсаалт болно.' },
-      { when: () => teaches(s(), s().me, s().company), at: '.field:has(#lf-files)', title: 'Зураг, бичлэг, файл', text: `Зураг, бичлэг, PDF файлаа сонгоно. Бичлэг 200 MB хүртэл байж болно. ${nothingSaved}` },
+      { when: teacher, at: '.head__actions .btn--accent', click: true, title: 'Материал нэмэх', text: 'Хүний нөөцийн ажилтан болон удирдлага шинэ материал нэмнэ.' },
+      { when: teacher, win: { kind: 'lessonForm' }, at: '.field:has(#lf-title)', title: 'Гарчиг', text: 'Материалын гарчгийг бичнэ. Хажууд нь сэдвийг бичвэл сэдвээр шүүхэд амар болно.' },
+      { when: teacher, at: '.field:has(#lf-text)', title: 'Заавар', text: 'Алхам бүрийг шинэ мөрөнд бичнэ. «1.» гэж эхэлсэн мөрүүд дугаартай жагсаалт болно.' },
+      { when: teacher, at: '.field:has(#lf-files)', title: 'Зураг, бичлэг, файл', text: `Зураг, бичлэг, PDF файлаа сонгоно. Бичлэг 200 MB хүртэл байж болно. ${nothingSaved}` },
       { win: null, at: '.subnav a[href="#training-erp"]', title: 'ERP заавар', text: 'Системийг ашиглах заавруудыг «ERP заавар» хэсгээс хүссэн үедээ дахин үзэж болно.' },
     ],
   },

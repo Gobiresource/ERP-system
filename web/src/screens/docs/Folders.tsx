@@ -1,16 +1,18 @@
-// Бичиг хэрэг, first page: a glass folder for each ХХК I work in, the current company's categories, how my requests are
-// going, and a search in the current company's documents (docs/decisions.md, 2026-10-29). Folders and page follow the
+// Бичиг хэрэг, first page: a glass folder for each ХХК I work in, what is in all of them by category, how my requests are
+// going, and a search in every document I can see (docs/decisions.md, 2026-10-29). Folders and page follow the
 // user's own design from their earlier HR system (glass-folder.zip, learned.md §19), redrawn here without Tailwind.
 import { useMemo, useRef, useState, type CSSProperties } from 'react'
-import { Bell, Check, FolderPlus, Search, Send, Settings } from 'lucide-react'
-import type { Company, Doc, Hue } from '../../lib/types'
+import { Bell, FolderPlus, Search, Send, Settings } from 'lucide-react'
+import type { Company, Doc, DocKind, Hue } from '../../lib/types'
 import { scoped, useApp } from '../../lib/store'
+import { here } from '../../lib/company'
 import { open } from '../../lib/ui'
 import { usePageEnter } from '../../lib/motion'
 import { DOC_KIND, DOC_KINDS, FOLDER_COLORS, isOpen } from '../../lib/docs'
 import { accessOf, docView } from '../../lib/access'
 import { PageHead } from '../../ui/PageHead'
 import { Empty } from '../../ui/bits'
+import { CompanyMark } from '../../ui/Company'
 import { DocsNav, KIND_ICON } from '../Docs'
 import { DocRow, DocSearch, RequestsCard, isNew } from './Parts'
 
@@ -23,11 +25,9 @@ export default function Folders() {
   const [q, setQ] = useState('')
   const me = scoped(s).me
   const companies = s.companies.filter(c => me.companies.includes(c.id))
-  const current = s.companies.find(c => c.id === s.company)!
   const mine = useMemo(() => s.docs.filter(docView(s).doc).sort((a, b) => b.added.localeCompare(a.added)), [s])
-  const here = mine.filter(d => d.company === s.company)
   const t = lower(q.trim())
-  const found = here.filter(d => lower(d.name).includes(t))
+  const found = mine.filter(d => lower(d.name).includes(t))
 
   return (
     <div ref={ref}>
@@ -42,10 +42,7 @@ export default function Folders() {
       {t ? (
         <section className="card glass dgroup" aria-labelledby="dg-found" data-enter>
           <div className="card__head">
-            <div>
-              <h2 className="card__title" id="dg-found">Илэрц</h2>
-              <p className="card__sub">{current.name}</p>
-            </div>
+            <h2 className="card__title" id="dg-found">Илэрц</h2>
           </div>
           {found.length ? (
             <ul className="dlist">{found.map(d => <DocRow key={d.id} d={d} fresh />)}</ul>
@@ -62,7 +59,6 @@ export default function Folders() {
                 c={c}
                 docs={mine.filter(d => d.company === c.id)}
                 asked={s.requests.filter(r => r.company === c.id && r.by === s.me && isOpen(r)).length}
-                current={c.id === s.company}
                 edit={accessOf(s, s.me, c.id).admin}
               />
             ))}
@@ -76,7 +72,7 @@ export default function Folders() {
               </li>
             )}
           </ul>
-          <Categories c={current} docs={here} />
+          <Categories docs={mine} />
         </>
       )}
       <RequestsCard />
@@ -85,10 +81,10 @@ export default function Folders() {
 }
 
 /**
- * A company's folder: the picture, its name and counts in white on the glass, a red mark for new documents, "Одоогийн" on
- * the company I am working in, and a gear to change its name and colour
+ * A company's folder: the picture, its name and counts in white on the glass, its logo, a red mark for new documents, and
+ * a gear to change its name, colour and logo
  */
-function CompanyFolder({ c, docs, asked, current, edit }: { c: Company; docs: Doc[]; asked: number; current: boolean; edit: boolean }) {
+function CompanyFolder({ c, docs, asked, edit }: { c: Company; docs: Doc[]; asked: number; edit: boolean }) {
   const fresh = docs.filter(isNew).length
   const parts = [docs.length ? `${docs.length} бичиг баримт` : 'Хоосон', asked ? `${asked} хүсэлт явцад` : ''].filter(Boolean)
   return (
@@ -96,17 +92,17 @@ function CompanyFolder({ c, docs, asked, current, edit }: { c: Company; docs: Do
       <span className="folder__card">
         <FolderArt id={`fa-${c.id}`} hue={c.hue} />
         {fresh > 0 && <span className="fchip" aria-hidden="true"><Bell className="ico" />{fresh}</span>}
-        {current && <span className="fcur" aria-hidden="true"><Check className="ico" />Одоогийн</span>}
+        {c.logo && <span className="folder__logo"><CompanyMark company={c} /></span>}
         <span className="folder__label" aria-hidden="true">
           <b className="folder__name">{c.name}</b>
           <small className="folder__meta">{parts.map(p => <span key={p}>{p}</span>)}</small>
         </span>
       </span>
       <a className="folder__open" href={`#docs-folder-${c.id}`}>
-        <span className="sr-only">{[c.name, ...parts, fresh ? `${fresh} нь шинэ` : '', current ? 'одоогийн компани' : ''].filter(Boolean).join(', ')}</span>
+        <span className="sr-only">{[c.name, ...parts, fresh ? `${fresh} нь шинэ` : ''].filter(Boolean).join(', ')}</span>
       </a>
       {edit && (
-        <button type="button" className="folder__edit" aria-label={`${c.name}: хавтас засах`} title="Хавтас засах" onClick={() => open({ kind: 'company', id: c.id })}>
+        <button type="button" className="folder__edit" aria-label={`${c.name}: компани засах`} title="Компани засах" onClick={() => open({ kind: 'company', id: c.id })}>
           <Settings className="ico" />
         </button>
       )}
@@ -114,17 +110,21 @@ function CompanyFolder({ c, docs, asked, current, edit }: { c: Company; docs: Do
   )
 }
 
-/** Under the folders, as in the user's design: the current company's folder by category, each opening it at that kind */
-function Categories({ c, docs }: { c: Company; docs: Doc[] }) {
+/** Under the folders, as in the user's design: what is in all of them by category, each showing its documents below */
+function Categories({ docs }: { docs: Doc[] }) {
+  const s = useApp()
+  const [picked, setKind] = useState<DocKind | null>(null)
   const kinds = DOC_KINDS.map(k => [k, docs.filter(d => d.kind === k).length] as const).filter(([, n]) => n > 0)
   if (!kinds.length) return null
+  const kind = kinds.some(([k]) => k === picked) ? picked : null
+  const c = s.companies.find(x => x.id === s.company)!
   return (
     <section className="card glass dcats" aria-labelledby="dcats-name" data-enter>
       <div className="dcats__who">
-        <span className="dcats__art" aria-hidden="true"><FolderArt id={`fc-${c.id}`} hue={c.hue} /></span>
+        <span className="dcats__art" aria-hidden="true"><FolderArt id="fc-all" hue={c.hue} /></span>
         <div>
-          <h2 className="dcats__name" id="dcats-name">{c.name}</h2>
-          <p className="dcats__sub">Одоогийн хавтасны ангиллууд</p>
+          <h2 className="dcats__name" id="dcats-name">{here(s).length > 1 ? 'Бүх компани' : c.name}</h2>
+          <p className="dcats__sub">Бичиг баримт төрлөөр</p>
         </div>
       </div>
       <ul className="dcats__list">
@@ -132,11 +132,14 @@ function Categories({ c, docs }: { c: Company; docs: Doc[] }) {
           const Icon = KIND_ICON[k]
           return (
             <li key={k}>
-              <a className="kchip" href={`#docs-folder-${c.id}-${k}`}><Icon className="ico" />{DOC_KIND[k]}<span className="kchip__n tnum">{n}</span></a>
+              <button type="button" className="kchip" aria-pressed={kind === k} onClick={() => setKind(kind === k ? null : k)}>
+                <Icon className="ico" />{DOC_KIND[k]}<span className="kchip__n tnum">{n}</span>
+              </button>
             </li>
           )
         })}
       </ul>
+      {kind && <ul className="dlist dcats__docs" aria-label={DOC_KIND[kind]}>{docs.filter(d => d.kind === kind).map(d => <DocRow key={d.id} d={d} fresh />)}</ul>}
     </section>
   )
 }

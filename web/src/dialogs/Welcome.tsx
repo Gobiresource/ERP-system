@@ -14,7 +14,8 @@ import { enter, reduced } from '../lib/motion'
 import { Sheet, useCloseSheet } from '../ui/Sheet'
 import { Letters } from '../ui/PageHead'
 import { AvatarStack } from '../ui/bits'
-import { CompanyMark } from '../shell/CompanySwitcher'
+import { within } from '../lib/company'
+import { CompanyMark } from '../ui/Company'
 
 type Bit = [left: number, top: number, shape: 'pill' | 'dot' | 'square' | 'ring', hue: Hue, turn?: number]
 // Bits of coloured paper, decoration only: where each comes to lie in its band (%), its shape, colour and turn. They burst
@@ -66,7 +67,7 @@ function Page({ onTour }: { onTour: () => void }) {
   const root = useRef<HTMLDivElement>(null)
   const me = s.people.find(p => p.id === s.me)!
   const company = s.companies.find(c => c.id === s.company)!
-  const others = scoped(s).people.filter(p => p.id !== me.id)
+  const others = scoped(within(s, s.company)).people.filter(p => p.id !== me.id)
   const steps = TOURS.find(t => t.id === FIRST_TOUR)!.steps.length
 
   useLayoutEffect(() => {

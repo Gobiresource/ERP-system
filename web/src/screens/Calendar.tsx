@@ -3,6 +3,7 @@ import { CalendarPlus, ChevronLeft, ChevronRight, Flag, MapPin, Plus, TreePalm }
 import '../styles/screens/calendar.css'
 import type { CalEvent, Hue } from '../lib/types'
 import { scoped, useApp, type Scoped } from '../lib/store'
+import { coName, here } from '../lib/company'
 import { awayByDay } from '../lib/hrRequests'
 import { open } from '../lib/ui'
 import { enter, usePageEnter } from '../lib/motion'
@@ -140,7 +141,7 @@ function MonthGrid({ from, month, sc, selected, onSelect, onPage }: { from: Date
   }, [sc.projects])
   // Signed leaves (Хүсэлт): a palm on each day someone is away
   const s = useApp()
-  const away = useMemo(() => awayByDay(s, s.company), [s])
+  const away = useMemo(() => awayByDay(s, here(s)), [s])
 
   // Arrow keys move between days (into the month before or after), Page Up/Down change the month; focus stays in the grid
   const onKey = (e: KeyboardEvent) => {
@@ -206,7 +207,7 @@ function Agenda({ day, sc }: { day: string; sc: Scoped }) {
   const due = sc.tasks.filter(t => t.due === day)
   const milestones = sc.projects.flatMap(p => p.milestones.filter(m => m.date === day).map(m => ({ m, p })))
   const s = useApp()
-  const away = (awayByDay(s, s.company).get(day) ?? []).map(id => sc.person(id)).filter(x => x !== undefined)
+  const away = (awayByDay(s, here(s)).get(day) ?? []).map(id => sc.person(id)).filter(x => x !== undefined)
   const now = new Date()
   const nowIndex = isToday ? events.filter(e => parse(e.start) <= now).length : -1
 
@@ -243,6 +244,7 @@ function Agenda({ day, sc }: { day: string; sc: Scoped }) {
             const live = start <= now && end > now
             const Icon = KIND_ICON[e.kind]
             const people = e.attendees.map(id => sc.person(id)).filter(x => x !== undefined)
+            const company = coName(s, e.company)
             return (
               <div key={e.id} className={`cal-tl__item${end < now ? ' is-past' : ''}`}>
                 {i === nowIndex && !live && <NowLine />}
@@ -252,6 +254,7 @@ function Agenda({ day, sc }: { day: string; sc: Scoped }) {
                   <span className="cal-tl__body">
                     <span className="cal-tl__title">{e.title}</span>
                     {e.where && <span className="cal-tl__meta"><MapPin className="ico" />{e.where}</span>}
+                    {company && <span className="cal-tl__meta">{company}</span>}
                     <span className="cal-tl__foot">
                       {live && <span className="cal-live">Яг одоо</span>}
                       {people.length > 0 && <AvatarStack people={people} max={3} size="xs" />}

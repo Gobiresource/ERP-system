@@ -2,14 +2,16 @@
 import { useState } from 'react'
 import { Download, Plus, Trash2 } from 'lucide-react'
 import type { Band, Criterion, Id } from '../lib/types'
+import { here } from '../lib/company'
 import { actions, useApp } from '../lib/store'
 import { close, toast } from '../lib/ui'
-import { kpiOf, ofMonth } from '../lib/reports'
+import { kpiOf, ofMonth, seesAll } from '../lib/reports'
 import { reportPdf } from '../lib/paper'
 import { saveBlob } from '../lib/files'
 import { cid } from '../lib/draft'
 import { short } from '../lib/format'
 import { Field, FormSheet, fieldAria, type Errors } from '../ui/FormSheet'
+import { CompanyField } from '../ui/Company'
 import { useActor } from '../screens/docs/Contracts'
 import { Tool, Viewer } from './Viewer'
 
@@ -59,13 +61,14 @@ export function ReportPdf({ id }: { id: Id }) {
 }
 
 /** The ХХК's criteria with their weights, and the grades with their bonus share. Reports scored before keep the old ones. */
-export function KpiRules() {
+export function KpiRules({ company }: { company: Id }) {
   const s = useApp()
-  const company = s.companies.find(c => c.id === s.company)
-  const rules = kpiOf(s, s.company)
+  const [co, setCo] = useState(company)
   const who = useActor()
-  const [crit, setCrit] = useState<(Omit<Criterion, 'weight'> & { weight: string })[]>(() => rules.criteria.map(c => ({ ...c, weight: String(c.weight) })))
-  const [bands, setBands] = useState<{ min: string; name: string; bonus: string }[]>(() => [...rules.bands].sort((a, b) => b.min - a.min).map(b => ({ min: String(b.min), name: b.name, bonus: String(b.bonus) })))
+  const critOf = (c: Id): (Omit<Criterion, 'weight'> & { weight: string })[] => kpiOf(s, c).criteria.map(x => ({ ...x, weight: String(x.weight) }))
+  const bandsOf = (c: Id) => [...kpiOf(s, c).bands].sort((a, b) => b.min - a.min).map(b => ({ min: String(b.min), name: b.name, bonus: String(b.bonus) }))
+  const [crit, setCrit] = useState(() => critOf(company))
+  const [bands, setBands] = useState(() => bandsOf(company))
   const [errors, setErrors] = useState<Errors>({})
   const sum = crit.reduce((n, c) => n + (Number(c.weight) || 0), 0)
   const int = (v: string, lo: number, hi: number) => /^\d+$/.test(v.trim()) && Number(v) >= lo && Number(v) <= hi
@@ -94,13 +97,14 @@ export function KpiRules() {
     setErrors(e)
     if (Object.keys(e).length) return false
     const out: Band[] = bands.map(b => ({ min: Number(b.min), name: b.name.trim(), bonus: Number(b.bonus) })).sort((a, b) => b.min - a.min)
-    actions.setKpi(s.company, { criteria: crit.map(c => ({ id: c.id, name: c.name.trim(), hint: c.hint.trim(), weight: Number(c.weight) })), bands: out }, who)
+    actions.setKpi(co, { criteria: crit.map(c => ({ id: c.id, name: c.name.trim(), hint: c.hint.trim(), weight: Number(c.weight) })), bands: out }, who)
     toast('Үнэлгээний журам хадгалагдлаа.')
     return true
   }
 
   return (
-    <FormSheet title="Үнэлгээний журам" sub={`${company?.name}. Өмнө нь үнэлсэн тайлан хуучин журмаараа үлдэнэ.`} submit="Хадгалах" onSubmit={submit} onClose={close} errors={errors} wide>
+    <FormSheet title="Үнэлгээний журам" sub="Өмнө нь үнэлсэн тайлан хуучин журмаараа үлдэнэ." submit="Хадгалах" onSubmit={submit} onClose={close} errors={errors} wide>
+      <CompanyField id="kr-company" value={co} among={here(s).filter(c => seesAll(s, c, who))} onChange={c => { setCo(c); setCrit(critOf(c)); setBands(bandsOf(c)); setErrors({}) }} wide />
       <fieldset className="field field--wide krules">
         <legend className="field__label">Шалгуур ба жин</legend>
         <div className="krules__rows">

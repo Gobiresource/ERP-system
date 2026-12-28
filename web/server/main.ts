@@ -74,7 +74,8 @@ createServer(async (req, res) => {
       res.writeHead(404).end()
       return
     }
-    res.writeHead(out.status, Object.fromEntries(out.headers))
+    // One answer may set two cookies: as an object the headers would keep only the last
+    res.writeHead(out.status, { ...Object.fromEntries(out.headers), 'set-cookie': out.headers.getSetCookie() })
     res.end(Buffer.from(await out.arrayBuffer()))
   } catch {
     if (!res.headersSent) res.writeHead(400)

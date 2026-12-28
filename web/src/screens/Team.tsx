@@ -3,6 +3,7 @@ import { Moon, SquareCheck, Sun } from 'lucide-react'
 import '../styles/screens/team.css'
 import type { Person } from '../lib/types'
 import { scoped, useApp } from '../lib/store'
+import { coNames, within } from '../lib/company'
 import { open } from '../lib/ui'
 import { enter, usePageEnter } from '../lib/motion'
 import { localTime, teamHue, workload } from '../lib/derive'
@@ -10,9 +11,11 @@ import { collator, short } from '../lib/format'
 import { PageHead } from '../ui/PageHead'
 import { Seg } from '../ui/Seg'
 import { Avatar, PresenceLabel } from '../ui/bits'
+import { CompanyPick } from '../ui/Company'
 
 export default function Team() {
-  const s = useApp()
+  const [co, setCo] = useState('')
+  const s = within(useApp(), co)
   const sc = scoped(s)
   const ref = useRef<HTMLDivElement>(null)
   const grid = useRef<HTMLDivElement>(null)
@@ -35,18 +38,19 @@ export default function Team() {
     if (!grid.current) return
     const anims = enter(grid.current.querySelectorAll('.mload__bar i'), { transform: 'scaleX(0)' }, { duration: 1.1, ease: 'power3.out', stagger: 0.04, delay: 0.2 })
     return () => anims.forEach(a => a.cancel())
-  }, [team])
+  }, [team, co])
 
   return (
     <div ref={ref}>
       <PageHead
         title="Баг"
-        sub={`Энэ компанид ${people.length} хүн${teams.length ? `, ${teams.length} хэлтэс` : ''} байна.`}
+        sub={`${people.length} хүн${teams.length ? `, ${teams.length} хэлтэс` : ''} байна.`}
         stats={[
           { label: 'Идэвхтэй', value: online, unit: `/ ${people.length}` },
           { label: 'Төвлөрсөн', value: inFocus },
           { label: 'Дундаж ачаалал', value: avg, unit: '%' },
         ]}
+        actions={<CompanyPick value={co} onChange={c => { setCo(c); setTeam('all') }} />}
       />
       {/* In its own row: beside the stats there was no room for every department */}
       {teams.length > 0 && <div className="tfilter-wrap">
@@ -64,6 +68,7 @@ function MemberCard({ person: p, me }: { person: Person; me: boolean }) {
   const load = workload(p, scoped(s).tasks)
   const where = localTime(p)
   const profile = () => open({ kind: 'person', id: p.id })
+  const companies = coNames(s, p)
   return (
     <article className={`mcard glass hue--${teamHue(p.team)}`} data-enter>
       <div className="mcard__top">
@@ -74,6 +79,7 @@ function MemberCard({ person: p, me }: { person: Person; me: boolean }) {
             {me && <span className="badge">Та</span>}
           </h2>
           <p>{p.role}</p>
+          {companies && <p className="mcard__co" title={companies}>{companies}</p>}
         </div>
         {p.team && <span className={`pchip hue--${teamHue(p.team)}`}><i aria-hidden="true" /><span>{p.team}</span></span>}
       </div>

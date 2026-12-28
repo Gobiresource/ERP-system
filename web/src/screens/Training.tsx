@@ -6,6 +6,7 @@ import { Check, ChevronLeft, Download, FileText, GraduationCap, Image, Info, Lis
 import '../styles/screens/training.css'
 import type { BoardFile, Lesson } from '../lib/types'
 import { actions, useApp } from '../lib/store'
+import { coName, here, within } from '../lib/company'
 import { go } from '../lib/router'
 import { open, startTour, toast } from '../lib/ui'
 import { usePageEnter } from '../lib/motion'
@@ -18,6 +19,7 @@ import { TOURS } from '../lib/tours'
 import { PageHead } from '../ui/PageHead'
 import { SubNav } from '../ui/SubNav'
 import { Empty } from '../ui/bits'
+import { CompanyPick } from '../ui/Company'
 import { Tool, Viewer } from '../dialogs/Viewer'
 
 export default function Training({ id }: { id?: string }) {
@@ -32,18 +34,19 @@ const TrainNav = ({ at }: { at: (typeof TABS)[number][0] }) => <SubNav label="С
 const KIND_ICON: Record<LessonKind, typeof Play> = { video: Play, image: Image, file: FileText, text: ListChecks }
 const KIND_HUE: Record<LessonKind, string> = { video: 'purple', image: 'teal', file: 'orange', text: 'blue' }
 
-/** The ХХК's lessons, the latest first, with a filter by topic */
+/** The lessons of the person's ХХК, the latest first, with a filter by topic */
 function Lessons() {
-  const s = useApp()
+  const [co, setCo] = useState('')
+  const s = within(useApp(), co)
   const ref = useRef<HTMLDivElement>(null)
   usePageEnter(ref)
-  const all = s.lessons.filter(l => l.company === s.company)
+  const all = s.lessons.filter(l => here(s).includes(l.company))
   const topics = topicsOf(all)
   const [picked, setTopic] = useState<string | null>(null)
   // The topic's last lesson was removed: everything shows again
   const topic = picked && topics.includes(picked) ? picked : null
   const shown = topic ? all.filter(l => l.topic === topic) : all
-  const can = teaches(s, s.me, s.company)
+  const can = here(s).some(c => teaches(s, s.me, c))
   const add = () => open({ kind: 'lessonForm' })
 
   return (
@@ -52,7 +55,12 @@ function Lessons() {
       <PageHead
         title="Сургалт"
         sub="Ажлын заавар, зураг, бичлэгийг эндээс үзэж суралцана."
-        actions={can && <button type="button" className="btn btn--accent" onClick={add}><Plus className="ico" />Материал нэмэх</button>}
+        actions={
+          <>
+            <CompanyPick value={co} onChange={setCo} />
+            {can && <button type="button" className="btn btn--accent" onClick={add}><Plus className="ico" />Материал нэмэх</button>}
+          </>
+        }
       />
       {can && !link.on && (
         <p className="sbar" data-enter>
@@ -87,6 +95,7 @@ function Lessons() {
 }
 
 function LessonTile({ l }: { l: Lesson }) {
+  const s = useApp()
   const kind = kindOf(l)
   const pic = l.files.find(isImage)
   const Icon = KIND_ICON[kind]
@@ -95,7 +104,7 @@ function LessonTile({ l }: { l: Lesson }) {
       <a className="btile__link glass" href={`#training-${l.id}`}>
         {pic && kind === 'image' ? <PicThumb f={pic} /> : <span className={`tr-thumb hue--${KIND_HUE[kind]}`} aria-hidden="true"><Icon className="ico" /></span>}
         <span className="btile__name">{l.title}</span>
-        <span className="btile__meta">{l.topic}, {LESSON_KIND[kind].toLowerCase()}</span>
+        <span className="btile__meta">{[l.topic, LESSON_KIND[kind].toLowerCase(), coName(s, l.company)].filter(Boolean).join(', ')}</span>
       </a>
     </li>
   )
@@ -115,7 +124,7 @@ function LessonPage({ id }: { id: string }) {
   const ref = useRef<HTMLDivElement>(null)
   usePageEnter(ref)
   const [view, setView] = useState<BoardFile | null>(null)
-  const l = s.lessons.find(x => x.id === id && x.company === s.company)
+  const l = s.lessons.find(x => x.id === id && here(s).includes(x.company))
   const back = (
     <a className="ibtn ibtn--glass head__back" href="#training" aria-label="Бүх материал руу буцах"><ChevronLeft className="ico" /></a>
   )

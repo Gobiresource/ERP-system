@@ -1,22 +1,25 @@
-// Удирдлага: the ХХК's users, how they sign in, and their rights here (the HR plan, module 1). A ready-made set fills the
-// rights in; each can be changed after. Хүний нөөц, Ирц and Бичиг хэрэг reach everyone, or only the people under the
-// person by Шууд удирдлага: what a branch director sees (lib/access.ts, docs/decisions.md, 2026-10-31). Only admins open
-// this page.
+// Удирдлага: the users of every ХХК the viewer gives access in, how they sign in, and their rights (the HR plan, module
+// 1). Rights are kept for each ХХК, and given in one of them or in all at once (the owner's wish, 2026-12-25). A
+// ready-made set fills them in; each can be changed after. Хүний нөөц, Ирц and Бичиг хэрэг reach everyone, or only the people under the
+// person by Шууд удирдлага: what a branch director sees (lib/access.ts, docs/decisions.md, 2026-10-31). Admins and
+// Хүний нөөц open this page; Хүний нөөц gives no more than its own rights (grants, 2026-12-24).
 import { useRef, useState } from 'react'
 import { ChevronLeft, Ellipsis, EyeOff, KeyRound, Link2, Power, ShieldCheck, Trash2, UsersRound } from 'lucide-react'
 import '../styles/screens/admin.css'
-import type { Access, Person, Scope } from '../lib/types'
+import type { Access, Person, Scope, State } from '../lib/types'
 import { actions, scoped, useApp } from '../lib/store'
 import { open, toast } from '../lib/ui'
 import { joinUrl, link, linkRemote } from '../lib/sync'
 import { go } from '../lib/router'
 import { usePageEnter } from '../lib/motion'
-import { DOC_SCOPE, NO_ACCESS, PHONE_FORMAT, PRESETS, SCOPE, accessOf, isPhone, loginKey, managesAccount, presetOf, teamOf } from '../lib/access'
+import { DOC_SCOPE, NO_ACCESS, PHONE_FORMAT, PRESETS, SCOPE, accessOf, anyAccess, grants, isPhone, loginKey, managesAccount, presetOf, sameRights, teamOf } from '../lib/access'
+import { coName, coNames, companiesOf, here, within } from '../lib/company'
 import { dots } from '../lib/hr'
 import { collator, dayOf, short } from '../lib/format'
 import { PageHead } from '../ui/PageHead'
 import { Seg } from '../ui/Seg'
 import { Avatar, Empty } from '../ui/bits'
+import { CompanyMark, CompanyPick } from '../ui/Company'
 import { Menu, MenuItem, usePopover } from '../ui/Popover'
 
 export default function Admin({ id }: { id?: string }) {
@@ -24,7 +27,7 @@ export default function Admin({ id }: { id?: string }) {
 }
 
 const when = (iso?: string) => (iso ? dots(dayOf(iso)) : 'Нэвтэрч байгаагүй')
-const rightsOf = (p: Person, company: string) => p.account?.access[company] ?? NO_ACCESS
+const rightsOf = (p: Person, company: string) => (p.account?.sysadmin ? PRESETS[0].access : p.account?.access[company] ?? NO_ACCESS)
 const rightsName = (a: Access, sysadmin?: boolean) => (sysadmin ? 'Системийн админ' : presetOf(a)?.name ?? 'Тусгай эрх')
 
 /** Stops the person signing in, or lets them again; Буцаах undoes it */
@@ -51,23 +54,51 @@ function RowMenu({ p }: { p: Person }) {
   )
 }
 
+/** What someone may do in the ХХК shown: once when it is the same in all of theirs, else each with where */
+function Rights({ s, p }: { s: State; p: Person }) {
+  const all = companiesOf(s, p.companies.filter(c => here(s).includes(c))).map(c => ({ at: c.name, admin: rightsOf(p, c.id).admin, name: rightsName(rightsOf(p, c.id), p.account!.sysadmin) }))
+  const kinds = all.filter((x, i) => all.findIndex(y => y.name === x.name) === i)
+  return (
+    <span className="adm-pills">
+      {kinds.map(k => {
+        const at = all.filter(x => x.name === k.name).map(x => x.at)
+        return (
+          <span key={k.name}>
+            <span className={`adm-pill${k.admin ? ' is-admin' : ''}`}>{k.admin && <ShieldCheck className="ico" />}{k.name}</span>
+            {kinds.length > 1 && <small>{at.length > 1 ? `${at.length} компанид` : at[0]}</small>}
+          </span>
+        )
+      })}
+    </span>
+  )
+}
+
 function Users() {
-  const s = useApp()
+  const app = useApp()
+  const [co, setCo] = useState('')
+  // Those the viewer gives access in; someone who only works in a ХХК does not go through its users
+  const among = here(app).filter(c => grants(accessOf(app, app.me, c)))
+  const s = within(app, among.includes(co) ? co : among)
   const ref = useRef<HTMLDivElement>(null)
   usePageEnter(ref)
   const people = [...scoped(s).people].sort((a, b) => collator.compare(a.given, b.given))
-  const company = s.companies.find(c => c.id === s.company)?.name
+  const run = companiesOf(app, among).filter(c => accessOf(app, app.me, c.id).admin)
   return (
     <div ref={ref}>
       <PageHead
         title="Удирдлага"
-        sub={`${company}-ийн хэрэглэгч, тэдний эрх. Эрхийг ХХК тус бүрээр өгнө.`}
+        sub="Системд нэвтэрдэг хүмүүс, тэдний эрх"
         stats={[
           { label: 'Хэрэглэгч', value: people.length },
           { label: 'Идэвхгүй', value: people.filter(p => !p.account?.active).length },
-          { label: 'Удирдлагын эрхтэй', value: people.filter(p => accessOf(s, p.id, s.company).admin).length },
+          { label: 'Удирдлагын эрхтэй', value: people.filter(p => anyAccess(s, p.id).admin).length },
         ]}
-        actions={<button type="button" className="btn btn--accent" onClick={() => open({ kind: 'invite' })}><KeyRound className="ico" />Нэвтрэх эрх өгөх</button>}
+        actions={
+          <>
+            <CompanyPick value={co} onChange={setCo} among={among} />
+            <button type="button" className="btn btn--accent" onClick={() => open({ kind: 'invite' })}><KeyRound className="ico" />Нэвтрэх эрх өгөх</button>
+          </>
+        }
       />
       <section className="card glass etable-card" aria-labelledby="adm-t" data-enter>
         <div className="card__head">
@@ -78,7 +109,7 @@ function Users() {
         </div>
         <div className="etable-wrap">
           <table className="etable adm-table">
-            <caption className="sr-only">Энэ ХХК-ийн хэрэглэгчид, эрх</caption>
+            <caption className="sr-only">Хэрэглэгчид, тэдний эрх</caption>
             <thead>
               <tr>
                 <th scope="col">Хэрэглэгч</th>
@@ -93,19 +124,19 @@ function Users() {
             </thead>
             <tbody>
               {people.map(p => {
-                const a = accessOf(s, p.id, s.company)
+                const a = anyAccess(s, p.id)
                 return (
                   <tr key={p.id} className={p.account?.active ? undefined : 'is-off'} onClick={ev => { if (!(ev.target as HTMLElement).closest('a, button, .pop')) go('admin', p.id) }}>
                     <th scope="row">
                       <span className="etable__who">
                         <Avatar person={p} size="sm" />
-                        <span><a href={`#admin-${p.id}`}>{short(p)}</a><small>{p.role}</small></span>
+                        <span><a href={`#admin-${p.id}`}>{short(p)}</a><small>{[p.role, coNames(s, p)].filter(Boolean).join(' · ')}</small></span>
                       </span>
                     </th>
                     <td className="hide-sm tnum">{p.account && isPhone(p.account.login) ? p.account.login : '—'}</td>
                     <td>
                       {p.account?.active
-                        ? <span className={`adm-pill${a.admin ? ' is-admin' : ''}`}>{a.admin && <ShieldCheck className="ico" />}{rightsName(rightsOf(p, s.company), p.account.sysadmin)}</span>
+                        ? <Rights s={s} p={p} />
                         : <span className="adm-pill is-off"><Power className="ico" />Идэвхгүй</span>}
                       {/* Only a system admin sees this row at all (server/rules.ts): it says so, lest they think the others see it too */}
                       {link.on && p.account?.sysadmin && <small className="adm-hidden"><EyeOff className="ico" />Бусдад харагдахгүй</small>}
@@ -122,6 +153,25 @@ function Users() {
           </table>
         </div>
       </section>
+      {run.length > 0 && (
+        <section className="card glass adm-cos" aria-labelledby="adm-cos-t" data-enter>
+          <div className="card__head">
+            <div>
+              <h2 className="card__title" id="adm-cos-t">Компаниуд</h2>
+              <p className="card__sub">Нэр, лого нь бүх хэсэгт харагдана</p>
+            </div>
+          </div>
+          <ul>
+            {run.map(c => (
+              <li key={c.id}>
+                <CompanyMark company={c} />
+                <span><b>{c.name}</b><small>{scoped(within(app, c.id)).people.length} хэрэглэгч</small></span>
+                <button type="button" className="btn btn--plain btn--sm" onClick={() => open({ kind: 'company', id: c.id })}>{c.logo ? 'Засах' : 'Лого оруулах'}<span className="sr-only">: {c.name}</span></button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
     </div>
   )
 }
@@ -137,45 +187,50 @@ function User({ id }: { id: string }) {
   const p = scoped(s).people.find(x => x.id === id)
   const [login, setLogin] = useState(p?.account && isPhone(p.account.login) ? p.account.login : '')
   const [loginError, setLoginError] = useState<string | null>(null)
-  const [pickedCompany, setPickedCompany] = useState(s.company)
+  const [picked, setPicked] = useState('')
   const back = <a className="ibtn ibtn--glass head__back" href="#admin" aria-label="Хэрэглэгчид рүү буцах"><ChevronLeft className="ico" /></a>
   if (!p?.account) {
     return (
       <div ref={ref}>
         <PageHead title="Хэрэглэгч олдсонгүй" lead={back} />
-        <section className="card glass"><Empty icon={<UsersRound className="ico" />} title="Энэ ХХК-д уг хэрэглэгч алга" text="Өөр ХХК сонгосон эсвэл хэрэглэгч хасагдсан байж магадгүй." /></section>
+        <section className="card glass"><Empty icon={<UsersRound className="ico" />} title="Ийм хэрэглэгч алга" text="Устгагдсан эсвэл тантай нэг компанид ажиллахаа больсон байж магадгүй." /></section>
       </div>
     )
   }
   const acc = p.account
-  const editable = s.companies.filter(c => p.companies.includes(c.id) && accessOf(s, s.me, c.id).admin)
-  const companyId = editable.some(c => c.id === pickedCompany) ? pickedCompany : editable[0]?.id ?? s.company
-  const mine = rightsOf(p, companyId)
   const me = id === s.me
-  const company = s.companies.find(c => c.id === companyId)?.name
-  // A login and password hold in every ХХК the person works in, so an admin of only some of them leaves them be
+  // Rights are shown but not to change: the system admin's, where someone has more than the viewer, and Хүний нөөц's own
+  const editable = companiesOf(s, p.companies).filter(c => {
+    const viewer = accessOf(s, s.me, c.id)
+    return !acc.sysadmin && grants(viewer, rightsOf(p, c.id)) && (!me || viewer.admin)
+  })
+  const fixed = !editable.length
+  const places = fixed ? companiesOf(s, p.companies.filter(c => here(s).includes(c))) : editable
+  // Every one of them at once, until one is picked
+  const chosen = places.some(c => c.id === picked) ? [picked] : places.map(c => c.id)
+  const each = chosen.map(c => rightsOf(p, c))
+  /** What the person may do in all of the chosen; null when it is not the same */
+  const mine = each.every(a => sameRights(a, each[0])) ? each[0] ?? NO_ACCESS : null
+  const can = (patch: Partial<Access>) => fixed || chosen.every((c, i) => grants(accessOf(s, s.me, c), { ...each[i], ...patch }))
+  // A login and password hold in every ХХК the person works in, so whoever gives access in only some of them leaves them be
   const may = managesAccount(s, s.me, id)
-  const elsewhere = s.companies.filter(c => p.companies.includes(c.id) && !accessOf(s, s.me, c.id).admin).map(c => c.name).join(', ')
+  // One the viewer does not work in is not sent to them, so it has no name here
+  const elsewhere = [...new Set(p.companies.filter(c => !grants(accessOf(s, s.me, c))).map(c => s.companies.find(x => x.id === c)?.name ?? 'өөр ХХК'))].join(', ')
   const save = (next: Access, what: string) => {
-    const before = mine
-    if (!actions.setAccess(id, companyId, next)) return toast(me ? 'Өөрийн удирдлагын эрхийг хасах боломжгүй.' : 'Танд энэ үйлдлийг хийх эрх алга.', { kind: 'warn' })
-    toast(what, { undo: () => actions.setAccess(id, companyId, before) })
+    const before = Object.fromEntries(chosen.map((c, i) => [c, each[i]]))
+    if (!actions.setAccess(id, Object.fromEntries(chosen.map(c => [c, next])))) return toast(me ? 'Өөрийн удирдлагын эрхийг хасах боломжгүй.' : 'Танд энэ үйлдлийг хийх эрх алга.', { kind: 'warn' })
+    toast(what, { undo: () => actions.setAccess(id, before) })
   }
   /** The ХХК the person works in, the main one first */
   const settle = (next: string[]) => {
     const before = p.companies
-    if (!actions.setCompanies(id, next)) return void toast('Танд компанийн харьяаллыг өөрчлөх эрх алга.', { kind: 'warn' })
+    if (!actions.setCompanies(id, next)) return toast('Танд компанийн харьяаллыг өөрчлөх эрх алга.', { kind: 'warn' })
     toast('Харьяалах компаниуд хадгалагдлаа.', { undo: () => {
-      if (actions.setCompanies(id, before)) for (const c of before) actions.setAccess(id, c, rightsOf(p, c))
+      if (actions.setCompanies(id, before)) actions.setAccess(id, Object.fromEntries(before.map(c => [c, rightsOf(p, c)])))
     } })
-    return true
   }
-  const membership = (company: string, checked: boolean) => {
-    if (!settle(checked ? [...p.companies, company] : p.companies.filter(c => c !== company))) return
-    if (checked) setPickedCompany(company)
-    else if (company === s.company) go('admin')
-  }
-  const set = (patch: Partial<Access>) => save({ ...mine, ...patch }, 'Эрх хадгалагдлаа.')
+  const joinable = s.companies.filter(c => !p.companies.includes(c.id) && grants(accessOf(s, s.me, c.id))).map(c => c.id)
+  const set = (patch: Partial<Access>) => mine && save({ ...mine, ...patch }, 'Эрх хадгалагдлаа.')
   // The phone number the person signs in with, in place of a login of the time before too
   const rename = () => {
     const phone = loginKey(login)
@@ -188,9 +243,11 @@ function User({ id }: { id: string }) {
   }
   // With a server nobody gives anyone a password: a link lets the person make their own
   const sendLink = () => linkRemote(id).then(j => ('error' in j ? toast(j.error, { kind: 'warn' }) : open({ kind: 'signinLink', id, url: joinUrl(j.link) })))
-  const preset = presetOf(mine)
-  const team = mine.hr === 'team' || mine.attendance === 'team' || mine.docs === 'team' ? [...teamOf(s, id, companyId)].map(x => s.employees.find(e => e.id === x)!).filter(e => e.user !== id) : null
-  const hasRecord = s.employees.some(e => e.company === companyId && e.user === id)
+  const preset = mine && presetOf(mine)
+  const leads = chosen.filter((_, i) => [each[i].hr, each[i].attendance, each[i].docs].includes('team'))
+  const under = new Set(leads.flatMap(c => [...teamOf(s, id, c)]))
+  const team = leads.length ? s.employees.filter(e => under.has(e.id) && e.user !== id) : null
+  const hasRecord = s.employees.some(e => leads.includes(e.company) && e.user === id)
 
   return (
     <div ref={ref} className="adm-user">
@@ -216,16 +273,17 @@ function User({ id }: { id: string }) {
             <legend className="sr-only">Харьяалагдах компаниуд</legend>
             {s.companies.map(c => {
               const checked = p.companies.includes(c.id)
-              const canEdit = accessOf(s, s.me, c.id).admin
+              const canEdit = grants(accessOf(s, s.me, c.id))
               return (
                 <label key={c.id} className="adm-preset">
                   <input type="checkbox" checked={checked} disabled={!canEdit || (checked && p.companies.length === 1)}
-                    onChange={e => membership(c.id, e.target.checked)} />
-                  <span><b>{c.name}</b><small>{!canEdit ? 'Харьяалал өөрчлөхөд удирдлагын эрх хэрэгтэй' : checked ? `${c.id === p.companies[0] && !acc.sysadmin ? 'Үндсэн · ' : ''}${rightsName(rightsOf(p, c.id), acc.sysadmin)}` : 'Нэмэхэд «Ажилтан» эрхтэй болно'}</small></span>
+                    onChange={() => settle(checked ? p.companies.filter(x => x !== c.id) : [...p.companies, c.id])} />
+                  <span><b>{c.name}</b><small>{!canEdit ? 'Танд энэ харьяаллыг өөрчлөх эрх алга' : checked ? `${c.id === p.companies[0] && !acc.sysadmin ? 'Үндсэн · ' : ''}${rightsName(rightsOf(p, c.id), acc.sysadmin)}` : 'Нэмэхэд «Ажилтан» эрхтэй болно'}</small></span>
                 </label>
               )
             })}
           </fieldset>
+          {may && !me && !acc.sysadmin && joinable.length > 1 && <button type="button" className="btn btn--glass adm-every" onClick={() => settle([...p.companies, ...joinable])}>Бүгдийг сонгох</button>}
           {may && !me && !acc.sysadmin && p.companies.length > 1 && <div className="field adm-company-pick">
             <label className="field__label" htmlFor="adm-main-company">Үндсэн компани</label>
             <select id="adm-main-company" value={p.companies[0]} onChange={e => settle([e.target.value, ...p.companies.filter(c => c !== e.target.value)])}>
@@ -240,53 +298,54 @@ function User({ id }: { id: string }) {
         <section className="card glass adm-rights" aria-labelledby="adr-t" data-enter>
           <div className="card__head">
             <div>
-              <h2 className="card__title" id="adr-t">{company} дахь эрх</h2>
-              <p className="card__sub">{acc.sysadmin ? (link.on ? 'Системийн админ: бүх ХХК-д бүрэн эрхтэй. Бусдад харагдахгүй.' : 'Системийн админ: бүх ХХК-д бүрэн эрхтэй.') : 'Өөрчлөлт шууд хадгалагдана.'}</p>
+              <h2 className="card__title" id="adr-t">Эрх</h2>
+              <p className="card__sub">{acc.sysadmin ? (link.on ? 'Системийн админ: бүх ХХК-д бүрэн эрхтэй. Бусдад харагдахгүй.' : 'Системийн админ: бүх ХХК-д бүрэн эрхтэй.') : !fixed ? 'Өөрчлөлт шууд хадгалагдана.' : me ? 'Өөрийн эрхийг өөрчлөх боломжгүй.' : 'Удирдлагын эрхтэй хүн өөрчилнө.'}</p>
             </div>
           </div>
-          {editable.length > 1 && <div className="field adm-company-pick">
-            <label className="field__label" htmlFor="adm-rights-company">Эрх тохируулах компани</label>
-            <select id="adm-rights-company" value={companyId} onChange={e => setPickedCompany(e.target.value)}>
-              {editable.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+          {places.length > 1 && <div className="field adm-company-pick">
+            <label className="field__label" htmlFor="adm-rights-company">Компани</label>
+            <select id="adm-rights-company" value={chosen.length > 1 ? '' : chosen[0]} onChange={e => setPicked(e.target.value)}>
+              <option value="">Бүх компани ({places.length})</option>
+              {places.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
           </div>}
-          <fieldset className="adm-presets" disabled={acc.sysadmin}>
+          <fieldset className="adm-presets" disabled={fixed}>
             <legend className="field__label">Бэлэн эрх</legend>
-            {PRESETS.map(x => (
+            {PRESETS.filter(x => can(x.access)).map(x => (
               <label key={x.key} className={`adm-preset${preset?.key === x.key ? ' is-on' : ''}`}>
                 <input type="radio" name="preset" checked={preset?.key === x.key} onChange={() => save({ ...x.access }, `${x.name} эрх өгөгдлөө.`)} />
                 <span><b>{x.name}</b><small>{x.hint}</small></span>
               </label>
             ))}
-            {!preset && <p className="adm-custom">Одоо: тусгай эрх. Доор тохируулсан.</p>}
+            {!mine ? <p className="adm-custom">Одоо компани бүрт өөр эрхтэй.</p> : !preset && <p className="adm-custom">Одоо: тусгай эрх. Доор тохируулсан.</p>}
           </fieldset>
-          <fieldset className="adm-each" disabled={acc.sysadmin}>
+          {mine && <fieldset className="adm-each" disabled={fixed}>
             <legend className="field__label">Эрх тус бүр</legend>
             <div className="adm-row">
               <span><b>Хүний нөөц</b><small>Ажилтны бүртгэл, хувийн хэрэг</small></span>
               <Seg label="Хүний нөөц" small value={mine.hr} onChange={hr => set({ hr, hrEdit: hr === 'none' ? false : mine.hrEdit })} options={SCOPES} />
             </div>
             <label className={`adm-row adm-check${mine.hr === 'none' ? ' is-off' : ''}`}>
-              <span><b>Ажилтны бүртгэл засах</b><small>Ажилтан, хэлтэс, албан тушаал нэмэх, засах</small></span>
+              <span><b>Ажилтны бүртгэл засах</b><small>Ажилтан, хэлтэс, албан тушаал нэмэх, засах{mine.hr === 'all' && ', нэвтрэх эрх өгөх'}</small></span>
               <input type="checkbox" checked={mine.hrEdit} disabled={mine.hr === 'none'} onChange={e => set({ hrEdit: e.target.checked })} />
             </label>
             <div className="adm-row">
               <span><b>Ирц</b><small>Timely-ийн ирц, ээлжийн амралт</small></span>
-              <Seg label="Ирц" small value={mine.attendance} onChange={attendance => set({ attendance })} options={SCOPES} />
+              <Seg label="Ирц" small value={mine.attendance} onChange={attendance => set({ attendance })} options={SCOPES.filter(o => can({ attendance: o.value }))} />
             </div>
             <div className="adm-row">
               <span><b>Бичиг хэрэг</b><small>Бичиг баримт, гэрээ</small></span>
-              <Seg label="Бичиг хэрэг" small value={mine.docs} onChange={docs => set({ docs, docsEdit: docs === 'all' ? mine.docsEdit : false })} options={DOC_SCOPES} />
+              <Seg label="Бичиг хэрэг" small value={mine.docs} onChange={docs => set({ docs, docsEdit: docs === 'all' ? mine.docsEdit : false })} options={DOC_SCOPES.filter(o => can({ docs: o.value, docsEdit: false }))} />
             </div>
             <label className={`adm-row adm-check${mine.docs !== 'all' ? ' is-off' : ''}`}>
               <span><b>Бичиг хэрэг хөтлөх</b><small>Бичиг баримт нэмэх, засах, ирсэн хүсэлтэд хариулах, скан оруулах</small></span>
-              <input type="checkbox" checked={mine.docsEdit} disabled={mine.docs !== 'all'} onChange={e => set({ docsEdit: e.target.checked })} />
+              <input type="checkbox" checked={mine.docsEdit} disabled={mine.docs !== 'all' || !can({ docsEdit: true })} onChange={e => set({ docsEdit: e.target.checked })} />
             </label>
-            <label className="adm-row adm-check">
-              <span><b>Удирдлага</b><small>Нэвтрэх эрх өгөх, эрх өөрчлөх</small></span>
+            {can({ admin: true }) && <label className="adm-row adm-check">
+              <span><b>Удирдлага</b><small>Бүх эрх өгөх, компанийн тохиргоо, бүх ажлыг харах</small></span>
               <input type="checkbox" checked={mine.admin} disabled={me} title={me ? 'Өөрийн удирдлагын эрхийг хасах боломжгүй' : undefined} onChange={e => set({ admin: e.target.checked })} />
-            </label>
-          </fieldset>
+            </label>}
+          </fieldset>}
         </section>
 
         <section className="card glass adm-side" aria-labelledby="adl-t" data-enter>
@@ -329,7 +388,8 @@ function User({ id }: { id: string }) {
             <p className="adm-note">
               {acc.sysadmin
                 ? 'Системийн админы утасны дугаар, нууц үгийг зөвхөн системийн админ өөрчилнө.'
-                : `Энэ хэрэглэгч ${elsewhere}-д ч ажилладаг. Утасны дугаар, нууц үгийг нь түүний бүх ХХК-д удирдлагын эрхтэй хүн өөрчилнө.`}
+                : elsewhere ? `Энэ хэрэглэгч ${elsewhere}-д ч ажилладаг. Утасны дугаар, нууц үгийг нь түүний бүх ХХК-д удирдлагын эрхтэй хүн өөрчилнө.`
+                  : 'Энэ хэрэглэгч танаас өндөр эрхтэй. Утасны дугаар, нууц үгийг нь удирдлагын эрхтэй хүн өөрчилнө.'}
             </p>
           )}
         </section>
@@ -343,13 +403,13 @@ function User({ id }: { id: string }) {
               </div>
             </div>
             {!hasRecord ? (
-              <Empty title="Энэ ХХК-д ажилтны бүртгэлгүй" text="Хүний нөөцөд бүртгэхдээ «Системийн хэрэглэгч» талбарт энэ хүнийг сонгоно." />
+              <Empty title="Ажилтны бүртгэлгүй" text="Хүний нөөцөд бүртгэхдээ «Системийн хэрэглэгч» талбарт энэ хүнийг сонгоно." />
             ) : team.length === 0 ? (
               <Empty title="Хариуцсан ажилтан алга" text="Энэ хэрэглэгчийг шууд удирдлагаар нь сонгосон ажилтан байхгүй. Хүний нөөц хэсгээс тохируулна уу." />
             ) : (
               <ul className="adm-people">
                 {team.sort((a, b) => collator.compare(a.given, b.given)).map(e => (
-                  <li key={e.id}><b>{short(e)}</b><small>{s.positions.find(x => x.id === e.position)?.name}</small></li>
+                  <li key={e.id}><b>{short(e)}</b><small>{[s.positions.find(x => x.id === e.position)?.name, coName(s, e.company)].filter(Boolean).join(' · ')}</small></li>
                 ))}
               </ul>
             )}

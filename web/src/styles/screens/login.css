@@ -26,6 +26,40 @@
 .login__note { font-size: 13px; line-height: 1.5; color: var(--text-2); }
 /* The login a sign-in link is for (screens/Join.tsx): shown, not typed */
 .join__login { font-size: 16px; font-weight: 650; overflow-wrap: anywhere; }
+/* The other way on, under the main button or the PIN's pad */
+.login__other { justify-content: center; width: 100%; min-height: 44px; }
+
+/* The PIN and the photo (screens/Login.tsx, screens/Arrive.tsx): a face or a sign, a line, and what to press, in the middle */
+.login__card--mid { justify-items: center; text-align: center; }
+.login__face { position: relative; display: block; }
+.login__face .av { width: 80px; height: 80px; font-size: 28px; box-shadow: 0 0 0 3px var(--av-ring), var(--shadow-lift); }
+.login__face--big .av { width: 132px; height: 132px; font-size: 46px; }
+.login__cam { position: absolute; right: 0; bottom: 0; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--accent); color: #fff; box-shadow: 0 0 0 3px var(--av-ring); }
+.login__cam .ico { width: 20px; height: 20px; }
+
+/* ui/PinPad.tsx: four dots, and the keys under them */
+.pin { display: grid; justify-items: center; gap: 20px; }
+.pin__dots { position: relative; display: flex; gap: 18px; padding: 4px; }
+/* The real field lies over the dots and takes the typing */
+.pin__dots input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; font-size: 16px; cursor: default; }
+.pin__dots i { width: 16px; height: 16px; border: 2px solid var(--text-3); border-radius: 50%; transition: background .15s, border-color .15s, box-shadow .15s, transform .15s; }
+.pin__dots .is-on { border-color: var(--accent-ink); background: var(--accent-ink); transform: scale(1.12); }
+.pin__dots input:focus ~ .is-next { border-color: var(--accent-ink); box-shadow: 0 0 0 4px var(--accent-soft); }
+.pin__dots--wrong { animation: pin-wrong .36s; }
+.pin__dots--wrong input ~ i:not(.is-on) { border-color: var(--bad-ink); }
+@keyframes pin-wrong { 20%, 60% { transform: translateX(-7px); } 40%, 80% { transform: translateX(7px); } }
+.pin__error { font-size: 14px; text-wrap: balance; font-weight: 560; line-height: 1.45; color: var(--bad-ink); }
+.pin__pad { --key: clamp(52px, 8dvh, 72px); display: grid; grid-template-columns: repeat(3, var(--key)); gap: 12px 20px; transition: opacity .2s; }
+.pin__key { display: grid; place-items: center; height: var(--key); border-radius: 50%; background: var(--fill); font-size: 26px; font-weight: 600; font-variant-numeric: tabular-nums; touch-action: manipulation; user-select: none; -webkit-user-select: none; transition: background .2s, transform .15s; }
+.pin__key .ico { width: 24px; height: 24px; }
+.pin__key--del { background: none; color: var(--text-2); }
+@media (hover: hover) { .pin__key:hover { background: var(--fill-2); } }
+.pin__key:active { background: var(--accent-soft); transform: scale(.94); }
+.pin__key:focus-visible { outline: 2.5px solid var(--accent-ink); outline-offset: 2px; }
+/* The server is looking at the four figures */
+.pin.is-busy .pin__pad { opacity: .45; pointer-events: none; }
+.pin.is-busy .pin__dots i { animation: pin-busy .8s ease-in-out infinite alternate; }
+@keyframes pin-busy { to { opacity: .35; } }
 
 .login__demo { display: grid; gap: 8px; width: min(420px, 100%); padding: 20px; border-radius: 22px; }
 .login__demo h2 { font-size: 15px; font-weight: 650; }
@@ -44,4 +78,11 @@
   .login__grid { grid-template-columns: 1fr; }
   .login__card { padding: 24px 20px; border-radius: 24px; }
   .login__title { font-size: 24px; }
+}
+/* A low screen: the pad and what stands under it still fit */
+@media (height <= 660px) {
+  .login__card--mid { gap: 12px; }
+  .login__card--mid .login__face:not(.login__face--big) .av { width: 56px; height: 56px; font-size: 20px; }
+  .pin { gap: 14px; }
+  .pin__pad { row-gap: 8px; }
 }

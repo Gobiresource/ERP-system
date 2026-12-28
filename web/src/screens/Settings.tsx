@@ -1,28 +1,27 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
-import { AtSign, Bell, CalendarClock, Check, ChevronRight, Database, Download, Flag, Hourglass, ImagePlus, Inbox, KeyRound, Layers, Mail, Minus, Moon, Palette, Play, Plus, RotateCcw, Shield, Smile, Square, Sun, SunMoon, Timer, User, BadgeCheck, Droplet } from 'lucide-react'
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type InputHTMLAttributes } from 'react'
+import { AtSign, Bell, CalendarClock, Camera, Check, ChevronRight, Database, Download, Flag, Grip, Hourglass, Inbox, KeyRound, Layers, Mail, Minus, Moon, Palette, Play, Plus, RotateCcw, Shield, Smile, Square, Sun, SunMoon, Timer, User, BadgeCheck, Droplet } from 'lucide-react'
 import '../styles/screens/settings.css'
 import type { Accent, Settings as Prefs, Wall } from '../lib/types'
 import { actions, getState, hrRecord, scoped, useApp } from '../lib/store'
-import { link } from '../lib/sync'
+import { link, pinOffRemote, setPinRemote } from '../lib/sync'
 import { clock, dayOf, initials, short, today } from '../lib/format'
 import { focus, focusLeft, resetDemo, toast, useUi } from '../lib/ui'
 import { applyAppearance } from '../lib/theme'
 import { DEMO } from '../lib/demo'
 import { gsap, reduced, useLens, usePageEnter } from '../lib/motion'
 import { downloadCsv } from '../lib/insights'
-import { isPhone, strongEnough } from '../lib/access'
+import { isPhone, pinOk, strongEnough } from '../lib/access'
 import { PageHead } from '../ui/PageHead'
 import { Seg } from '../ui/Seg'
 import { Avatar, PRIO, STATUS } from '../ui/bits'
 import { AVATARS, avatarOf, avatarUrl, photoFrom, photoOf } from '../ui/avatars'
-import { putFile } from '../lib/files'
-import { cid } from '../lib/draft'
+import { usePicture } from '../ui/usePicture'
 import { WaveArt } from '../shell/Wallpaper'
 
 const WALLS: [Wall, string][] = [['ash', 'Үнс'], ['sand', 'Элс'], ['sage', 'Шарилж'], ['aurora', 'Туяа'], ['smoke', 'Утаа'], ['tide', 'Давалгаа'], ['bloom', 'Цэцэг'], ['ember', 'Цог'], ['grove', 'Төгөл'], ['dusk', 'Бүрэнхий']]
 const ACCENTS: [Accent, string][] = [['blue', 'Цэнхэр'], ['purple', 'Нил ягаан'], ['pink', 'Ягаан'], ['orange', 'Улбар шар'], ['green', 'Ногоон'], ['graphite', 'Бараан саарал']]
 const SECTIONS = [
-  { id: 'set-profile', label: 'Хувийн мэдээлэл', icon: User, hue: 'blue' },
+  { id: 'set-profile', label: 'Профайл', icon: User, hue: 'blue' },
   { id: 'set-login', label: 'Нэвтрэх', icon: KeyRound, hue: 'green' },
   { id: 'set-notifications', label: 'Мэдэгдэл', icon: Bell, hue: 'pink' },
   { id: 'set-appearance', label: 'Харагдах байдал', icon: Palette, hue: 'purple' },
@@ -58,7 +57,7 @@ export default function Settings() {
 
   return (
     <div ref={ref}>
-      <PageHead title="Тохиргоо" sub="Хувийн мэдээлэл, харагдах байдал, мэдэгдлийн тохиргоо." />
+      <PageHead title="Тохиргоо" sub="Профайл, нэвтрэх код, харагдах байдал, мэдэгдлийн тохиргоо." />
       <div className="settings">
         <nav className="snav glass" aria-label="Тохиргооны хэсгүүд" data-enter>
           <div className="snav__me">
@@ -93,48 +92,25 @@ export default function Settings() {
   )
 }
 
-/** The person's own sign-in: the login, and a new password once the current one is right */
+/** The person's own sign-in: the login, this browser's PIN, and a new password. Both are changed with the password of now. */
 function SignIn() {
   const s = useApp()
   const acc = scoped(s).me.account
-  const [f, setF] = useState({ now: '', next: '', again: '' })
-  const [errors, setErrors] = useState<Partial<typeof f>>({})
-  const [busy, setBusy] = useState(false)
+  const [pin, setPin] = useState(link.known?.id === s.me) // this browser takes their PIN
+  const [making, setMaking] = useState(false)
+  const make = useRef<HTMLButtonElement>(null)
   if (!acc) return null
-  const put = (k: keyof typeof f) => (e: { target: { value: string } }) => {
-    setF({ ...f, [k]: e.target.value })
-    if (errors[k]) setErrors({ ...errors, [k]: undefined })
+  const shut = () => { setMaking(false); make.current?.focus() }
+  const drop = async () => {
+    const bad = await pinOffRemote()
+    if (bad) return toast(bad.error)
+    setPin(false)
+    setMaking(false)
+    toast('PIN код хасагдлаа.')
+    make.current?.focus()
   }
-  const change = async (e: FormEvent) => {
-    e.preventDefault()
-    if (busy) return
-    const err: Partial<typeof f> = {}
-    if (!f.now) err.now = 'Одоогийн нууц үгээ бичнэ үү.'
-    if (!f.next) err.next = 'Шинэ нууц үгээ бичнэ үү.'
-    else if (!strongEnough(f.next)) err.next = 'Нууц үг 8-аас доошгүй тэмдэгттэй, үсэг, тоо хоёулаа орсон байх ёстой.'
-    else if (f.again !== f.next) err.again = 'Шинэ нууц үг таарахгүй байна.'
-    setErrors(err)
-    if (Object.keys(err).length) return
-    setBusy(true)
-    // Checked where the password is kept: in this browser, or on the server
-    if (!(await actions.setPassword(s.me, f.next, f.now))) {
-      setBusy(false)
-      setErrors({ now: 'Одоогийн нууц үг буруу байна.' })
-      return
-    }
-    setBusy(false)
-    setF({ now: '', next: '', again: '' })
-    toast('Нууц үг солигдлоо.')
-  }
-  const input = (k: keyof typeof f, label: string, auto: string) => (
-    <div className="field">
-      <label className="field__label" htmlFor={`pw-${k}`}>{label}</label>
-      <input id={`pw-${k}`} type="password" value={f[k]} onChange={put(k)} autoComplete={auto} aria-invalid={errors[k] ? true : undefined} aria-describedby={errors[k] ? `pw-${k}-error` : undefined} />
-      {errors[k] && <span className="field__error" id={`pw-${k}-error`} role="alert">{errors[k]}</span>}
-    </div>
-  )
   return (
-    <Group id="set-login" title="Нэвтрэх" sub="Утасны дугаар, нууц үг">
+    <Group id="set-login" title="Нэвтрэх" sub={link.on ? 'Утасны дугаар, PIN код, нууц үг' : 'Утасны дугаар, нууц үг'}>
       <div className="cell">
         <Icon icon={KeyRound} hue="green" />
         <div className="cell__main">
@@ -145,14 +121,101 @@ function SignIn() {
           </span>
         </div>
       </div>
-      <form className="set-pass" onSubmit={change} noValidate aria-label="Нууц үг солих">
-        {input('now', 'Одоогийн нууц үг', 'current-password')}
-        {input('next', 'Шинэ нууц үг', 'new-password')}
-        {input('again', 'Шинэ нууц үгээ давтах', 'new-password')}
-        {/* aria-disabled, not disabled: a disabled button would drop the keyboard focus while the password is checked */}
-        <button type="submit" className="btn btn--glass" aria-disabled={busy || undefined}>{busy ? 'Шалгаж байна…' : 'Нууц үг солих'}</button>
-      </form>
+      {link.on && (
+        <div className="cell">
+          <Icon icon={Grip} hue="blue" />
+          <div className="cell__main">
+            <span className="cell__text"><b>PIN код</b><small>{pin ? 'Энэ төхөөрөмж дээр PIN кодоор нэвтэрнэ.' : 'Энэ төхөөрөмж дээр үүсгээгүй байна.'}</small></span>
+            <span className="cell__ctl set-pin">
+              <button ref={make} type="button" className="btn btn--glass btn--sm" aria-expanded={making} aria-label={pin ? 'PIN код солих' : 'PIN код үүсгэх'} onClick={() => setMaking(!making)}>{pin ? 'Солих' : 'Үүсгэх'}</button>
+              {pin && <button type="button" className="btn btn--plain btn--sm" aria-label="PIN код хасах" onClick={drop}>Хасах</button>}
+            </span>
+          </div>
+        </div>
+      )}
+      {making ? (
+        <Renew key="pin" id="pin" label="PIN код" next="Шинэ PIN код, 4 тоо" again="PIN кодоо давтах" submit="Хадгалах" onClose={shut}
+          field={{ inputMode: 'numeric', maxLength: 4, autoComplete: 'one-time-code' }}
+          wrong={p => (/^\d{4}$/.test(p) ? (pinOk(p) ? undefined : 'Амархан таагдах код байна. Өөр 4 тоо сонгоно уу.') : '4 тоо бичнэ үү.')} differs="PIN код таарахгүй байна."
+          save={async (next, now) => {
+            const bad = await setPinRemote(next, { login: acc.login, password: now })
+            if (bad) return { [bad.field === 'pin' ? 'next' : 'now']: bad.error }
+            setPin(true)
+            shut()
+            toast('PIN код хадгалагдлаа.')
+          }} />
+      ) : (
+        <Renew key="pw" id="pw" label="Нууц үг солих" next="Шинэ нууц үг" again="Шинэ нууц үгээ давтах" submit="Нууц үг солих" field={{ autoComplete: 'new-password' }}
+          wrong={p => (!p ? 'Шинэ нууц үгээ бичнэ үү.' : strongEnough(p) ? undefined : 'Нууц үг 8-аас доошгүй тэмдэгттэй, үсэг, тоо хоёулаа орсон байх ёстой.')} differs="Шинэ нууц үг таарахгүй байна."
+          save={async (next, now) => {
+            // Checked where the password is kept: in this browser, or on the server
+            if (!(await actions.setPassword(s.me, next, now))) return { now: 'Одоогийн нууц үг буруу байна.' }
+            toast('Нууц үг солигдлоо.')
+          }} />
+      )}
     </Group>
+  )
+}
+
+interface Three { now: string; next: string; again: string }
+
+/** The password of now, something new to sign in with, and that once more */
+function Renew({ id, label, next, again, submit, field, wrong, differs, save, onClose }: {
+  id: 'pw' | 'pin'
+  label: string
+  next: string
+  again: string
+  submit: string
+  /** How the two new fields are typed in */
+  field: InputHTMLAttributes<HTMLInputElement>
+  wrong: (next: string) => string | undefined
+  /** Said when the two are not the same */
+  differs: string
+  /** What was not taken, by field; nothing when it is done */
+  save: (next: string, now: string) => Promise<Partial<Three> | void>
+  onClose?: () => void
+}) {
+  const [f, setF] = useState<Three>({ now: '', next: '', again: '' })
+  const [errors, setErrors] = useState<Partial<Three>>({})
+  const [busy, setBusy] = useState(false)
+  const put = (k: keyof Three) => (e: { target: { value: string } }) => {
+    setF({ ...f, [k]: e.target.value })
+    if (errors[k]) setErrors({ ...errors, [k]: undefined })
+  }
+  const change = async (e: FormEvent) => {
+    e.preventDefault()
+    if (busy) return
+    const err: Partial<Three> = {}
+    if (!f.now) err.now = 'Одоогийн нууц үгээ бичнэ үү.'
+    const weak = wrong(f.next)
+    if (weak) err.next = weak
+    else if (f.again !== f.next) err.again = differs
+    setErrors(err)
+    if (Object.keys(err).length) return
+    setBusy(true)
+    const bad = await save(f.next, f.now)
+    setBusy(false)
+    if (bad) setErrors(bad)
+    else setF({ now: '', next: '', again: '' })
+  }
+  const input = (k: keyof Three, name: string, how: InputHTMLAttributes<HTMLInputElement>) => (
+    <div className="field">
+      <label className="field__label" htmlFor={`${id}-${k}`}>{name}</label>
+      <input id={`${id}-${k}`} type="password" value={f[k]} onChange={put(k)} {...how} aria-invalid={errors[k] ? true : undefined} aria-describedby={errors[k] ? `${id}-${k}-error` : undefined} />
+      {errors[k] && <span className="field__error" id={`${id}-${k}-error`} role="alert">{errors[k]}</span>}
+    </div>
+  )
+  return (
+    <form className="set-pass" onSubmit={change} noValidate aria-label={label}>
+      {input('now', 'Одоогийн нууц үг', { autoComplete: 'current-password', autoFocus: !!onClose })}
+      {input('next', next, field)}
+      {input('again', again, field)}
+      <div className="set-pass__acts">
+        {/* aria-disabled, not disabled: a disabled button would drop the keyboard focus while the password is checked */}
+        <button type="submit" className="btn btn--glass" aria-disabled={busy || undefined}>{busy ? 'Шалгаж байна…' : submit}</button>
+        {onClose && <button type="button" className="btn btn--plain" onClick={onClose}>Болих</button>}
+      </div>
+    </form>
   )
 }
 
@@ -204,42 +267,23 @@ function Profile() {
   const save = actions.setProfile
   const emoji = avatarOf(me)
   const photo = photoOf(me)
-  const picker = useRef<HTMLInputElement>(null)
-  const [photoErr, setPhotoErr] = useState<string | null>(null)
-  // A photo of one's own: made small here, kept as a file everyone who sees the person may open (lib/files.ts)
-  const upload = async (e: ChangeEvent<HTMLInputElement>) => {
-    const f = e.target.files?.[0]
-    e.target.value = '' // the same picture can be chosen again
-    if (!f) return
-    setPhotoErr(null)
-    const blob = await photoFrom(f)
-    if (!blob) return setPhotoErr('Энэ зургийг уншиж чадсангүй. JPG эсвэл PNG зураг сонгоно уу.')
-    const id = cid()
-    try {
-      await putFile(id, blob)
-    } catch {
-      return setPhotoErr('Зургийг хадгалж чадсангүй. Дахин оролдоно уу.')
-    }
-    save({ avatar: `photo:${id}` })
-    toast('Зураг хадгалагдлаа.')
-  }
+  const own = usePicture(photoFrom, id => { save({ avatar: `photo:${id}` }); toast('Зураг хадгалагдлаа.') })
   return (
-    <Group id="set-profile" title="Хувийн мэдээлэл" sub="Хамтран ажиллагчид таныг ингэж харна">
+    <Group id="set-profile" title="Профайл" sub="Хамтран ажиллагчид таныг ингэж харна">
       <div className="me-card">
         <Avatar person={me} size="xl" presence />
-        <div className="me-card__text"><b>{short(me)}</b><span>{me.role}</span><small>{me.email}</small></div>
+        <div className="me-card__text">
+          <b>{short(me)}</b><span>{me.role}</span><small>{me.email}</small>
+          <button type="button" className="btn btn--glass btn--sm" onClick={own.pick} aria-describedby={own.error ? 'pf-photo-err' : undefined}><Camera className="ico" />{own.busy ? 'Уншиж байна…' : photo ? 'Өөр зураг' : 'Зураг оруулах'}</button>
+          {own.error && <p className="me-card__err" id="pf-photo-err" role="alert">{own.error}</p>}
+        </div>
+        {own.input}
       </div>
       <div className="cell cell--block">
         <Icon icon={Smile} hue="orange" />
         <div className="cell__main">
-          <div className="cell__text"><b>Дүрс</b><small>Таны нэрийн хажууд харагдана. Өөрийн зургаа оруулж болно.</small></div>
+          <div className="cell__text"><b>Дүрс</b><small>Зургийн оронд нэрийн хажууд харагдана.</small></div>
           <div className="avpick" role="group" aria-label="Дүрс сонгох">
-            <button type="button" className="avpick__opt" aria-pressed={!!photo} title={photo ? 'Өөр зураг оруулах' : 'Зураг оруулах'} onClick={() => picker.current?.click()}
-              aria-describedby={photoErr ? 'pf-photo-err' : undefined}>
-              {photo ? <Avatar person={me} size="md" /> : <span className="av av--md avpick__add" aria-hidden="true"><ImagePlus className="ico" /></span>}
-              <span className="sr-only">{photo ? 'Өөр зураг оруулах' : 'Зураг оруулах'}</span>
-            </button>
-            <input ref={picker} type="file" accept="image/*" hidden onChange={upload} />
             <button type="button" className="avpick__opt" aria-pressed={!emoji && !photo} title="Нэрийн үсэг" onClick={() => save({ avatar: 'letters' })}>
               <span className={`av av--md hue--${me.hue}`} aria-hidden="true">{initials(me)}</span><span className="sr-only">Нэрийн үсэг</span>
             </button>
@@ -249,7 +293,6 @@ function Profile() {
               </button>
             ))}
           </div>
-          {photoErr && <span className="cell__err" id="pf-photo-err" role="alert">{photoErr}</span>}
         </div>
       </div>
       <InlineField id="pf-given" icon={User} hue="blue" label="Нэр" value={me.given} onSave={v => save({ given: v })} validate={v => (v ? null : 'Нэрээ бичнэ үү.')} />

@@ -126,7 +126,7 @@
   /* Back and the photo on one line, the full name under them; the third figure gets a line of its own */
   .emp-head .head__lead { flex-wrap: wrap; }
   .emp-head .head__text { flex: 1 0 100%; }
-  .emp-head .av--xl { width: 64px; height: 64px; font-size: 23px; }
+  .head__icon .av--xl { width: 64px; height: 64px; font-size: 23px; }
   .emp-head .head__stats:has(> :nth-child(3)) { grid-template-columns: 1fr 1fr; }
   .emp-head .stat:nth-child(3) { grid-column: 1 / -1; }
 }
@@ -204,6 +204,9 @@
 
 /* Structure */
 .dgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 400px), 1fr)); gap: var(--gap); }
+/* Each ХХК's departments under its name, when several are shown */
+.dco + .dco { margin-top: 28px; }
+.dco__head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 14px; }
 .dcard .card__head { flex-wrap: nowrap; align-items: center; }
 .dcard__id { display: flex; align-items: center; gap: 14px; min-width: 0; }
 .dcard__id .pring__val b { font-size: 14px; }

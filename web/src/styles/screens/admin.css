@@ -11,6 +11,18 @@
 .adm-pill .ico { width: 13px; height: 13px; }
 .adm-pill.is-admin { background: var(--accent-soft); color: var(--accent-ink); }
 .adm-pill.is-off { background: color-mix(in srgb, var(--danger) 12%, var(--glass-solid)); color: var(--bad-ink); }
+/* Someone's rights where they differ between the ХХК, each with where */
+.adm-pills { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.adm-pills > span { display: inline-flex; align-items: center; gap: 6px; }
+.adm-pills small { font-size: 12.5px; color: var(--text-2); }
+/* The ХХК the viewer runs, each with its logo */
+.adm-cos { margin-top: var(--gap); }
+.adm-cos ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 8px; }
+.adm-cos li { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; min-width: 0; padding: 10px 12px; border-radius: 14px; background: var(--fill); }
+.adm-cos li > span:not(.brand__mark) { display: grid; flex: 1 1 120px; gap: 2px; min-width: 0; }
+.adm-cos b { font-size: 14.5px; font-weight: 620; line-height: 1.3; overflow-wrap: anywhere; }
+.adm-cos small { font-size: 12.5px; color: var(--text-2); }
+.adm-cos .btn { flex: none; margin-left: auto; }
 /* The system admin's row, which nobody else is sent (server/rules.ts) */
 .adm-hidden { display: flex; align-items: center; gap: 4px; margin-top: 4px; font-size: 12px; font-weight: 500; color: var(--text-2); white-space: nowrap; }
 .adm-hidden .ico { width: 13px; height: 13px; }
@@ -23,6 +35,7 @@
 .adm-company-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 8px; min-inline-size: 0; margin: 0 0 16px; padding: 0; border: 0; }
 .field .adm-company-list { margin: 0; }
 .adm-company-list .adm-preset { min-width: 0; }
+.adm-every { justify-self: start; margin-top: 8px; }
 .adm-company-list .adm-preset span { min-width: 0; overflow-wrap: anywhere; }
 .adm-company-list:disabled .adm-preset { cursor: default; }
 .adm-company-pick { margin-bottom: 24px; }

@@ -1,18 +1,21 @@
-// Нэвтрэх: everyone signs in with their own phone number and password (the owner's wish, docs/decisions.md, 2026-12-13);
+// Нэвтрэх: whoever made a PIN in this browser signs in with it (the owner's wish, docs/decisions.md, 2026-12-25).
+// Otherwise everyone signs in with their own phone number and password (the owner's wish, 2026-12-13);
 // a login of the time before still signs in, ignoring case and spaces at its ends. Caps Lock and a Mongolian keyboard are
 // pointed out, the usual reasons a right password fails. The field keeps the letters' keyboard on a phone, for those
 // logins. With the example data (lib/demo.ts) its accounts are offered while they still have the example password.
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
-import { Eye, EyeOff, Info, LoaderCircle, LogIn, TriangleAlert } from 'lucide-react'
+import { Eye, EyeOff, Grip, Info, LoaderCircle, LogIn, TriangleAlert } from 'lucide-react'
 import '../styles/screens/login.css'
 import { useApp } from '../lib/store'
 import { DEMO_PASSWORD, NO_ACCESS, isDemo, presetOf } from '../lib/access'
-import { login, waitLeft } from '../lib/auth'
+import { enter, login, waitLeft } from '../lib/auth'
 import { DEMO } from '../lib/demo'
+import { link, pinInRemote, type Known } from '../lib/sync'
 import { useUi } from '../lib/ui'
 import { short } from '../lib/format'
 import { Wallpaper } from '../shell/Wallpaper'
 import { Avatar } from '../ui/bits'
+import { PinPad } from '../ui/PinPad'
 
 const CYRILLIC = /[Ѐ-ӿ]/
 /** What the figures' keys type with the Mongolian keyboard on: Cyrillic, and №, ₮ and the marks over the figures */
@@ -20,7 +23,46 @@ const MONGOLIAN_KEYS = /[Ѐ-ӿ№₮"%:,?]/
 /** One of each kind of rights, to see what each one sees: Захирал, Хүний нөөц, Бичиг хэрэг, Салбарын захирал, Ажилтан */
 const EXAMPLES = ['u1', 'u12', 'u16', 'u10', 'u14']
 
+const DOWN = 'Сервертэй холбогдож чадсангүй. Интернэтээ шалгаад дахин оролдоно уу.'
+const INACTIVE = 'Таны бүртгэл идэвхгүй байна. Удирдлагадаа хандана уу.'
+
 export default function Login() {
+  const [known, setKnown] = useState(link.known)
+  const [why, setWhy] = useState<string | null>(null)
+  if (known) return <PinIn known={known} onPassword={w => { setWhy(w ?? null); setKnown(null) }} />
+  return <Password why={why} onPin={link.known ? () => setKnown(link.known) : undefined} />
+}
+
+/** The person whose PIN this browser takes, and the pad for it */
+function PinIn({ known, onPassword }: { known: Known; onPassword: (why?: string) => void }) {
+  const [at, setAt] = useState({ n: 0, error: '' }) // a new round, on an empty pad
+  const [busy, setBusy] = useState(false)
+  const typed = async (pin: string) => {
+    setBusy(true)
+    const r = await pinInRemote(pin)
+    if (typeof r === 'object' && 'me' in r) return enter(r.me)
+    setBusy(false)
+    if (r === 'forgotten') return onPassword('PIN код хүчингүй болсон байна. Нууц үгээрээ нэвтэрнэ үү.')
+    if (r === 'inactive') return onPassword(INACTIVE)
+    setAt({ n: at.n + 1, error: r === 'down' ? DOWN : `PIN код буруу байна. ${r.left} оролдлого үлдлээ.` })
+  }
+  return (
+    <div className="login">
+      <Wallpaper />
+      <main className="login__main">
+        <div className="login__card login__card--mid glass glass--thick">
+          <span className="login__face"><Avatar person={known} size="xl" /></span>
+          <h1 className="login__title">{short(known)}</h1>
+          <p className="login__sub">PIN кодоо оруулна уу.</p>
+          <PinPad key={at.n} label="PIN код, 4 тоо" error={at.error} busy={busy} onDone={typed} />
+          <button type="button" className="btn btn--plain login__other" onClick={() => onPassword()}>Нууц үгээр нэвтрэх</button>
+        </div>
+      </main>
+    </div>
+  )
+}
+
+function Password({ why, onPin }: { why: string | null; onPin?: () => void }) {
   const s = useApp()
   const { ended } = useUi()
   const [name, setName] = useState('')
@@ -28,7 +70,7 @@ export default function Login() {
   const [show, setShow] = useState(false)
   const [caps, setCaps] = useState(false)
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState(why)
   const [wait, setWait] = useState(waitLeft)
   const first = useRef<HTMLInputElement>(null)
   useEffect(() => first.current?.focus(), [])
@@ -51,7 +93,7 @@ export default function Login() {
     setBusy(false)
     setPassword('')
     if (r === 'wait') setWait(waitLeft())
-    else setError(r === 'inactive' ? 'Таны бүртгэл идэвхгүй байна. Удирдлагадаа хандана уу.' : r === 'down' ? 'Сервертэй холбогдож чадсангүй. Интернэтээ шалгаад дахин оролдоно уу.' : 'Утасны дугаар эсвэл нууц үг буруу байна.')
+    else setError(r === 'inactive' ? INACTIVE : r === 'down' ? DOWN : 'Утасны дугаар эсвэл нууц үг буруу байна.')
   }
   const submit = (e: FormEvent) => {
     e.preventDefault()
@@ -99,7 +141,8 @@ export default function Login() {
           <button type="submit" className="btn btn--accent login__go" disabled={busy || wait > 0}>
             {busy ? <><LoaderCircle className="ico spin" />Шалгаж байна…</> : 'Нэвтрэх'}
           </button>
-          <p className="login__note">Нууц үгээ мартсан бол удирдлагадаа хандана уу. Нэвтэрсний дараа 14 хоног дахин нэвтрэх шаардлагагүй.</p>
+          {onPin && <button type="button" className="btn btn--plain login__other" onClick={onPin}><Grip className="ico" />PIN кодоор нэвтрэх</button>}
+          <p className="login__note">Нууц үгээ мартсан бол удирдлагадаа хандана уу.</p>
         </form>
 
         {examples.length > 0 && (

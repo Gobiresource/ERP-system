@@ -13,6 +13,7 @@ import { cid } from '../../lib/draft'
 import { UNSEEN, ago, dateDots, num, parse, short } from '../../lib/format'
 import { PageHead } from '../../ui/PageHead'
 import { Avatar, NoAccess } from '../../ui/bits'
+import { CompanyMark } from '../../ui/Company'
 import { accessOf, docView } from '../../lib/access'
 import { DocsNav } from '../Docs'
 import { ActAs, StagePill, useActor } from './Contracts'
@@ -85,7 +86,7 @@ function Paper({ c, editable, who, view, close }: { c: Contract; editable: boole
   return (
     <article className="paper" aria-label="Гэрээний текст">
       <header className="paper__head">
-        <span className="paper__co">{company?.name}</span>
+        <span className="paper__co">{company?.logo && <CompanyMark company={company} />}{company?.name}</span>
         <span className="paper__no tnum">№ {c.number ?? '________'}{c.regDate ? `, ${dateDots(parse(c.regDate))}` : ''}</span>
         <h2 className="paper__name">{c.title}</h2>
         <p className="paper__kind">{CONTRACT_KIND[c.kind]}. Талууд: {company?.name}, {c.party}</p>

@@ -81,11 +81,21 @@ async function up(url) {
       }),
       /** Asks the server now, instead of waiting for the next round */
       sync: async () => { await p.evaluate(() => document.dispatchEvent(new Event('visibilitychange', { bubbles: true }))); await wait(900); },
-      signIn: async (login, pass, welcome) => {
+      /** With the password; let in, past what is offered on the way, as someone in a hurry would */
+      signIn: async (login, pass) => {
+        const answer = p.waitForResponse(r => r.url().endsWith('/api/login'), { timeout: 20000 });
         await p.locator('#login-name').fill(login); await p.locator('#login-pass').fill(pass); await p.getByRole('button', { name: 'Нэвтрэх', exact: true }).click();
-        if (welcome) { await p.waitForSelector('dialog.welcome[open] .welcome__name', { timeout: 20000 }).catch(() => {}); await wait(1200); }
-        else await wait(2500);
+        if ((await answer).ok()) await x.pass();
+        await wait(900);
       },
+      /** Past the two pages between a password or a link and the app: a PIN for this browser, a picture of their own */
+      pass: async () => {
+        await p.locator('h1', { hasText: 'PIN код үүсгэх' }).waitFor({ timeout: 20000 }); await p.getByRole('button', { name: 'Одоо биш' }).click(); await wait(400);
+        const later = p.getByRole('button', { name: 'Дараа нь' });
+        if (await later.count()) { await later.click(); await wait(400); }
+      },
+      /** The four figures, on the pad of the page */
+      pin: async figures => { for (const n of figures) await p.locator('.pin__key', { hasText: n }).click(); await wait(1200); },
       skip: async () => { await p.locator('.welcome__skip').click(); await wait(900); },
       signOut: async () => { await p.locator('.side__me').click(); await wait(300); await p.getByRole('menuitem', { name: 'Гарах' }).click(); await wait(900); },
       stored: () => p.evaluate(() => JSON.stringify({ ...localStorage })),
@@ -127,7 +137,7 @@ async function up(url) {
   await a.skip();
   ok((await a.p.locator('#page-title').innerText()).includes('Саруул'), 'then Нүүр, signed in');
   let kept = await a.stored();
-  ok(!kept.includes('erp:data') && !kept.includes('Turshilt2026') && !kept.includes('Саруул') && !kept.includes(PHONE.saruul) && kept.includes('erp:prefs'), 'this browser keeps none of the data, only its own look and the ХХК that is open');
+  ok(!kept.includes('erp:data') && !kept.includes('Turshilt2026') && !kept.includes('Саруул') && !kept.includes(PHONE.saruul) && kept.includes('erp:prefs'), 'this browser keeps none of the data, only its own look');
   const cookies = await a.ctx.cookies();
   ok(cookies.length === 1 && cookies[0].name === 'erp_sid' && cookies[0].httpOnly && cookies[0].sameSite === 'Strict', 'signed in by one cookie that scripts cannot read');
   let rows = await a.rows();
@@ -152,19 +162,34 @@ async function up(url) {
   await b.p.locator('#jn-password').fill('Turshilt'); await b.p.getByRole('button', { name: 'Нэвтрэх', exact: true }).click(); await b.wait(400);
   ok((await b.p.locator('.mform__errors li').allInnerTexts()).join('|') === 'Нууц үг 8-аас доошгүй тэмдэгттэй, үсэг, тоо хоёулаа орсон байх ёстой.', 'a weak password: said so');
   await b.p.locator('#jn-password').fill('Turshilt2026'); await b.p.locator('#jn-again').fill('Turshilt2026'); await b.p.getByRole('button', { name: 'Нэвтрэх', exact: true }).click();
+  // On the way in: a PIN for this browser, and a picture of their own (docs/decisions.md, 2026-12-25)
+  const title = () => b.p.locator('h1').innerText().catch(() => '');
+  await b.p.locator('.pin').waitFor({ timeout: 20000 }).catch(() => {});
+  ok(await title() === 'PIN код үүсгэх', 'their own password made, they are offered a PIN for this browser');
+  await b.pin('1234');
+  ok((await b.p.locator('#pin-error').innerText().catch(() => '')).startsWith('Амархан таагдах код байна.') && await title() === 'PIN код үүсгэх', 'one anybody would guess is refused');
+  await b.pin('7305'); const twice = await title(); await b.pin('7306');
+  ok(twice === 'PIN кодоо давтах' && (await b.p.locator('#pin-error').innerText().catch(() => '')).startsWith('PIN код таарахгүй байна.') && await title() === 'PIN код үүсгэх', 'typed twice, not the same: it starts over');
+  await b.pin('7305'); await b.pin('7305');
+  ok(await title() === 'Профайл зураг', 'the same twice: kept, and they are offered a picture of their own');
+  await b.p.locator('.login input[type=file]').setInputFiles({ name: 'zurag.png', mimeType: 'image/png', buffer: await picture(b.p) });
+  const pictured = await b.p.locator('.login__face .av--photo img').waitFor({ timeout: 10000 }).then(() => true, () => false);
+  await b.p.getByRole('button', { name: 'Үргэлжлүүлэх' }).click();
+  ok(pictured, 'which shows as soon as it is chosen');
   await b.p.waitForSelector('dialog.welcome[open] .welcome__name', { timeout: 20000 }).catch(() => {}); await b.wait(1200);
-  ok((await b.p.locator('dialog.welcome .welcome__name').innerText().catch(() => '')).includes('Номин') && !/^#j(oin)?-/.test(await b.p.evaluate(() => location.hash)), 'their own password made, the new person is in and welcomed, and the link has left the address');
+  ok((await b.p.locator('dialog.welcome .welcome__name').innerText().catch(() => '')).includes('Номин') && !/^#j(oin)?-/.test(await b.p.evaluate(() => location.hash)), 'then the new person is in and welcomed, and the link has left the address');
   await b.skip();
   ok((await b.p.locator('.sbar, .side').first().innerText()).includes('Туршилт'), 'into the same ХХК');
   const theirs = await b.rows();
   await b.go('team');
   ok(Object.keys(theirs.people).length === 1 && !Object.values(theirs.people).some(p => p.account?.sysadmin) && !(await b.main()).includes('Саруул'), 'the system admin is not among the people they are sent, nor in their Баг');
-  // A photo of their own (Тохиргоо → Дүрс, docs/decisions.md, 2026-12-13): made small in their browser, kept on the
-  // server, and seen by whoever sees them
+  // Another photo (Тохиргоо → Профайл, docs/decisions.md, 2026-12-13): made small in their browser, kept on the server,
+  // and seen by whoever sees them
+  const firstPhoto = (await b.rows()).people[nominId]?.avatar;
   await b.go('preferences');
   await b.p.locator('#set-profile input[type=file]').setInputFiles({ name: 'zurag.png', mimeType: 'image/png', buffer: await picture(b.p) }); await b.wait(1500);
   const photo = (await b.rows()).people[nominId]?.avatar ?? '';
-  ok(/^photo:k[a-z0-9]{12}$/.test(photo) && await b.p.locator('.me-card .av--photo img').count() === 1, 'a person puts in a photo of their own: it shows, and their record names its file');
+  ok(/^photo:k[a-z0-9]{12}$/.test(photo) && /^photo:k/.test(firstPhoto) && photo !== firstPhoto && await b.p.locator('.me-card .av--photo img').count() === 1, 'a person changes their photo in Тохиргоо: it shows, and their record names its file');
   await a.go('home'); await a.sync(); await a.go('admin'); await a.wait(1500);
   const side = await a.p.locator('.adm-table tbody tr', { hasText: PHONE.nomin }).locator('.av--photo img').evaluate(img => img.complete ? img.naturalWidth : 0).catch(() => 0);
   ok(side === 256, `the admin\'s browser shows it from the server, a 256 px square (${side})`);
@@ -197,12 +222,13 @@ async function up(url) {
 
 
   // ---- Work reaches the others
-  /** A new task; given also to `to` (a name in the picker) */
-  const addTask = async (x, title, to) => {
+  /** A new task; given also to `to` (a name in the picker), in the ХХК `of` when there are several */
+  const addTask = async (x, title, to, of) => {
     await x.p.locator('.tbtn[aria-label="Үүсгэх"]').click(); await x.wait(300);
     await x.p.getByRole('menuitem', { name: 'Шинэ ажил' }).click(); await x.wait(500);
     await x.p.locator('#nt-title').fill(title);
     if (to) await x.p.locator('dialog[open] .people-pick label', { hasText: to }).click();
+    if (of) await x.p.locator('#nt-company').selectOption(of);
     await x.p.getByRole('button', { name: 'Нэмэх', exact: true }).click(); await x.wait(1200);
   };
   // Ажил is one's own (docs/decisions.md, 2026-11-16): a task kept for oneself reaches nobody; one given to someone reaches them
@@ -277,12 +303,20 @@ async function up(url) {
   rows = await a.rows();
   const originalRights = rows.people[nominId].account.access[co];
   ok(rows.people[nominId].companies.includes(co2) && rows.people[nominId].account.access[co2].docs === 'none' && !rows.people[nominId].account.access[co2].admin, 'a keyboard selection adds the second company, starting as staff');
-  ok(await a.p.locator('#adm-rights-company').inputValue() === co2 && (await a.p.locator('#adr-t').innerText()).includes('Хоёрдугаар'), 'the rights editor selects the new company without changing the company being worked in');
-  await a.p.locator('.adm-preset', { hasText: 'Бичиг хэрэг' }).filter({ has: a.p.locator('input[type=radio]') }).click(); await a.wait(1500);
+  const pickRight = async name => { await a.p.locator('.adm-presets .adm-preset', { hasText: name }).click(); await a.wait(1500); };
+  ok(await a.p.locator('#adm-rights-company').inputValue() === '' && (await a.p.locator('#adm-rights-company option').first().innerText()) === 'Бүх компани (2)' && await a.p.locator('.adm-presets .is-on', { hasText: 'Ажилтан' }).count() === 1, 'the rights shown are those of all their companies together');
+  await pickRight('Хүний нөөц');
+  rows = await a.rows();
+  ok([co, co2].every(c => rows.people[nominId].account.access[c].hrEdit && rows.people[nominId].account.access[c].hr === 'all'), 'one press gives a right in every one of them');
+  await a.p.getByRole('button', { name: 'Буцаах', exact: true }).click(); await a.wait(1500);
+  rows = await a.rows();
+  ok([co, co2].every(c => !rows.people[nominId].account.access[c].hrEdit && rows.people[nominId].account.access[c].hr === 'none'), 'and Буцаах takes it back in every one');
+  await a.p.locator('#adm-rights-company').selectOption(co2);
+  await pickRight('Бичиг хэрэг');
   rows = await a.rows();
   ok(rows.people[nominId].account.access[co2].docsEdit && JSON.stringify(rows.people[nominId].account.access[co]) === JSON.stringify(originalRights), 'rights in the new company are saved without changing rights in the first');
-  await a.p.locator('#adm-rights-company').selectOption(co);
-  ok((await a.p.locator('#adr-t').innerText()).includes('Туршилт'), 'the rights editor can return to the first company');
+  await a.p.locator('#adm-rights-company').selectOption('');
+  ok((await a.p.locator('.adm-custom').innerText()) === 'Одоо компани бүрт өөр эрхтэй.' && await a.p.locator('.adm-each').count() === 0, 'all of them together: said to differ, with nothing half true to change');
   if (process.env.ERP_SCREENSHOTS) {
     const out = path.resolve(process.env.ERP_SCREENSHOTS); mkdirSync(out, { recursive: true });
     for (const [width, mode] of [[1280, 'light'], [390, 'light'], [390, 'dark'], [1280, 'dark'], [320, 'dark']]) {
@@ -297,13 +331,28 @@ async function up(url) {
     }
     await a.p.setViewportSize({ width: 1440, height: 900 }); await a.p.locator('.tbtn--theme').click();
   }
-  await b.sync(); await b.p.locator('button.brand').click(); await b.p.getByRole('menuitemradio', { name: 'Хоёрдугаар ХХК' }).click(); await b.wait(600);
-  ok((await b.p.locator('.brand__name').innerText()).includes('Хоёрдугаар'), 'the same signed-in person switches to the second company');
+  // Everything of all their ХХК in one place, with nothing to switch (the owner's wish, docs/decisions.md, 2026-12-25)
+  await addTask(a, 'Уурхайн тайлан авах', 'Номин', co2);
+  await b.sync(); await b.go('tasks');
+  const menuHead = await b.p.locator('.brand').innerText();
+  ok(menuHead.includes('Туршилт ХХК') && menuHead.includes('болон 1 компани') && await b.p.locator('button.brand').count() === 0, 'the same signed-in person works in both at once: the menu names their main company and says how many more, with nothing to press');
+  const work = await b.main();
+  ok(work.includes('Гэрээний төсөл бэлтгэх') && work.includes('Уурхайн тайлан авах') && await b.p.locator('.cotag', { hasText: 'Хоёрдугаар' }).count() > 0, 'their Ажил has the tasks of both, each saying whose it is');
+  await b.go('docs');
+  ok((await b.main()).includes('Туршилт ХХК') && (await b.main()).includes('Хоёрдугаар ХХК'), 'and their Бичиг хэрэг the folders of both');
+  // A ХХК's logo: put in by its admin, in place of its letters everywhere, for everyone in it
+  await a.go('admin'); await a.p.locator('.adm-cos li', { hasText: 'Туршилт ХХК' }).getByRole('button').click(); await a.wait(600);
+  await a.p.locator('dialog[open] input[type=file]').setInputFiles({ name: 'logo.png', mimeType: 'image/png', buffer: await picture(a.p) });
+  await a.p.locator('dialog[open] .brand__mark--logo img').waitFor({ timeout: 10000 }).catch(() => {});
+  await a.p.getByRole('button', { name: 'Хадгалах', exact: true }).click(); await a.wait(2500); await b.sync(); await b.wait(1500);
+  const logo = await b.p.locator('.brand .brand__mark--logo img').evaluate(img => (img.complete ? img.naturalWidth / img.naturalHeight : 0)).catch(() => 0);
+  ok(/^k[a-z0-9]{12}$/.test((await a.rows()).companies[co].logo ?? '') && logo > .6 && logo < .7, `a ХХК's logo put in by its admin shows whole at the head of the others' menu (${logo.toFixed(2)})`);
+  await a.go(`admin-${nominId}`);
   await a.p.reload({ waitUntil: 'networkidle' }); await a.wait(900);
   ok(await coBox.isChecked(), 'the company membership survives a reload');
   await coBox.uncheck(); await a.wait(1500); await b.sync();
   rows = await b.rows();
-  ok(Object.keys(rows.companies).join() === co && !rows.people[nominId].account.access[co2] && (await b.p.locator('.brand__name').innerText()).includes('Туршилт'), 'removing the second company drops its rights and returns its signed-in user to their remaining company');
+  ok(Object.keys(rows.companies).join() === co && !rows.people[nominId].account.access[co2] && !(await b.p.locator('.brand').innerText()).includes('болон') && !Object.values(rows.tasks).some(t => t.title === 'Уурхайн тайлан авах'), 'removing the second company drops its rights and its work from its signed-in user, who stays in the other');
   await a.p.getByRole('button', { name: 'Буцаах', exact: true }).click(); await a.wait(1500);
   rows = await a.rows();
   ok(rows.people[nominId].companies.includes(co2) && rows.people[nominId].account.access[co2].docsEdit, 'Undo restores the membership and its previous rights');
@@ -316,9 +365,10 @@ async function up(url) {
     { c: 'employees', id: 'e3', ops: [[[], { ...emp('e3', undefined, 'Ганаа', 'УБ91030313'), company: co2, dept: 'd2', position: 'o2', phone: '88110077' }]], pos: 3 },
   ]);
   await a.sync(); await a.go('admin'); await a.p.getByRole('button', { name: 'Нэвтрэх эрх өгөх' }).first().click(); await a.wait(600);
-  ok(second.refused.length === 0 && (await a.p.locator('#inv-company option').allInnerTexts()).length === 2 && await a.p.locator('#inv-company').inputValue() === co, 'with two ХХК the form offers both as the main one, the open one chosen');
-  await a.p.locator('#inv-company').selectOption(co2); await a.wait(200);
+  ok(second.refused.length === 0 && (await a.p.locator('#inv-company option').allInnerTexts()).length === 2 && await a.p.locator('#inv-company').inputValue() === co, 'with two ХХК the form offers both as the main one, the giver\'s own chosen');
+  ok((await a.p.locator('#inv-who optgroup').evaluateAll(g => g.map(x => x.label))).join() === 'Хоёрдугаар ХХК', 'the employees of every ХХК without access are in one list, under the ХХК');
   await a.p.locator('#inv-who').selectOption('e3');
+  ok(await a.p.locator('#inv-company').inputValue() === co2, 'one chosen, their own ХХК is the main one');
   await a.p.locator('dialog[open] .adm-company-list label', { hasText: 'Туршилт ХХК' }).click();
   ok(await a.p.locator('#inv-phone').inputValue() === '88110077' && await a.p.locator('#inv-given').count() === 0, 'the employee chosen, only their phone number is left, already there');
   await a.p.getByRole('button', { name: 'Эрх өгөх', exact: true }).click();
@@ -326,18 +376,16 @@ async function up(url) {
   const ganaaLink = await a.p.locator('#sl-url').inputValue();
   rows = await a.rows();
   const ganaa = Object.values(rows.people).find(x => x?.given === 'Ганаа');
-  ok(ganaa?.companies.join() === `${co2},${co}` && Object.keys(ganaa.account.access).sort().join() === [co, co2].sort().join() && rows.employees.e3.user === ganaa.id && (await a.p.locator('.brand__name').innerText()).includes('Хоёрдугаар'), 'the server gives them both, the main one first, and links the employee record; the app moves there with their link open');
-  ok((await a.p.locator('.island__msg').first().innerText().catch(() => '')).includes('Компани солигдлоо: Хоёрдугаар ХХК.'), 'and says the ХХК changed');
+  ok(ganaa?.companies.join() === `${co2},${co}` && Object.keys(ganaa.account.access).sort().join() === [co, co2].sort().join() && rows.employees.e3.user === ganaa.id && await a.p.locator('.adm-table tbody tr', { hasText: 'Ганаа' }).count() === 1, 'the server gives them both, the main one first, and links the employee record; they are in the list, with their link open');
   await a.p.keyboard.press('Escape'); await a.wait(500);
   const both = await open('both');
   await both.p.goto(ganaaLink, { waitUntil: 'networkidle' }); await both.wait(900);
-  await both.p.locator('#jn-password').fill('Turshilt2026'); await both.p.locator('#jn-again').fill('Turshilt2026'); await both.p.getByRole('button', { name: 'Нэвтрэх', exact: true }).click();
+  await both.p.locator('#jn-password').fill('Turshilt2026'); await both.p.locator('#jn-again').fill('Turshilt2026'); await both.p.getByRole('button', { name: 'Нэвтрэх', exact: true }).click(); await both.pass();
   await both.p.waitForSelector('dialog.welcome[open] .welcome__name', { timeout: 20000 }).catch(() => {}); await both.wait(1200); await both.skip();
-  ok((await both.p.locator('.brand__name').innerText()).includes('Хоёрдугаар') && Object.keys((await both.rows()).companies).length === 2, 'signed in the first time, they start in their main ХХК, with the other in the menu');
+  ok((await both.p.locator('.brand__name').innerText()).includes('Хоёрдугаар') && Object.keys((await both.rows()).companies).length === 2, 'signed in the first time, they are in both, the main one at the head of the menu');
   await both.go('team');
-  ok((await both.p.locator('.mcard', { hasText: 'Ганаа' }).innerText()).includes('Уурхай'), 'and Баг has their department');
+  ok((await both.p.locator('.mcard', { hasText: 'Ганаа' }).innerText()).includes('Уурхай') && (await both.main()).includes('Номин'), 'and Баг has their department, and the people of both');
   await both.ctx.close();
-  await a.p.locator('button.brand').click(); await a.p.getByRole('menuitemradio', { name: 'Туршилт ХХК' }).click(); await a.wait(600);
 
   // ---- A project's milestones (Үе шат): added, changed and taken away on its page, by anyone on the project
   await a.go('projects');
@@ -444,12 +492,25 @@ async function up(url) {
   const changed = await b.p.locator('.island', { hasText: 'Нууц үг солигдлоо' }).waitFor({ timeout: 20000 }).then(() => true, () => false);
   ok(changed && await b.p.locator('#pw-now-error').count() === 0, 'with the right one: changed');
   await b.signOut();
-  ok(await b.p.title() === 'Нэвтрэх', 'signed out: the sign-in page');
+  const face = await b.p.locator('.login__face .av--photo img').evaluate(img => (img.complete ? img.naturalWidth : 0)).catch(() => 0);
+  ok(await b.p.title() === 'Нэвтрэх' && await title() === 'Б.Номин' && await b.p.locator('.pin').count() === 1 && face === 256, `signed out in the browser of their PIN: the sign-in page asks for it, under their name and photo (${face})`);
   kept = await b.stored();
   ok(!kept.includes('Номин') && !kept.includes('Гэрээний төсөл') && (await b.rows()).status === 401, 'nothing of the data is left in the browser, and the server sends it none');
   await b.wait(500);
-  const left = await b.p.evaluate(async () => (await indexedDB.databases()).map(d => d.name));
-  ok(!left.includes('erp-cache'), 'nor a copy of any file');
+  const left = await b.p.evaluate(async () => {
+    if (!(await indexedDB.databases()).some(d => d.name === 'erp-cache')) return [];
+    const db = await new Promise((ok, no) => { const r = indexedDB.open('erp-cache'); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+    const ids = db.objectStoreNames.contains('files') ? await new Promise(ok => { const r = db.transaction('files').objectStore('files').getAllKeys(); r.onsuccess = () => ok(r.result); r.onerror = () => ok(['?']); }) : [];
+    db.close();
+    return ids;
+  });
+  ok(left.every(id => `photo:${id.split('?')[0]}` === photo), 'nor a copy of any file but the photo on this page');
+  ok(await b.p.evaluate(async ids => (await Promise.all(ids.map(async id => (await fetch(`/api/files/${id}`)).status))).join(), [photo.slice(6), doc.file.id]) === '200,401', 'which is the one file the server gives them now');
+  await b.pin('1357');
+  ok((await b.p.locator('#pin-error').innerText().catch(() => '')) === 'PIN код буруу байна. 4 оролдлого үлдлээ.', 'a wrong PIN: said, with the tries that are left');
+  await b.pin('7305');
+  ok(await b.p.locator('#page-title').count() === 1 && await b.p.locator('dialog.welcome[open]').count() === 0, 'the right one signs in at once');
+  await b.signOut(); await b.p.getByRole('button', { name: 'Нууц үгээр нэвтрэх' }).click(); await b.wait(300);
   await b.signIn(PHONE.nomin, 'Turshilt2026');
   ok((await b.p.locator('.login__error').innerText()).includes('буруу байна'), 'the old password no longer signs in');
   await b.signIn(PHONE.nomin, 'Shine2027x');
@@ -459,13 +520,31 @@ async function up(url) {
   await a.go(`admin-${staffId}`); await a.wait(300);
   await a.p.getByRole('button', { name: 'Идэвхгүй болгох' }).click(); await a.wait(1500);
   await b.sync();
-  const stopped = await b.p.locator('.login__ended').waitFor({ timeout: 45000 }).then(() => true, () => false);
-  ok(stopped && await b.p.title() === 'Нэвтрэх' && (await b.p.locator('.login__ended').innerText()).includes('Та системээс гарсан байна.'), 'made inactive, the person is signed out at their next round, and the sign-in page says their sign-in ended');
+  const stopped = await b.p.locator('.pin').waitFor({ timeout: 45000 }).then(() => true, () => false);
+  ok(stopped && await b.p.title() === 'Нэвтрэх' && await title() === 'Б.Номин', 'made inactive, the person is signed out at their next round, to the page that asks for their PIN');
+  await b.pin('7305');
+  ok((await b.p.locator('.login__error').innerText().catch(() => '')).includes('Таны бүртгэл идэвхгүй байна.'), 'which does not let them in, and says why');
   await b.signIn(PHONE.nomin, 'Shine2027x');
-  ok((await b.p.locator('.login__error').innerText()).includes('Таны бүртгэл идэвхгүй байна.'), 'and cannot sign in');
+  ok((await b.p.locator('.login__error').innerText()).includes('Таны бүртгэл идэвхгүй байна.'), 'nor does their password');
   await a.p.getByRole('button', { name: 'Идэвхжүүлэх' }).click(); await a.wait(1500);
+  await b.p.reload({ waitUntil: 'networkidle' }); await b.wait(600); await b.pin('7305');
+  ok(await b.p.locator('#page-title').count() === 1, 'let in again, their PIN signs them in');
+  // Five wrong ones, and it is forgotten: only the password signs in from then on
+  await b.signOut();
+  for (const wrong of ['1357', '2468', '1470', '2580', '3691']) await b.pin(wrong);
+  ok((await b.p.locator('.login__error').innerText().catch(() => '')) === 'PIN код хүчингүй болсон байна. Нууц үгээрээ нэвтэрнэ үү.' && await b.p.getByRole('button', { name: 'PIN кодоор нэвтрэх' }).count() === 0, 'five wrong ones: it is no longer taken, and the password is asked for');
   await b.signIn(PHONE.nomin, 'Shine2027x');
-  ok(await b.p.locator('#page-title').count() === 1 && await b.p.locator('.login__ended').count() === 0, 'let in again, they sign in');
+  // Тохиргоо → PIN код: made there too, with the password, and taken off
+  await b.go('preferences');
+  await b.p.getByRole('button', { name: 'PIN код үүсгэх' }).click(); await b.wait(300);
+  await b.p.locator('#pin-now').fill('Shine2027x'); await b.p.locator('#pin-next').fill('4826'); await b.p.locator('#pin-again').fill('4826');
+  await b.p.locator('.set-pass').getByRole('button', { name: 'Хадгалах' }).click(); await b.wait(1500);
+  const made = await b.p.getByRole('button', { name: 'PIN код солих' }).count() === 1;
+  await b.signOut(); await b.pin('4826');
+  ok(made && await b.p.locator('#page-title').count() === 1, 'a new one is made in Тохиргоо with the password, and signs in');
+  await b.go('preferences'); await b.p.getByRole('button', { name: 'PIN код хасах' }).click(); await b.wait(1200); await b.signOut();
+  ok(await b.p.locator('#login-name').count() === 1 && await b.p.getByRole('button', { name: 'PIN кодоор нэвтрэх' }).count() === 0, 'taken off there: this browser asks for the password again');
+  await b.signIn(PHONE.nomin, 'Shine2027x');
 
   // ---- A sign-in that ended on the server
   await a.ctx.clearCookies();
@@ -485,11 +564,9 @@ async function up(url) {
   await e.p.getByRole('button', { name: 'Болих' }).first().click(); await e.wait(600);
   await e.p.goto(reset, { waitUntil: 'networkidle' }); await e.wait(900);
   await e.p.locator('#jn-password').fill('Shine2027y'); await e.p.locator('#jn-again').fill('Shine2027y');
-  await e.p.getByRole('button', { name: 'Нэвтрэх', exact: true }).click(); await e.wait(3000 * SLOW);
+  await e.p.getByRole('button', { name: 'Нэвтрэх', exact: true }).click(); await e.pass(); await e.wait(1500);
   const shared = await e.rows();
-  await e.p.locator('button.brand').click(); await e.wait(500);
-  const menu = await e.p.locator('[role=menu]').innerText().catch(() => '');
-  ok(Object.keys(shared.companies ?? {}).length === 1 && !menu.includes('Хоёрдугаар') && await e.p.locator('.island', { hasText: 'эрх алга' }).count() === 0 && (await e.p.locator('.side__me').innerText()).includes('Номин'), 'opened in the admin\'s browser, the link signs the admin out and the person in, with only their own data and nothing sent in their name');
+  ok(Object.keys(shared.companies ?? {}).length === 1 && !(await e.p.locator('.brand').innerText()).includes('болон') && await e.p.locator('.island', { hasText: 'эрх алга' }).count() === 0 && (await e.p.locator('.side__me').innerText()).includes('Номин'), 'opened in the admin\'s browser, the link signs the admin out and the person in, with only their own data and nothing sent in their name');
   await e.ctx.close();
 
   // ---- The server out of reach when the page opens

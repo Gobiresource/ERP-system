@@ -3,6 +3,7 @@ import { ArrowUpRight, AtSign, BadgeCheck, CalendarClock, CircleCheck, ListCheck
 import '../styles/screens/home.css'
 import type { NoteKind, Task } from '../lib/types'
 import { scoped, useApp } from '../lib/store'
+import { coName } from '../lib/company'
 import { focus, focusLeft, open, useUi } from '../lib/ui'
 import { go } from '../lib/router'
 import { Flip, checkPop, gsap, reduced, usePageEnter } from '../lib/motion'
@@ -12,6 +13,7 @@ import { PageHead } from '../ui/PageHead'
 import { Seg } from '../ui/Seg'
 import { AvatarStack, Avatar, Prio, ProjectChip, ProjectGlyph, PRESENCE, PSTATUS, eventHue } from '../ui/bits'
 import { Bars } from '../ui/charts'
+import { CompanyTag } from '../ui/Company'
 import { moveTask } from './tasks/TaskCard'
 
 const FOCUS_GOAL = 120 // minutes a day
@@ -135,7 +137,7 @@ function UpNext() {
               {parse(next.start) <= now ? <><span className="next__live" aria-hidden="true" /><b>Яг одоо</b></> : next.start.startsWith(today()) ? <b>{until(parse(next.start))}</b> : <b>{dueLabel(next.start.slice(0, 10))}</b>}
             </span>
             <span className="next__title">{next.title}</span>
-            <span className="next__meta tnum">{hm(parse(next.start))}–{hm(eventEnd(next))}{next.where ? `, ${next.where}` : ''}</span>
+            <span className="next__meta tnum">{[`${hm(parse(next.start))}–${hm(eventEnd(next))}`, next.where, coName(s, next.company)].filter(Boolean).join(', ')}</span>
             <span className="next__foot">
               <AvatarStack people={next.attendees.map(id => sc.person(id)).filter(x => x !== undefined)} max={4} size="sm" />
               <span className="btn btn--accent btn--sm" aria-hidden="true">Дэлгэрэнгүй харах</span>
@@ -176,8 +178,9 @@ function FocusCard() {
   const left = running ? focusLeft(f) : total
   const r = 52
   const c = 2 * Math.PI * r
-  const today_ = focusToday(scoped(s).focusLog)
-  const open_ = s.tasks.filter(t => t.company === s.company && t.assignees.includes(s.me) && t.status !== 'done')
+  const sc = scoped(s)
+  const today_ = focusToday(sc.focusLog)
+  const open_ = sc.tasks.filter(t => t.assignees.includes(s.me) && t.status !== 'done')
   const current = f.task ? s.tasks.find(t => t.id === f.task) : undefined
 
   return (
@@ -277,6 +280,7 @@ function MyTasks() {
                   <span className="mytask__title">{x.title}</span>
                   <span className="mytask__meta">
                     <ProjectChip project={p} />
+                    <CompanyTag id={x.company} />
                     <span className={lateDays > 0 ? 'is-late' : undefined}>{lateDays > 0 ? `${lateDays} хоног хоцорсон` : dueLabel(x.due)}</span>
                   </span>
                 </button>
@@ -337,7 +341,7 @@ function HomeProjects() {
               <li key={p.id}>
                 <button type="button" className={`hproject hue--${p.hue}`} onClick={() => go('projects', p.id)}>
                   <ProjectGlyph project={p} size="md" />
-                  <span className="hproject__name"><b>{p.name}</b><small>{PSTATUS[p.status]}, дуусах {monthDayDots(parse(p.due))}</small></span>
+                  <span className="hproject__name"><b>{p.name}</b><small>{[PSTATUS[p.status], `дуусах ${monthDayDots(parse(p.due))}`, coName(s, p.company)].filter(Boolean).join(', ')}</small></span>
                   <span className="hproject__bar" aria-hidden="true"><i style={{ transform: `scaleX(${prog.pct / 100})` }} /></span>
                   <span className="hproject__pct tnum">{prog.pct}%</span>
                   <AvatarStack people={p.members.map(id => sc.person(id)).filter(x => x !== undefined)} max={3} size="xs" />

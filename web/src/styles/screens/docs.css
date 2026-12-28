@@ -68,6 +68,7 @@
 .rkinds { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
 .rpage__hint { margin-top: 12px; font-size: 13px; color: var(--text-2); }
 .rrow__text { display: grid; min-width: 0; }
+.rrow__who { display: flex; flex-wrap: wrap; align-items: center; column-gap: 10px; min-width: 0; }
 .rrow__text b, .rrow__text small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rrow__text b { font-size: 15px; font-weight: 600; }
 .rrow__text small { font-size: 13px; color: var(--text-2); }
@@ -286,13 +287,7 @@ fieldset.field { margin: 0; padding: 0; border: 0; }
   box-shadow: 0 4px 10px rgb(0 0 0 / .15); pointer-events: none;
 }
 .fchip .ico { width: 13px; height: 13px; }
-/* The company I am working in */
-.fcur {
-  position: absolute; top: 6%; right: 6%; display: inline-flex; align-items: center; gap: 4px; padding: 2px 9px 2px 7px;
-  border: 1px solid rgb(255 255 255 / .4); border-radius: 999px; background: rgb(255 255 255 / .25); color: #fff;
-  font: 650 12px/1.2 var(--font); box-shadow: 0 1px 2px rgb(0 0 0 / .06); backdrop-filter: blur(6px); pointer-events: none;
-}
-.fcur .ico { width: 13px; height: 13px; }
+.folder__logo { position: absolute; top: 6%; right: 6%; pointer-events: none; }
 .folder__open { position: absolute; inset: 0; z-index: 1; border-radius: 9.5% / 10.1%; }
 .folder__open:focus-visible { outline: 2.5px solid var(--accent-ink); outline-offset: 4px; }
 /* On the counts' line, as in the user's design, so a name may run the folder's full width above it */
@@ -329,15 +324,16 @@ fieldset.field { margin: 0; padding: 0; border: 0; }
 @media (width <= 360px) { .folders { grid-template-columns: minmax(0, 1fr); } }
 @media (prefers-reduced-motion: reduce) { .folder { --up: 0 !important; } }
 
-/* A company folder's categories (the kinds of document): links under the folders, a filter on the folder's page */
+/* The kinds of document: a filter under the folders and on a folder's page */
 .dkinds { display: flex; flex-wrap: wrap; gap: 8px; margin: -6px 0 var(--gap); }
-/* Under the folders, as in the user's design: the current company's folder and its categories */
+/* Under the folders, as in the user's design: every folder's documents by category, the chosen one's below */
 .dcats { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 28px; margin-top: calc(var(--gap) + 8px); }
 .dcats__who { display: flex; align-items: center; gap: 14px; min-width: 0; }
 .dcats__art { flex: none; width: 48px; }
 .dcats__name { font-size: 16px; font-weight: 600; line-height: 1.3; }
 .dcats__sub { font-size: 13px; color: var(--text-2); }
 .dcats__list { display: flex; flex-wrap: wrap; gap: 8px; }
+.dcats__docs { flex: 1 0 100%; min-width: 0; }
 .kchip {
   display: inline-flex; align-items: center; gap: 7px; height: 38px; padding: 0 14px 0 12px; border-radius: 999px;
   background: var(--glass-solid); box-shadow: inset 0 0 0 1px var(--sep); color: var(--text); font: 600 14px/1 var(--font);
@@ -381,7 +377,12 @@ fieldset.field { margin: 0; padding: 0; border: 0; }
 .dpaper__dl { position: absolute; right: 10px; bottom: 10px; color: var(--text-2); }
 
 /* A company folder's colour (not .swatch: that is Ноорог's paper colour, draft.css) */
+/* A ХХК's window: its logo, or its letters on its colour until it has one; then the colours */
+.logopick { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.logopick .brand__mark { --mark: 64px; border-radius: 18px; font-size: 24px; }
+.logopick .brand__mark--logo { --pad: 6px; }
 .swatches { display: flex; flex-wrap: wrap; gap: 12px; }
+legend:has(+ .swatches) { margin-bottom: 10px; padding: 0; }
 .fswatch { position: relative; width: 40px; height: 40px; border-radius: 50%; cursor: pointer; box-shadow: inset 0 0 0 1px rgb(0 0 0 / .08); }
 .fswatch input { position: absolute; opacity: 0; pointer-events: none; }
 .fswatch:has(input:checked) { box-shadow: 0 0 0 3px var(--glass-solid), 0 0 0 5.5px var(--text); }

@@ -37,12 +37,14 @@ export type PaperLine = string | { head: string }
 
 /**
  * An A4 document: the letterhead and title on the first page, then the text, onto as many pages as it needs, and the
- * signature lines at the end. `number` goes on the right of the date line.
+ * signature lines at the end. `logo` is the file of the ХХК's logo; `number` goes on the right of the date line.
  */
-export async function paperPdf(p: { company: string; title: string; lines: PaperLine[]; date: string; number?: string; signer?: string; signers?: string[] }) {
+export async function paperPdf(p: { company: string; logo?: string; title: string; lines: PaperLine[]; date: string; number?: string; signer?: string; signers?: string[] }) {
   // A letter from each of the font's files: without text only the Latin one loads, and Ө, Ү would be drawn in another font
   await document.fonts.load(`700 34px ${FONT}`, 'Aa АаӨөҮү ₮')
   await document.fonts.load(`400 28px ${FONT}`, 'Aa АаӨөҮү ₮')
+  // Without it (not come yet, gone) the letterhead is the name alone
+  const logo = p.logo ? await getFile(p.logo).then(b => b && createImageBitmap(b)).catch(() => undefined) : undefined
   const pages: HTMLCanvasElement[] = []
   let x!: CanvasRenderingContext2D
   let y = 0
@@ -64,12 +66,18 @@ export async function paperPdf(p: { company: string; title: string; lines: Paper
 
   // Letterhead, date and number, title
   newPage()
+  let left = M
+  if (logo) {
+    const k = Math.min(80 / logo.height, 220 / logo.width)
+    x.drawImage(logo, M, 166 - logo.height * k / 2, logo.width * k, logo.height * k)
+    left += logo.width * k + 24
+  }
   x.fillStyle = '#1d2b6e'
   x.font = `700 34px ${FONT}`
-  x.fillText(p.company, M, 160)
+  x.fillText(p.company, left, 160)
   x.fillStyle = '#5b5f6e'
   x.font = `400 22px ${FONT}`
-  x.fillText('Улаанбаатар хот', M, 198)
+  x.fillText('Улаанбаатар хот', left, 198)
   x.fillStyle = '#1d2b6e'
   x.fillRect(M, 224, W - 2 * M, 3)
   x.fillStyle = '#1b1d26'
@@ -142,13 +150,17 @@ const signer = (id: string) => {
   const p = scoped(getState()).person(id)
   return p ? `${p.role}   ________________   ${short(p)}` : undefined
 }
-const companyName = (id: string) => getState().companies.find(c => c.id === id)?.name ?? ''
+/** The letterhead's ХХК */
+const letterhead = (id: string) => {
+  const c = getState().companies.find(x => x.id === id)
+  return { company: c?.name ?? '', logo: c?.logo }
+}
 
 /** The document's file. A demo document is drawn the first time and kept, so it looks the same the next time. */
 export async function docBlob(d: Doc): Promise<Blob | undefined> {
   if (d.file) return getFile(d.file.id)
   if (!d.text) return undefined
-  const blob = await paperPdf({ company: companyName(d.company), title: d.name, lines: d.text, date: dateDots(new Date(d.added)), signer: signer(d.by) })
+  const blob = await paperPdf({ ...letterhead(d.company), title: d.name, lines: d.text, date: dateDots(new Date(d.added)), signer: signer(d.by) })
   const file = { id: `f${cid()}`, name: `${d.name}.pdf`, type: 'application/pdf', size: blob.size, pages: 1 }
   try {
     await putFile(file.id, blob)
@@ -160,10 +172,11 @@ export async function docBlob(d: Doc): Promise<Blob | undefined> {
 /** A contract's paper copy as it reads now (its PDF and its Word file): its number once registered, both sides to sign at the end */
 export function contractPaper(c: Contract) {
   const s = getState()
-  const company = companyName(c.company)
+  const paper = letterhead(c.company)
+  const { company } = paper
   const head = s.people.find(p => p.id === rolesOf(s, c.company).director)
   return {
-    company,
+    ...paper,
     title: c.title,
     date: dateDots(c.regDate ? parse(c.regDate) : new Date()),
     number: `№ ${c.number ?? '________'}`,
@@ -185,7 +198,7 @@ export function requestPdf(r: DocRequest) {
   const p = scoped(s).person(r.by)
   const e = s.employees.find(x => x.user === r.by && x.company === r.company)
   return paperPdf({
-    company: companyName(r.company),
+    ...letterhead(r.company),
     title: r.what,
     date: dateDots(new Date()),
     signer: signer(s.me),
@@ -219,7 +232,7 @@ export function reportPdf(r: MonthReport) {
       `Нийт ${total(r.scores)} оноо, ${r.band.name.toLowerCase()}. Урамшуулал ${r.band.bonus}%.`, ...(r.comment ? [`Санал, зөвлөмж: ${r.comment}`] : []))
   }
   return paperPdf({
-    company: companyName(r.company),
+    ...letterhead(r.company),
     title: `${monthTitle(parse(`${r.month}-01`))}ын тайлан`,
     date: dateDots(r.sent ? new Date(r.sent) : new Date()),
     lines,

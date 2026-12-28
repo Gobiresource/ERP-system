@@ -1,11 +1,12 @@
 // Add or edit an employee. A long form, so it is a page with sections and a bar at the bottom.
 // Checks follow our rules: empty fields on save, formats when leaving a field, and again on every change once wrong.
-import { useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import { ChevronLeft, Network } from 'lucide-react'
 import type { ContractKind, EmpStatus, Employee, Id } from '../../lib/types'
 import { actions, pickable, useApp } from '../../lib/store'
 import { go } from '../../lib/router'
-import { setActAs, toast } from '../../lib/ui'
+import { within } from '../../lib/company'
+import { toast } from '../../lib/ui'
 import { usePageEnter } from '../../lib/motion'
 import { CONTRACT, EMP_STATUS, EMP_STATUSES, ageOn, current, dots, nextCode, readRegNo } from '../../lib/hr'
 import { accessOf, hrView, phoneDigits, type HrView } from '../../lib/access'
@@ -45,13 +46,13 @@ export default function EmployeeForm({ id }: { id?: string }) {
   const summary = useRef<HTMLDivElement>(null)
   usePageEnter(ref)
   const editing = id ? hrView(s).employee(id) : undefined
-  // A new employee goes to any ХХК whose HR records the person keeps, picked here, not only the one open (the owner's
-  // wish, docs/decisions.md, 2026-12-13); one being edited stays in theirs
+  // A new employee goes to any ХХК whose HR records the person keeps, picked here (the owner's wish, docs/decisions.md,
+  // 2026-12-13); one being edited stays in theirs
   const choices = editing ? [] : s.companies.filter(c => accessOf(s, s.me, c.id).hrEdit)
   const ready = (c: Id) => s.positions.some(p => p.company === c)
-  const [co, setCo] = useState(() => ready(s.company) || !choices.some(c => ready(c.id)) ? s.company : choices.find(c => ready(c.id))!.id)
+  const [co, setCo] = useState(() => editing?.company ?? (choices.find(c => c.id === s.company && ready(c.id)) ?? choices.find(c => ready(c.id)) ?? choices[0])?.id ?? s.company)
   // Хүний нөөц of the chosen ХХК: its departments, positions, people and codes
-  const at = useMemo(() => (co === s.company ? s : { ...s, company: co }), [s, co])
+  const at = within(s, co)
   const hr = hrView(at)
   const company = s.companies.find(c => c.id === co)!
   /** Who signs in already and has no other record in the ХХК: this one can be theirs */
@@ -133,7 +134,7 @@ export default function EmployeeForm({ id }: { id?: string }) {
   const pick = (ev: { target: { value: string } }) => {
     const next = ev.target.value
     setCo(next)
-    setF(x => ({ ...x, user: usersAt(next).some(p => p.id === x.user) ? x.user : '', ...startIn(hrView(next === s.company ? s : { ...s, company: next }), s.companies.find(c => c.id === next)!.code) }))
+    setF(x => ({ ...x, user: usersAt(next).some(p => p.id === x.user) ? x.user : '', ...startIn(hrView(within(s, next)), s.companies.find(c => c.id === next)!.code) }))
     setErrors(({ 'ef-dept': _d, 'ef-position': _p, 'ef-code': _c, ...rest }) => rest)
   }
   /** Someone who signs in already: a new record starts with the name and e-mail of their account */
@@ -174,13 +175,7 @@ export default function EmployeeForm({ id }: { id?: string }) {
     } else {
       const emp = actions.addEmployee(data, co)
       if (!emp) return toast('Танд ажилтан нэмэх эрх алга.', { kind: 'warn' })
-      if (co === s.company) toast('Ажилтан нэмэгдлээ.')
-      else {
-        // Their page is in their ХХК: it opens there, as from the ХХК switcher
-        setActAs(null)
-        actions.switchCompany(co)
-        toast(`Ажилтан нэмэгдлээ. Компани солигдлоо: ${company.name}.`)
-      }
+      toast('Ажилтан нэмэгдлээ.')
       go('hr', emp.id)
     }
   }

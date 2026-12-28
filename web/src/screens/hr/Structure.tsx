@@ -1,26 +1,29 @@
 // Structure and headcount: departments, their positions, how many places each has and how many are taken
 import { useRef } from 'react'
 import { Ellipsis, Network, Pencil, Plus, Trash2 } from 'lucide-react'
-import type { Department } from '../../lib/types'
+import type { Company, Department } from '../../lib/types'
 import { actions, useApp } from '../../lib/store'
 import { open, toast } from '../../lib/ui'
 import { usePageEnter } from '../../lib/motion'
 import { current } from '../../lib/hr'
-import { hrView } from '../../lib/access'
+import { accessOf, hrView } from '../../lib/access'
+import { companiesOf } from '../../lib/company'
 import { short } from '../../lib/format'
 import { PageHead } from '../../ui/PageHead'
 import { Menu, MenuItem, usePopover } from '../../ui/Popover'
 import { Empty } from '../../ui/bits'
 import { Ring } from '../../ui/charts'
-import { HrNav } from '../Hr'
+import { CompanyMark, CompanyPick } from '../../ui/Company'
+import { HrNav, useHr } from '../Hr'
 
 export default function Structure() {
-  const hr = hrView(useApp())
+  const { s, hr, co, setCo, among } = useHr(true)
+  const mine = companiesOf(s)
   const ref = useRef<HTMLDivElement>(null)
   usePageEnter(ref)
   const quota = hr.positions.reduce((n, p) => n + p.quota, 0)
   const filled = hr.positions.reduce((n, p) => n + Math.min(p.quota, hr.filled.get(p.id) ?? 0), 0)
-  const add = hr.access.hrEdit && <button type="button" className="btn btn--accent" onClick={() => open({ kind: 'dept' })}><Plus className="ico" />Хэлтэс нэмэх</button>
+  const add = hr.access.hrEdit && <button type="button" className="btn btn--accent" onClick={() => open({ kind: 'dept', company: co || undefined })}><Plus className="ico" />Хэлтэс нэмэх</button>
 
   return (
     <div ref={ref}>
@@ -34,7 +37,7 @@ export default function Structure() {
           { label: 'Сул', value: quota - filled },
           { label: 'Бүрдэлт', value: quota ? Math.round((100 * filled) / quota) : 0, unit: '%' },
         ]}
-        actions={add}
+        actions={<><CompanyPick value={co} onChange={setCo} among={among} />{add}</>}
       />
       {hr.departments.length === 0 ? (
         <section className="card glass" data-enter>
@@ -42,6 +45,8 @@ export default function Structure() {
             {add}
           </Empty>
         </section>
+      ) : mine.length > 1 ? (
+        mine.map(c => <CompanyDepts key={c.id} c={c} list={hr.departments.filter(d => d.company === c.id)} />)
       ) : (
         <div className="dgrid">
           {hr.departments.map(d => <DeptCard key={d.id} d={d} />)}
@@ -51,8 +56,23 @@ export default function Structure() {
   )
 }
 
+/** One ХХК's departments under its name, when several are shown */
+function CompanyDepts({ c, list }: { c: Company; list: Department[] }) {
+  return (
+    <section className="dco" aria-labelledby={`dco-${c.id}`} data-enter>
+      <div className="dco__head">
+        <CompanyMark company={c} />
+        <h2 className="card__title" id={`dco-${c.id}`}>{c.name}</h2>
+        <span className="muted">{list.length ? `${list.length} хэлтэс` : 'Хэлтэс алга'}</span>
+      </div>
+      {list.length > 0 && <div className="dgrid">{list.map(d => <DeptCard key={d.id} d={d} />)}</div>}
+    </section>
+  )
+}
+
 function DeptCard({ d }: { d: Department }) {
-  const hr = hrView(useApp())
+  const s = useApp()
+  const hr = hrView(s)
   const pop = usePopover()
   const list = hr.positions.filter(p => p.dept === d.id)
   const q = list.reduce((n, p) => n + p.quota, 0)
@@ -60,7 +80,7 @@ function DeptCard({ d }: { d: Department }) {
   // Those who left count too: their records still name the department
   const people = hr.all.filter(e => e.dept === d.id || list.some(p => p.id === e.position))
   const head = hr.employees.find(e => e.id === d.head && current(e))
-  const edit = hr.access.hrEdit
+  const edit = accessOf(s, s.me, d.company).hrEdit
   const remove = () => {
     pop.close()
     toast(`${d.name} хэлтэс устгагдлаа.`, { undo: actions.removeDept(d.id) })

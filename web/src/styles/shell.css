@@ -13,22 +13,27 @@
 }
 .brand {
   display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 2px 8px 2px 4px;
-  border-radius: 16px; text-align: left; transition: background .2s;
+  text-align: left;
 }
-.brand:hover { background: var(--fill-hover); }
 .brand__mark {
-  display: grid; place-items: center; flex: none; width: 38px; height: 38px; border-radius: 12px;
+  display: grid; place-items: center; flex: none; width: var(--mark, 38px); height: var(--mark, 38px); border-radius: 12px;
   color: #fff; font: 700 15px/1 var(--font); letter-spacing: .01em;
   background: linear-gradient(145deg, color-mix(in srgb, var(--hue) 74%, #000), color-mix(in srgb, var(--hue) 60%, #000));
   box-shadow: inset 0 1px 0 rgb(255 255 255 / .45), 0 6px 14px -6px var(--hue);
 }
+/* A logo is shown whole, on white in both modes: many are dark on a clear ground. A wide one takes up to twice the width. */
+.brand__mark--logo {
+  --pad: 3px; width: auto; min-width: var(--mark, 38px); max-width: calc(var(--mark, 38px) * 2); padding: var(--pad); background: #fff; box-shadow: 0 0 0 1px var(--sep);
+}
+.brand__mark--logo img { display: block; height: calc(var(--mark, 38px) - 2 * var(--pad)); max-width: 100%; border-radius: 3px; object-fit: contain; }
+/* In a menu the names under each other matter more */
+.menu__item .brand__mark--logo { max-width: var(--mark, 38px); }
 .brand__text { display: grid; flex: 1; min-width: 0; }
 .brand__name {
   font: 700 16px/1.2 var(--font); letter-spacing: -.01em;
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
 }
 .brand__hint { font-size: 12.5px; color: var(--text-2); }
-.brand > .ico { color: var(--text-2); }
 
 .nav__track { position: relative; display: flex; flex-direction: column; gap: 2px; }
 .nav__lens { position: absolute; top: 0; left: 0; border-radius: 999px; background: var(--lens); box-shadow: var(--lens-glow); pointer-events: none; opacity: 0; }
@@ -80,9 +85,8 @@
 .tbtn--me { display: none; }
 .badge-dot { position: absolute; top: 10px; right: 11px; width: 9px; height: 9px; border-radius: 50%; background: var(--danger); box-shadow: 0 0 0 2px var(--av-ring); }
 .company-pill { display: flex; align-items: center; gap: 10px; height: 60px; max-width: 100%; padding: 0 16px 0 11px; border-radius: 999px; font-weight: 650; }
-.company-pill .brand__mark { width: 36px; height: 36px; font-size: 14px; }
-.company-pill span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.company-pill > .ico { color: var(--text-2); }
+.company-pill .brand__mark { --mark: 36px; font-size: 14px; }
+.company-pill > span:not(.brand__mark) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* Main content */
 .main { position: relative; min-height: 100dvh; padding: 88px var(--frame-right) 48px var(--main-left); }
@@ -258,7 +262,8 @@ dialog::backdrop { background: var(--scrim); animation: backdrop-in .28s var(--e
   :root { --side-w: 76px; }
   .side { align-items: center; padding: 14px 10px; }
   .brand { justify-content: center; padding: 0; width: auto; }
-  .brand > .ico, .nav__count, .side__group, .side__me > .ico { display: none; }
+  .brand .brand__mark--logo { max-width: 54px; }
+  .nav__count, .side__group, .side__me > .ico { display: none; }
   /* Labels stay for screen readers */
   .brand__text, .nav__text, .side__me .who { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .nav__item { justify-content: center; width: 52px; height: 48px; padding: 0; }
@@ -285,11 +290,12 @@ dialog::backdrop { background: var(--scrim); animation: backdrop-in .28s var(--e
   .side { display: none; }
   .toolbar { top: calc(8px + env(safe-area-inset-top, 0px)); left: max(12px, env(safe-area-inset-left, 0px)); right: max(12px, env(safe-area-inset-right, 0px)); }
   .company-pill { height: 48px; padding: 0 14px 0 6px; font-size: 15px; }
-  .company-pill .brand__mark { width: 34px; height: 34px; border-radius: 11px; font-size: 13px; }
+  .company-pill .brand__mark { --mark: 34px; border-radius: 11px; font-size: 13px; }
   .toolbar__tools { flex: none; height: 48px; padding: 4px; }
   .tbtn { width: 40px; height: 40px; }
   .search-pill { display: none; }
   .tbtn--me { display: grid; }
+  @media (width < 380px) { .company-pill .brand__mark--logo { max-width: var(--mark); } }
   /* Room for the company name; light/dark stays in the personal menu */
   .toolbar__tools .tbtn--theme { display: none; }
   .main { padding: calc(74px + env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px)) calc(128px + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px)); }
@@ -347,5 +353,5 @@ dialog::backdrop { background: var(--scrim); animation: backdrop-in .28s var(--e
   .finder__bar kbd { display: none; }
 }
 @media (hover: none) {
-  .nav__item:hover, .pinned a:hover, .tbtn:hover, .menu__item:hover, .pop__row:hover, .brand:hover { background: none; }
+  .nav__item:hover, .pinned a:hover, .tbtn:hover, .menu__item:hover, .pop__row:hover { background: none; }
 }

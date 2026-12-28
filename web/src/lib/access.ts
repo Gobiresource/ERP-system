@@ -4,6 +4,7 @@
 // check these, and a server that holds the data asks them again itself (server/rules.ts), so this file must load on Node
 // as it is: imports with their .ts ending, and nothing of the browser.
 import type { Access, Account, Contract, Doc, Employee, Id, Person, Project, Scope, State, Task } from './types.ts'
+import { here } from './company.ts'
 import { current, hrScoped, type HrScoped } from './hr.ts'
 import { bossOf } from './reports.ts'
 import { ROLES, rolesOf } from './contracts.ts'
@@ -13,7 +14,7 @@ export const NO_ACCESS: Access = { admin: false, hr: 'none', hrEdit: false, atte
 /** Ready-made sets of rights; the admin picks one and may change any right after */
 export const PRESETS: { key: string; name: string; hint: string; access: Access }[] = [
   { key: 'director', name: 'Захирал', hint: 'Бүх мэдээллийг харж, хэрэглэгч, эрхийг удирдана.', access: { admin: true, hr: 'all', hrEdit: true, attendance: 'all', docs: 'all', docsEdit: true } },
-  { key: 'hr', name: 'Хүний нөөц', hint: 'Бүх ажилтны бүртгэл, бичиг хэргийг хөтөлж, ирцийг харна.', access: { admin: false, hr: 'all', hrEdit: true, attendance: 'all', docs: 'all', docsEdit: true } },
+  { key: 'hr', name: 'Хүний нөөц', hint: 'Бүх ажилтны бүртгэл, бичиг хэргийг хөтөлж, нэвтрэх эрх өгч, ирцийг харна.', access: { admin: false, hr: 'all', hrEdit: true, attendance: 'all', docs: 'all', docsEdit: true } },
   { key: 'clerk', name: 'Бичиг хэрэг', hint: 'Бүх бичиг баримтыг хөтөлж, ирсэн хүсэлтэд хариулж, скан оруулна.', access: { ...NO_ACCESS, docs: 'all', docsEdit: true } },
   { key: 'head', name: 'Салбарын захирал', hint: 'Зөвхөн хариуцсан ажилтныхаа мэдээлэл, ирц, бичиг баримтыг харна.', access: { ...NO_ACCESS, hr: 'team', attendance: 'team', docs: 'team' } },
   { key: 'staff', name: 'Ажилтан', hint: 'Өөрийн ажил, зурвас, өөрт хамаатай бичиг баримтыг харна.', access: NO_ACCESS },
@@ -23,10 +24,10 @@ export const SCOPE: Record<Scope, string> = { none: 'Харахгүй', team: '�
 /** Бичиг хэрэг's reach: everyone sees what is theirs, so its least is not "none" */
 export const DOC_SCOPE: Record<Scope, string> = { none: 'Өөрт хамаатай', team: 'Хариуцсан ажилтны', all: 'Бүх баримт' }
 
-const same = (a: Access, b: Access) =>
+export const sameRights = (a: Access, b: Access) =>
   a.admin === b.admin && a.hr === b.hr && a.hrEdit === b.hrEdit && a.attendance === b.attendance && a.docs === b.docs && a.docsEdit === b.docsEdit
 /** The ready-made set the rights are, if any */
-export const presetOf = (a: Access) => PRESETS.find(p => same(p.access, a))
+export const presetOf = (a: Access) => PRESETS.find(p => sameRights(p.access, a))
 
 /** The person's rights in the ХХК: none without an active account or outside the ХХК; all for whoever sets the system up */
 export function accessOf(s: Pick<State, 'people'>, who: Id, company: Id): Access {
@@ -36,14 +37,35 @@ export function accessOf(s: Pick<State, 'people'>, who: Id, company: Id): Access
   return s.people.find(p => p.id === who)!.companies.includes(company) ? a.access[company] ?? NO_ACCESS : NO_ACCESS
 }
 
+const REACH: Record<Scope, number> = { none: 0, team: 1, all: 2 }
+/** The most the person may do in any ХХК of the view: for a menu, an «Нэмэх» button or a list of people. A record goes by the rights in its own ХХК (accessOf). */
+export function anyAccess(s: State, who = s.me): Access {
+  const all = here(s).map(c => accessOf(s, who, c))
+  const most = (k: 'hr' | 'attendance' | 'docs') => all.reduce<Scope>((n, a) => (REACH[a[k]] > REACH[n] ? a[k] : n), 'none')
+  return { admin: all.some(a => a.admin), hr: most('hr'), hrEdit: all.some(a => a.hrEdit), attendance: most('attendance'), docs: most('docs'), docsEdit: all.some(a => a.docsEdit) }
+}
+/** The ХХК whose Хүний нөөц the person may open; with `whole`, only those where they see everyone's records */
+export const hrCompanies = (s: State, whole = false) =>
+  here(s).filter(c => (whole ? accessOf(s, s.me, c).hr === 'all' : accessOf(s, s.me, c).hr !== 'none'))
+/**
+ * Whether someone with the rights `mine` gives others access, and may give or take the rights `other`: an admin any;
+ * Хүний нөөц, who gives every employee theirs (the owner's wish, docs/decisions.md, 2026-12-24), none beyond their own.
+ */
+export function grants(mine: Access, other?: Access | null): boolean {
+  const a = other ?? NO_ACCESS
+  return mine.admin || (mine.hr === 'all' && mine.hrEdit && !a.admin && (mine.docsEdit || !a.docsEdit)
+    && REACH[a.attendance] <= REACH[mine.attendance] && REACH[a.docs] <= REACH[mine.docs])
+}
+
 /**
  * Whether the person may change someone's login, password and whether they sign in. These hold in every ХХК, so it takes
- * whoever sets the system up, or an admin of each ХХК the other works in; the system admin's own, only a system admin.
+ * whoever sets the system up, or someone who may give the other their rights in each ХХК they work in, stopped or not;
+ * the system admin's own, only a system admin.
  */
 export function managesAccount(s: Pick<State, 'people'>, who: Id, other: Id): boolean {
   if (s.people.find(p => p.id === who)?.account?.sysadmin) return true
   const p = s.people.find(x => x.id === other)
-  return !!p?.companies.length && !p.account?.sysadmin && p.companies.every(c => accessOf(s, who, c).admin)
+  return !!p?.companies.length && !p.account?.sysadmin && p.companies.every(c => grants(accessOf(s, who, c), p.account?.access[c]))
 }
 
 /** Changing where someone works takes management of their old and new ХХК; nobody removes their own way in. */
@@ -51,7 +73,7 @@ export function managesCompanies(s: Pick<State, 'people' | 'companies'>, who: Id
   const p = s.people.find(x => x.id === other)
   return !!p?.account && !p.account.sysadmin && who !== other && managesAccount(s, who, other)
     && companies.length > 0 && new Set(companies).size === companies.length
-    && companies.every(c => s.companies.some(x => x.id === c) && accessOf(s, who, c).admin)
+    && companies.every(c => s.companies.some(x => x.id === c) && grants(accessOf(s, who, c)))
 }
 
 /**
@@ -84,15 +106,19 @@ export function seer(s: Org, who: Id, company: Id, scope: Scope): (e: Employee) 
   return e => team.has(e.id)
 }
 
-/** Хүний нөөц as the signed-in person may see it; everyone of the ХХК stays in `all`, for codes, Шууд удирдлага and headcount */
+/**
+ * Хүний нөөц as the signed-in person may see it, each employee by the person's rights in that employee's ХХК; everyone
+ * stays in `all`, for codes, Шууд удирдлага and headcount. `access` is the most they may do in any of the ХХК (anyAccess).
+ */
 export interface HrView extends HrScoped { all: Employee[]; access: Access }
 const views = new WeakMap<State, HrView>()
 export function hrView(s: State): HrView {
   let v = views.get(s)
   if (!v) {
     const base = hrScoped(s)
-    const access = accessOf(s, s.me, s.company)
-    const employees = base.employees.filter(seer(s, s.me, s.company, access.hr))
+    const access = anyAccess(s)
+    const sees = new Map(here(s).map(c => [c, seer(s, s.me, c, accessOf(s, s.me, c).hr)]))
+    const employees = base.employees.filter(e => sees.get(e.company)!(e))
     const ids = new Set(employees.map(e => e.id))
     v = { ...base, employees, all: base.employees, access, employee: id => (ids.has(id) ? base.employee(id) : undefined) }
     views.set(s, v)
@@ -160,6 +186,8 @@ export async function hashOf(password: string, salt: string) {
 export const newSalt = () => b64(crypto.getRandomValues(new Uint8Array(16)))
 /** At least 8 characters, letters and figures both */
 export const strongEnough = (p: string) => p.length >= 8 && /\p{L}/u.test(p) && /\d/.test(p)
+/** A PIN for one device (server/api.ts): four figures, and not those anyone would try first, all alike or counting up or down */
+export const pinOk = (pin: string) => /^\d{4}$/.test(pin) && !/^(\d)\1+$/.test(pin) && !'01234567890 09876543210'.includes(pin)
 /**
  * A phone number as typed, without its spaces, dashes, brackets and the +976 before 8 digits: "+976 9911-2233" is
  * "99112233". 976 only as a country code, as 9761 2345 is a number itself.

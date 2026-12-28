@@ -14,13 +14,14 @@ import WordPage from './docs/Word'
 import Pdf from './docs/Pdf'
 import Scans from './docs/Scans'
 import { useApp } from '../lib/store'
+import { here } from '../lib/company'
 import { docView } from '../lib/access'
 import { NoAccess } from '../ui/bits'
 
 export default function Docs({ id }: { id?: string }) {
   const s = useApp()
   if (id === 'contracts') return <Contracts />
-  if (id === 'scan') return docView(s).edit(s.company) ? <Scans /> : <NoAccess />
+  if (id === 'scan') return here(s).some(docView(s).edit) ? <Scans /> : <NoAccess />
   if (id?.startsWith('contract-')) return <ContractPage key={id} id={id.slice(9)} />
   if (id?.startsWith('word-')) return <WordPage key={id} id={id.slice(5)} />
   // #docs-pdf, or #docs-pdf-<board>-<card> to edit a PDF that sits on a board
@@ -36,7 +37,7 @@ export function DocsNav({ at }: { at: (typeof TABS)[number][0] }) {
   const s = useApp()
   const n = useContractTodo()
   const scans = s.scans.length
-  const keeps = docView(s).edit(s.company)
+  const keeps = here(s).some(docView(s).edit)
   const tabs = TABS.filter(([key]) => key !== 'scan' || keeps).map(([key, text]) => [key,
     key === 'contracts' && n ? <>{text}<span className="seg__count">{n}<span className="sr-only"> хийх</span></span></>
       : key === 'scan' && scans ? <>{text}<span className="seg__count">{scans}<span className="sr-only"> хавтаслах</span></span></> : text] as const)

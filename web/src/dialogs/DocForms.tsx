@@ -1,10 +1,12 @@
 // Бичиг хэрэг windows: look at a document, add or change one (HR and the office), ask the office for one, and one request
 // with what the office does with it.
 import { useRef, useState, type ChangeEvent } from 'react'
-import { Download, FileDown, Paperclip, Printer, Sparkles, SquarePen } from 'lucide-react'
+import { Download, FileDown, ImagePlus, Paperclip, Printer, Sparkles, SquarePen } from 'lucide-react'
 import '../styles/screens/docs.css'
-import type { BoardFile, DocKind, DocRequest, Hue } from '../lib/types'
+import type { BoardFile, Company, DocKind, DocRequest, Hue } from '../lib/types'
 import { actions, pickable, scoped, useApp } from '../lib/store'
+import { here } from '../lib/company'
+import { empOf } from '../lib/reports'
 import { close, open, toast } from '../lib/ui'
 import { DOC_KIND, DOC_KINDS, FOLDER_COLORS, FOLDER_HUES, PURPOSES, REQ_STATUS, WHAT, isOpen, sharedWith, stepsOf } from '../lib/docs'
 import { docBlob, downloadDoc, requestPdf } from '../lib/paper'
@@ -16,6 +18,9 @@ import { Sheet } from '../ui/Sheet'
 import { Field, FormSheet, fieldAria, type Errors } from '../ui/FormSheet'
 import { Avatar } from '../ui/bits'
 import { PeoplePick } from '../ui/PeoplePick'
+import { CompanyField, CompanyMark } from '../ui/Company'
+import { logoFrom } from '../ui/avatars'
+import { usePicture } from '../ui/usePicture'
 import { DocTile, ReqPill } from '../screens/Docs'
 import { docView } from '../lib/access'
 import { EditPdf, Tool, Viewer, isPdfName } from './Viewer'
@@ -54,7 +59,10 @@ export function DocSheet({ id }: { id: string }) {
 export function DocAdd({ company, id }: { company?: string; id?: string }) {
   const s = useApp()
   const was = id ? s.docs.find(d => d.id === id) : undefined
-  const into = was?.company ?? company ?? s.company
+  // One of the ХХК whose documents the person keeps
+  const kept = here(s).filter(docView(s).edit)
+  const [co, setCo] = useState(company ?? kept[0] ?? s.company)
+  const into = was?.company ?? co
   const people = s.people.filter(p => p.companies.includes(into) && pickable(p, was && was.to !== 'all' ? was.to : []))
   const [f, setF] = useState({ name: was?.name ?? '', kind: was?.kind ?? ('form' as DocKind), all: !was || was.to === 'all', people: was && was.to !== 'all' ? was.to : [] })
   const [file, setFile] = useState<BoardFile | null>(was?.file ?? null)
@@ -80,16 +88,18 @@ export function DocAdd({ company, id }: { company?: string; id?: string }) {
       setSaving(false)
     }
   }
+  /** Those of them who work in the chosen ХХК */
+  const chosen = f.people.filter(id => people.some(p => p.id === id))
   const submit = () => {
     const e: Errors = {}
     if (saving) e['da-file'] = 'Файл хадгалагдаж дуусахыг хүлээнэ үү.'
     else if (!file && !was) e['da-file'] = 'Файлаа сонгоно уу.'
     if (!f.name.trim()) e['da-name'] = 'Бичиг баримтын нэрийг бичнэ үү.'
     // A filed scan is the office's until people are chosen; changing its details keeps it so
-    if (!f.all && !f.people.length && !(was && was.to !== 'all' && !was.to.length)) e['da-to'] = 'Хэнд харагдахыг сонгоно уу.'
+    if (!f.all && !chosen.length && !(was && was.to !== 'all' && !was.to.length)) e['da-to'] = 'Хэнд харагдахыг сонгоно уу.'
     setErrors(e)
     if (Object.keys(e).length) return false
-    const doc = { name: f.name.trim(), kind: f.kind, to: f.all ? ('all' as const) : f.people }
+    const doc = { name: f.name.trim(), kind: f.kind, to: f.all ? ('all' as const) : chosen }
     if (was) {
       // A demo document not yet drawn has no file: it keeps none until one is chosen
       actions.updateDoc(was.id, { ...doc, ...(file ? { file } : {}), updated: new Date().toISOString() })
@@ -119,6 +129,7 @@ export function DocAdd({ company, id }: { company?: string; id?: string }) {
           <span className="dfilepick__name">{saving ? 'Хадгалж байна…' : file?.name ?? (was ? `${was.name}.pdf` : 'Файл сонгоогүй')}</span>
         </span>
       </Field>
+      {!was && <CompanyField id="da-company" value={co} among={kept} onChange={setCo} wide />}
       <Field id="da-name" label="Нэр" error={errors['da-name']}>
         <input {...fieldAria('da-name', errors['da-name'])} value={f.name} onChange={e => { setF({ ...f, name: e.target.value }); drop('da-name') }} />
       </Field>
@@ -134,7 +145,7 @@ export function DocAdd({ company, id }: { company?: string; id?: string }) {
           <label className="choice"><input type="radio" name="da-to" id="da-to" checked={!f.all} onChange={() => setF({ ...f, all: false })} /><span><b>Сонгосон ажилтан</b><small>Гэрээ, тушаал, тодорхойлолт</small></span></label>
         </div>
         {!f.all && (
-          <PeoplePick people={people} value={f.people} onToggle={toggle} />
+          <PeoplePick people={people} value={chosen} onToggle={toggle} />
         )}
         {errors['da-to'] && <span className="field__error" id="da-to-error">{errors['da-to']}</span>}
       </fieldset>
@@ -146,6 +157,9 @@ const OTHER = 'Бусад'
 
 /** An employee asks the office for a document */
 export function RequestForm() {
+  const s = useApp()
+  // The office of the ХХК the person is an employee of, unless they say another
+  const [company, setCompany] = useState(() => here(s).find(c => empOf(s, c, s.me)) ?? s.company)
   const [f, setF] = useState({ what: WHAT[0], other: '', purpose: '', where: '', paper: true, copies: '1', need: addDaysYmd(today(), 3), note: '' })
   const [errors, setErrors] = useState<Errors>({})
   const drop = (k: string) => setErrors(({ [k]: _, ...rest }) => rest)
@@ -163,7 +177,7 @@ export function RequestForm() {
     setErrors(e)
     if (Object.keys(e).length) return false
     actions.addRequest({
-      what: f.what === OTHER ? f.other.trim() : f.what, purpose: f.purpose.trim(), where: f.where.trim() || undefined,
+      company, what: f.what === OTHER ? f.other.trim() : f.what, purpose: f.purpose.trim(), where: f.where.trim() || undefined,
       paper: f.paper, copies: f.paper ? copies : 1, need: f.need, note: f.note.trim() || undefined,
     })
     toast('Хүсэлт илгээгдлээ.')
@@ -172,6 +186,7 @@ export function RequestForm() {
 
   return (
     <FormSheet title="Бичиг баримт хүсэх" sub="Бичиг хэргийн ажилтан бэлтгээд танд мэдэгдэнэ." submit="Илгээх" onSubmit={submit} onClose={close} errors={errors} wide>
+      <CompanyField id="rq-company" value={company} among={here(s)} onChange={setCompany} wide />
       <Field id="rq-what" label="Ямар бичиг баримт">
         <select id="rq-what" value={f.what} onChange={e => { set('what')(e); drop('rq-other') }} data-autofocus>
           {[...WHAT, OTHER].map(w => <option key={w}>{w}</option>)}
@@ -355,12 +370,13 @@ function RequestBody({ id, office: asked }: { id: string; office?: boolean }) {
   )
 }
 
-/** A new ХХК, which gets its folder in Бичиг хэрэг; or a company's name and folder colour, from the gear on its folder */
+/** A new ХХК, which gets its folder in Бичиг хэрэг; or a company's name, logo and colour, from Удирдлага or the gear on its folder */
 export function CompanyForm({ id }: { id?: string }) {
   const s = useApp()
   const old = id ? s.companies.find(x => x.id === id) : undefined
   const others = s.companies.filter(x => x.id !== id)
-  const [f, setF] = useState<{ name: string; hue: Hue }>({ name: old?.name ?? '', hue: old?.hue ?? FOLDER_HUES[others.length % FOLDER_HUES.length] })
+  const [f, setF] = useState<Pick<Company, 'name' | 'hue' | 'logo'>>({ name: old?.name ?? '', hue: old?.hue ?? FOLDER_HUES[others.length % FOLDER_HUES.length], logo: old?.logo })
+  const logo = usePicture(logoFrom, id => setF(was => ({ ...was, logo: id })))
   const [errors, setErrors] = useState<Errors>({})
   const submit = () => {
     const name = f.name.trim()
@@ -370,26 +386,37 @@ export function CompanyForm({ id }: { id?: string }) {
     setErrors(e)
     if (Object.keys(e).length) return false
     if (old) {
-      actions.updateCompany(old.id, { name, hue: f.hue })
-      toast('Хавтас хадгалагдлаа.')
+      actions.updateCompany(old.id, { ...f, name })
+      toast('Компани хадгалагдлаа.')
     } else {
-      actions.addCompany({ name, hue: f.hue })
+      actions.addCompany({ ...f, name })
       toast('Компани нэмэгдэж, хавтас үүслээ.')
     }
     return true
   }
   return (
     <FormSheet
-      title={old ? 'Хавтас засах' : 'Компани нэмэх'}
-      sub={old ? 'Компанийн нэр бүх хэсэгт өөрчлөгдөнө.' : 'Компанийн хавтас автоматаар үүснэ.'}
+      title={old ? 'Компани засах' : 'Компани нэмэх'}
+      sub={old ? 'Нэр, лого нь бүх хэсэгт өөрчлөгдөнө.' : 'Компанийн хавтас автоматаар үүснэ.'}
       submit={old ? 'Хадгалах' : 'Нэмэх'}
       onSubmit={submit}
       onClose={close}
       errors={errors}
+      busy={logo.busy}
     >
       <Field id="co-name" label="Компанийн нэр" error={errors['co-name']} wide>
         <input {...fieldAria('co-name', errors['co-name'])} value={f.name} onChange={e => { setF({ ...f, name: e.target.value }); setErrors({}) }} placeholder="Жишээ нь: Говь Майнинг ХХК" data-autofocus />
       </Field>
+      <div className="field field--wide" role="group" aria-labelledby="co-logo-l">
+        <span className="field__label" id="co-logo-l">Лого (заавал биш)</span>
+        <div className="logopick">
+          <CompanyMark company={f} />
+          <button type="button" className="btn btn--plain" onClick={logo.pick} aria-describedby={logo.error ? 'co-logo-error' : undefined}><ImagePlus className="ico" />{logo.busy ? 'Уншиж байна…' : f.logo ? 'Өөр лого' : 'Лого оруулах'}</button>
+          {f.logo && <button type="button" className="btn btn--plain" onClick={() => setF({ ...f, logo: undefined })}>Лого хасах</button>}
+          {logo.input}
+        </div>
+        {logo.error && <span className="field__error" id="co-logo-error" role="alert">{logo.error}</span>}
+      </div>
       <fieldset className="field field--wide">
         <legend className="field__label">Хавтасны өнгө</legend>
         <div className="swatches">

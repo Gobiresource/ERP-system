@@ -1,4 +1,4 @@
-// Гэрээ: the contracts of the current ХХК the person may see (lib/access.ts: those they take part in, their people's, or
+// Гэрээ: the contracts of a person's ХХК they may see (lib/access.ts: those they take part in, their people's, or
 // all). "Миний хийх" holds those waiting for the person, in the words of what they have to do; the others are by whether
 // they are still going. Anyone may start one, and whoever does writes it.
 import { useRef, useState } from 'react'
@@ -6,16 +6,18 @@ import { FilePen, FilePlus2, Inbox, Users } from 'lucide-react'
 import '../../styles/screens/contracts.css'
 import type { Contract, Id, Scope } from '../../lib/types'
 import { useApp } from '../../lib/store'
+import { coName, here, within } from '../../lib/company'
 import { DEMO } from '../../lib/demo'
 import { open, setActAs, useUi } from '../../lib/ui'
 import { go } from '../../lib/router'
 import { usePageEnter } from '../../lib/motion'
 import { ALL_ROLES, FLOW, REVIEW, REVIEW_PART, ROLE, ROLES, STAGE, isClosed, rolesOf, todo } from '../../lib/contracts'
 import { ago, num, short } from '../../lib/format'
-import { accessOf, docView } from '../../lib/access'
+import { accessOf, anyAccess, docView } from '../../lib/access'
 import { PageHead } from '../../ui/PageHead'
 import { Seg } from '../../ui/Seg'
 import { Avatar, Empty } from '../../ui/bits'
+import { CompanyPick } from '../../ui/Company'
 import { DocsNav } from '../Docs'
 
 /** The person the contract pages act as: me, or whoever the demo switched to (an admin's way to try each step) */
@@ -31,26 +33,28 @@ const SUB: Record<Scope, string> = {
   none: 'Таны оролцсон гэрээ харагдана.',
 }
 
-/** How many contracts wait for the person in the current ХХК (the menu and the tab show it) */
+/** How many contracts wait for the person, in all their ХХК (the menu and the tab show it) */
 export function useContractTodo() {
   const s = useApp()
   const who = useActor()
-  const roles = rolesOf(s, s.company)
-  return s.contracts.filter(c => c.company === s.company && todo(c, roles, who)).length
+  const mine = here(s)
+  return s.contracts.filter(c => mine.includes(c.company) && todo(c, rolesOf(s, c.company), who)).length
 }
 
 type Tab = 'todo' | 'open' | 'closed'
 
 export default function Contracts() {
-  const s = useApp()
+  const [co, setCo] = useState('')
+  const s = within(useApp(), co)
   const who = useActor()
   const ref = useRef<HTMLDivElement>(null)
   usePageEnter(ref)
-  const roles = rolesOf(s, s.company)
+  const companies = here(s)
+  const admin = companies.filter(c => accessOf(s, s.me, c).admin)
   const view = docView(s)
-  const rights = accessOf(s, s.me, s.company)
-  const all = s.contracts.filter(c => c.company === s.company && view.contract(c)).sort((a, b) => b.updated.localeCompare(a.updated))
-  const mine = all.filter(c => todo(c, roles, who))
+  const job = (c: Contract) => todo(c, rolesOf(s, c.company), who)
+  const all = s.contracts.filter(c => companies.includes(c.company) && view.contract(c)).sort((a, b) => b.updated.localeCompare(a.updated))
+  const mine = all.filter(job)
   const [tab, setTab] = useState<Tab>(mine.length ? 'todo' : 'open')
   const list = tab === 'todo' ? mine : tab === 'open' ? all.filter(c => !isClosed(c)) : all.filter(isClosed)
 
@@ -59,21 +63,26 @@ export default function Contracts() {
       <DocsNav at="contracts" />
       <PageHead
         title="Гэрээ"
-        sub={SUB[rights.docs]}
-        actions={<button type="button" className="btn btn--accent" onClick={() => open({ kind: 'newContract' })}><FilePlus2 className="ico" />Гэрээ үүсгэх</button>}
+        sub={SUB[anyAccess(s).docs]}
+        actions={(
+          <>
+            <CompanyPick value={co} onChange={setCo} />
+            <button type="button" className="btn btn--accent" onClick={() => open({ kind: 'newContract' })}><FilePlus2 className="ico" />Гэрээ үүсгэх</button>
+          </>
+        )}
       />
-      {rights.admin && <ActAs />}
+      {admin.length > 0 && <ActAs />}
       <div className="rtabs" data-enter>
         <Seg label="Гэрээ" value={tab} onChange={setTab} options={[
           { value: 'todo', label: <>Миний хийх{mine.length > 0 && <><span className="rtabs__count" aria-hidden="true">{mine.length}</span><span className="sr-only">({mine.length})</span></>}</> },
           { value: 'open', label: 'Явагдаж буй' },
           { value: 'closed', label: 'Дууссан' },
         ]} />
-        {rights.admin && <button type="button" className="btn btn--glass btn--sm" onClick={() => open({ kind: 'processRoles' })}><Users className="ico" />Үүрэг тохируулах</button>}
+        {admin.length > 0 && <button type="button" className="btn btn--glass btn--sm" onClick={() => open({ kind: 'processRoles', company: admin[0] })}><Users className="ico" />Үүрэг тохируулах</button>}
       </div>
       <section className="card glass ctlist" aria-label={tab === 'todo' ? 'Миний хийх' : tab === 'open' ? 'Явагдаж буй' : 'Дууссан'} data-enter>
         {list.length ? (
-          <ul>{list.map(c => <Row key={c.id} c={c} what={tab === 'todo' ? todo(c, roles, who) : null} />)}</ul>
+          <ul>{list.map(c => <Row key={c.id} c={c} what={tab === 'todo' ? job(c) : null} />)}</ul>
         ) : tab === 'todo' ? (
           <Empty icon={<Inbox className="ico" />} title="Таны хийх гэрээ алга" text="Танаас хүлээж буй гэрээ энд харагдана." />
         ) : tab === 'closed' ? (
@@ -95,7 +104,7 @@ function Row({ c, what }: { c: Contract; what: string | null }) {
         <span className="ctrow__ico" aria-hidden="true"><FilePen className="ico" /></span>
         <span className="ctrow__text">
           <b>{c.title}</b>
-          <small>{c.party}{c.amount ? `, ${num(c.amount)} ₮` : ''}{c.number ? `, № ${c.number}` : ''}</small>
+          <small>{[c.party, c.amount && `${num(c.amount)} ₮`, c.number && `№ ${c.number}`, coName(s, c.company)].filter(Boolean).join(', ')}</small>
         </span>
         {what ? <span className="ctrow__todo">{what}</span> : <span className="ctrow__owner">{owner && <Avatar person={owner} size="xs" />}{owner ? short(owner) : ''}</span>}
         <span className="ctrow__state"><Progress c={c} /><StagePill c={c} /></span>
@@ -135,7 +144,7 @@ export function ActAs({ ids: given }: { ids?: Id[] }) {
   const who = useActor()
   const roles = rolesOf(s, s.company)
   if (!DEMO) return null
-  const ids = given ?? [...new Set<Id>([s.me, ...ROLES.map(r => roles[r]), ...s.contracts.filter(c => c.company === s.company).flatMap(c => [c.owner, ...c.asked.map(a => a.to)])])]
+  const ids = given ?? [...new Set<Id>([s.me, ...ROLES.map(r => roles[r]), ...s.contracts.filter(c => here(s).includes(c.company)).flatMap(c => [c.owner, ...c.asked.map(a => a.to)])])]
   const label = (id: Id) => {
     const p = s.people.find(x => x.id === id)
     const role = ALL_ROLES.find(r => roles[r] === id)

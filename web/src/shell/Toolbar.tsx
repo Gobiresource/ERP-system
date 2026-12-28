@@ -9,7 +9,7 @@ import { useMode } from '../lib/theme'
 import { ago } from '../lib/format'
 import { Empty } from '../ui/bits'
 import { Menu, MenuItem, Popover, usePopover } from '../ui/Popover'
-import { CompanySwitcher } from './CompanySwitcher'
+import { Brand } from './Brand'
 import { AccountMenu, setTheme } from './AccountMenu'
 
 export const isMac = /Mac|iPhone|iPad/.test(navigator.platform)
@@ -29,7 +29,7 @@ export function Toolbar() {
   return (
     <div className="toolbar">
       <div className="toolbar__company">
-        <CompanySwitcher variant="pill" />
+        <Brand variant="pill" />
       </div>
       <div className="toolbar__tools glass" ref={tools}>
         <button type="button" className="search-pill" onClick={() => setFinder(true)} aria-label="Хайх" aria-keyshortcuts="Control+K Meta+K /">

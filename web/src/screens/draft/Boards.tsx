@@ -18,7 +18,7 @@ export default function Boards() {
   const s = useApp()
   const ref = useRef<HTMLDivElement>(null)
   usePageEnter(ref)
-  const mine = s.drafts.filter(d => d.company === s.company && d.owner === s.me).sort((a, b) => b.updated.localeCompare(a.updated))
+  const mine = s.drafts.filter(d => d.owner === s.me).sort((a, b) => b.updated.localeCompare(a.updated))
   const previews = useMemo(() => TEMPLATES.map(t => t.cards()), [])
 
   return (

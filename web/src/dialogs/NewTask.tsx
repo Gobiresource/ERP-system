@@ -1,11 +1,13 @@
 import { useState } from 'react'
 import type { Id, Priority, Task, TaskStatus } from '../lib/types'
 import { actions, scoped, useApp } from '../lib/store'
+import { here, placeFor } from '../lib/company'
 import { close, toast } from '../lib/ui'
 import { collator, today } from '../lib/format'
 import { PRIO, STATUS, STATUSES } from '../ui/bits'
 import { Field, FormSheet, fieldAria, type Errors } from '../ui/FormSheet'
 import { PeoplePick } from '../ui/PeoplePick'
+import { CompanyField } from '../ui/Company'
 
 export function NewTask({ defaults = {} }: { defaults?: Partial<Task> }) {
   const s = useApp()
@@ -20,14 +22,24 @@ export function NewTask({ defaults = {} }: { defaults?: Partial<Task> }) {
     due: defaults.due ?? today(),
     status: (defaults.status ?? 'todo') as TaskStatus,
     estimate: String(defaults.estimate ?? 2),
+    company: defaults.company ?? s.company,
   })
   const [errors, setErrors] = useState<Errors>({})
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => {
     setF({ ...f, [k]: e.target.value })
     if (errors[`nt-${k}`]) setErrors(({ [`nt-${k}`]: _, ...rest }) => rest)
   }
-  const people = [...sc.people].sort((a, b) => collator.compare(a.given, b.given))
-  const toggle = (id: Id) => setF({ ...f, assignees: f.assignees.includes(id) ? f.assignees.filter(x => x !== id) : [...f.assignees, id] })
+  // A project's task goes into the project's ХХК; any other into one where all its people work, and I do
+  const project = sc.project(f.project || undefined)
+  const place = placeFor(s, f.assignees, project?.company ?? f.company)
+  const company = project?.company ?? place.company
+  const people = sc.people
+    .filter(p => !project || p.companies.includes(project.company) || f.assignees.includes(p.id))
+    .sort((a, b) => collator.compare(a.given, b.given))
+  const toggle = (id: Id) => {
+    setF({ ...f, assignees: f.assignees.includes(id) ? f.assignees.filter(x => x !== id) : [...f.assignees, id] })
+    setErrors(({ 'nt-assignees': _, ...rest }) => rest)
+  }
 
   const submit = () => {
     const e: Errors = {}
@@ -35,9 +47,10 @@ export function NewTask({ defaults = {} }: { defaults?: Partial<Task> }) {
     if (!f.due) e['nt-due'] = 'Дуусах өдрийг сонгоно уу.'
     const est = Number(f.estimate.replace(',', '.'))
     if (!Number.isFinite(est) || est < 0 || est > 200) e['nt-estimate'] = 'Цагийг 0-ээс 200 хүртэлх тоогоор бичнэ үү.'
+    if (!place.fits.includes(company)) e['nt-assignees'] = project ? 'Энэ төслийн компанид ажилладаг хүмүүсийг сонгоно уу.' : 'Сонгосон хүмүүс нэг компанид хамт ажилладаггүй. Компани бүрт тусдаа ажил үүсгэнэ үү.'
     setErrors(e)
     if (Object.keys(e).length) return false
-    actions.addTask({ title: f.title.trim(), project: f.project || undefined, assignees: f.assignees, prio: f.prio, due: f.due, status: f.status, estimate: est })
+    actions.addTask({ title: f.title.trim(), project: f.project || undefined, assignees: f.assignees, prio: f.prio, due: f.due, status: f.status, estimate: est, company })
     toast('Ажил нэмэгдлээ.')
     return true
   }
@@ -71,8 +84,10 @@ export function NewTask({ defaults = {} }: { defaults?: Partial<Task> }) {
       <Field id="nt-estimate" label="Төлөвлөсөн цаг" error={errors['nt-estimate']}>
         <input {...fieldAria('nt-estimate', errors['nt-estimate'])} inputMode="decimal" value={f.estimate} onChange={set('estimate')} />
       </Field>
-      <fieldset className="field field--wide">
+      <CompanyField id="nt-company" value={company} among={project ? [project.company] : place.fits.length ? place.fits : here(s)} onChange={id => setF({ ...f, company: id })} />
+      <fieldset className="field field--wide" id="nt-assignees" tabIndex={-1}>
         <legend className="field__label">Хариуцагч</legend>
+        {errors['nt-assignees'] && <span className="field__error">{errors['nt-assignees']}</span>}
         <PeoplePick people={people} value={f.assignees} onToggle={toggle} />
       </fieldset>
     </FormSheet>

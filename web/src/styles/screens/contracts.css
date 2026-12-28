@@ -56,7 +56,8 @@
   box-shadow: 0 1px 2px rgb(0 0 0 / .08), 0 16px 44px -20px rgb(10 20 60 / .4);
 }
 .paper__head { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 16px; margin-bottom: 28px; padding-bottom: 20px; border-bottom: 2px solid var(--paper-rule); }
-.paper__co { font: 700 16px/1.3 var(--font); color: var(--paper-brand); }
+.paper__co { display: flex; align-items: center; gap: 10px; min-width: 0; font: 700 16px/1.3 var(--font); color: var(--paper-brand); }
+.paper__co .brand__mark { --mark: 44px; }
 .paper__no { justify-self: end; font-size: 14px; color: var(--paper-mute); white-space: nowrap; }
 .paper__name { grid-column: 1 / -1; margin-top: 20px; font: 700 23px/1.3 var(--font); text-align: center; text-wrap: balance; }
 .paper__kind { grid-column: 1 / -1; font-size: 14px; color: var(--paper-mute); text-align: center; text-wrap: balance; }

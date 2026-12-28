@@ -2,7 +2,7 @@ import { useRef } from 'react'
 import { scoped, useApp } from '../lib/store'
 import { useRoute } from '../lib/router'
 import { useLens } from '../lib/motion'
-import { CompanySwitcher } from './CompanySwitcher'
+import { Brand } from './Brand'
 import { AccountMenu } from './AccountMenu'
 import { navFor } from './nav'
 import { myChats, unread } from '../lib/chat'
@@ -26,7 +26,7 @@ export function Sidebar() {
 
   return (
     <aside className="side glass" aria-label="Хажуугийн цэс">
-      <CompanySwitcher variant="brand" />
+      <Brand variant="brand" />
       <nav aria-label="Үндсэн цэс">
         <div className="nav__track" ref={track}>
           <span className="nav__lens" ref={lens} aria-hidden="true" />

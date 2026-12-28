@@ -7,6 +7,7 @@ import { open } from '../../lib/ui'
 import { checkPop } from '../../lib/motion'
 import { AvatarStack, Prio, ProjectChip, STATUS, STATUSES } from '../../ui/bits'
 import { Seg } from '../../ui/Seg'
+import { CompanyTag } from '../../ui/Company'
 import { DueTag, mayChange, moveTask } from './TaskCard'
 
 const RANK: Record<Priority, number> = { urgent: 0, high: 1, medium: 2, low: 3 }
@@ -63,7 +64,7 @@ export function List({ tasks, total }: { tasks: Task[]; total: number }) {
                         }} />
                       <button type="button" className="tk-row__title" onClick={() => open({ kind: 'task', id: t.id })}>{t.title}</button>
                       <div className="tk-row__meta">
-                        <span className="tk-row__proj">{p && <ProjectChip project={p} />}</span>
+                        <span className="tk-row__proj">{p && <ProjectChip project={p} />}<CompanyTag id={t.company} /></span>
                         <DueTag task={t} className="tk-row__due" />
                         <span className="tk-row__prio"><Prio prio={t.prio} always /></span>
                       </div>

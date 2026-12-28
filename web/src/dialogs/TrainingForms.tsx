@@ -3,22 +3,26 @@ import { useState, type ChangeEvent } from 'react'
 import { Paperclip, X } from 'lucide-react'
 import type { BoardFile } from '../lib/types'
 import { actions, useApp } from '../lib/store'
+import { here } from '../lib/company'
 import { close, toast } from '../lib/ui'
 import { putFile } from '../lib/files'
 import { cid, fileSize } from '../lib/draft'
-import { MAX_FILE, MAX_VIDEO, topicsOf } from '../lib/training'
+import { MAX_FILE, MAX_VIDEO, teaches, topicsOf } from '../lib/training'
 import { link } from '../lib/sync'
 import { Field, FormSheet, fieldAria, type Errors } from '../ui/FormSheet'
+import { CompanyField } from '../ui/Company'
 
 export function LessonForm({ id }: { id?: string }) {
   const s = useApp()
   const was = id ? s.lessons.find(l => l.id === id) : undefined
+  const mine = here(s).filter(c => teaches(s, s.me, c))
+  const [co, setCo] = useState(was?.company ?? mine[0] ?? s.company)
   const [f, setF] = useState({ title: was?.title ?? '', topic: was?.topic ?? '', text: was?.text ?? '' })
   const [files, setFiles] = useState<BoardFile[]>(was?.files ?? [])
   const [saving, setSaving] = useState(0)
   const [errors, setErrors] = useState<Errors>({})
   const drop = (k: string) => setErrors(({ [k]: _, ...rest }) => rest)
-  const topics = topicsOf(s.lessons.filter(l => l.company === (was?.company ?? s.company)))
+  const topics = topicsOf(s.lessons.filter(l => l.company === co))
 
   // Each file is kept as soon as it is chosen, so saving the form never waits
   const pick = async (e: ChangeEvent<HTMLInputElement>) => {
@@ -56,7 +60,7 @@ export function LessonForm({ id }: { id?: string }) {
       actions.updateLesson(was.id, lesson)
       toast('Өөрчлөлт хадгалагдлаа.')
     } else {
-      actions.addLesson(lesson)
+      actions.addLesson({ ...lesson, company: co })
       toast('Материал нэмэгдлээ.')
     }
     return true
@@ -65,9 +69,10 @@ export function LessonForm({ id }: { id?: string }) {
   return (
     <FormSheet
       title={was ? 'Материал засах' : 'Материал нэмэх'}
-      sub="Энэ ХХК-ийн бүх ажилтан үзнэ."
+      sub="Компанийн бүх ажилтан үзнэ."
       submit={was ? 'Хадгалах' : 'Нэмэх'} onSubmit={submit} onClose={close} errors={errors} wide
     >
+      {!was && <CompanyField id="lf-company" value={co} among={mine} onChange={setCo} wide />}
       <Field id="lf-title" label="Гарчиг" error={errors['lf-title']}>
         <input {...fieldAria('lf-title', errors['lf-title'])} data-autofocus value={f.title} onChange={e => { setF({ ...f, title: e.target.value }); drop('lf-title') }} />
       </Field>

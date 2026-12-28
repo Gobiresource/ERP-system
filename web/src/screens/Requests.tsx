@@ -7,6 +7,7 @@ import '../styles/screens/docs.css'
 import '../styles/screens/contracts.css'
 import type { DocRequest, HrRequest, HrRequestKind, Id } from '../lib/types'
 import { scoped, useApp } from '../lib/store'
+import { here, within } from '../lib/company'
 import { open } from '../lib/ui'
 import { usePageEnter } from '../lib/motion'
 import { isOpen } from '../lib/docs'
@@ -17,6 +18,7 @@ import { dots } from '../lib/hr'
 import { PageHead } from '../ui/PageHead'
 import { Seg } from '../ui/Seg'
 import { Avatar, Empty } from '../ui/bits'
+import { CompanyPick, CompanyTag } from '../ui/Company'
 import { ReqPill, Steps } from './Docs'
 import { ActAs, useActor } from './docs/Contracts'
 
@@ -30,13 +32,14 @@ const KINDS: { value: Kind | 'all'; label: string }[] = [
   { value: 'hire', label: 'Ажилтан авах' }, { value: 'purchase', label: 'Худалдан авах' }, { value: 'doc', label: 'Бичиг баримт' },
 ]
 
-/** Requests waiting for the person in the current ХХК: their steps, their own sent back, and the office's new ones */
+/** Requests waiting for the person in any of their ХХК: their steps, their own sent back, and the office's new ones */
 export function useRequestTodo() {
   const s = useApp()
   const who = useActor()
-  const keeps = docView(s).edit(s.company)
-  return s.hrRequests.filter(r => r.company === s.company && waitsFor(s, r, who)).length
-    + (keeps ? s.requests.filter(r => r.company === s.company && r.status === 'sent').length : 0)
+  const mine = here(s)
+  const { edit } = docView(s)
+  return s.hrRequests.filter(r => mine.includes(r.company) && waitsFor(s, r, who)).length
+    + s.requests.filter(r => mine.includes(r.company) && r.status === 'sent' && edit(r.company)).length
 }
 
 /** "2026.11.16–11.20"; "2026.11.07, Бямба, 10:00–14:00"; the position; what to buy */
@@ -79,30 +82,32 @@ export function HrPill({ r, who }: { r: HrRequest; who: Id }) {
 interface Item { id: Id; kind: Kind; waits: boolean; open: boolean; at: string; hr?: HrRequest; doc?: DocRequest }
 
 export default function Requests() {
-  const s = useApp()
+  const [co, setCo] = useState('')
+  const s = within(useApp(), co)
   const who = useActor()
   const ref = useRef<HTMLDivElement>(null)
   usePageEnter(ref)
-  const rights = accessOf(s, s.me, s.company)
-  const keeps = docView(s).edit(s.company)
-  const hr = s.hrRequests.filter(r => r.company === s.company && involves(s, r, who))
-  const docs = s.requests.filter(r => r.company === s.company)
+  const companies = here(s)
+  const admin = companies.filter(c => accessOf(s, s.me, c).admin)
+  const keeps = companies.filter(docView(s).edit)
+  const hr = s.hrRequests.filter(r => companies.includes(r.company) && involves(s, r, who))
+  const docs = s.requests.filter(r => companies.includes(r.company))
   const hrItem = (r: HrRequest): Item => ({ id: r.id, kind: r.kind, waits: waitsFor(s, r, who), open: r.status === 'open' || r.status === 'returned', at: r.history[r.history.length - 1].at, hr: r })
   const docItem = (office: boolean) => (r: DocRequest): Item => ({ id: r.id, kind: 'doc', waits: office && r.status === 'sent', open: isOpen(r), at: r.steps[r.steps.length - 1].at, doc: r })
   // Waiting for the person first, then those still going, the newest on top
   const order = (a: Item, b: Item) => Number(b.waits) - Number(a.waits) || Number(b.open) - Number(a.open) || b.at.localeCompare(a.at)
   const mine = [...hr.filter(r => r.by === who).map(hrItem), ...docs.filter(r => r.by === s.me).map(docItem(false))].sort(order)
-  const came = [...hr.filter(r => r.by !== who).map(hrItem), ...(keeps ? docs.map(docItem(true)) : [])].sort(order)
+  const came = [...hr.filter(r => r.by !== who).map(hrItem), ...docs.filter(r => keeps.includes(r.company)).map(docItem(true))].sort(order)
   const waiting = { mine: mine.filter(i => i.waits).length, in: came.filter(i => i.waits).length }
   const [pick, setTab] = useState<Tab>(waiting.in > 0 ? 'in' : 'mine')
   const [kind, setKind] = useState<Kind | 'all'>('all')
   // Ирсэн хүсэлт only for someone things come to: whoever keeps the office, or has a step in a request
-  const twoTabs = came.length > 0 || keeps
+  const twoTabs = came.length > 0 || keeps.length > 0
   const tab = twoTabs ? pick : 'mine'
   const all = tab === 'mine' ? mine : came
   const list = kind === 'all' ? all : all.filter(i => i.kind === kind)
-  // Whoever takes part in the ХХК's requests, for an admin to try their steps
-  const people = [...new Set<Id>([s.me, ...s.hrRequests.filter(r => r.company === s.company).flatMap(r => [r.by, ...STEPS[r.kind].flatMap(st => actorsOf(s, r, st))])])]
+  // Whoever takes part in these requests, for an admin to try their steps
+  const people = [...new Set<Id>([s.me, ...s.hrRequests.filter(r => companies.includes(r.company)).flatMap(r => [r.by, ...STEPS[r.kind].flatMap(st => actorsOf(s, r, st))])])]
   const count = (n: number) => n > 0 && <><span className="rtabs__count" aria-hidden="true">{n}</span><span className="sr-only">({n})</span></>
 
   return (
@@ -110,9 +115,14 @@ export default function Requests() {
       <PageHead
         title="Хүсэлт"
         sub="Ээлжийн амралт, илүү цаг, шинэ ажилтан авах, худалдан авах, бичиг баримтын хүсэлтээ гаргаж, явцыг нь харна."
-        actions={<button type="button" className="btn btn--accent" onClick={() => open({ kind: 'newRequest' })}><Plus className="ico" />Хүсэлт гаргах</button>}
+        actions={(
+          <>
+            <CompanyPick value={co} onChange={setCo} />
+            <button type="button" className="btn btn--accent" onClick={() => open({ kind: 'newRequest' })}><Plus className="ico" />Хүсэлт гаргах</button>
+          </>
+        )}
       />
-      {rights.admin && <ActAs ids={people} />}
+      {admin.length > 0 && <ActAs ids={people} />}
       <div className="rtabs" data-enter>
         {twoTabs && (
           <Seg label="Хүсэлт" value={tab} onChange={setTab} options={[
@@ -122,7 +132,7 @@ export default function Requests() {
         )}
         <div className="rkinds"><Seg small label="Хүсэлтийн төрөл" value={kind} onChange={setKind} options={KINDS} /></div>
         {/* Who approves and who buys: the same settings as Гэрээ's */}
-        {rights.admin && <button type="button" className="btn btn--glass btn--sm" onClick={() => open({ kind: 'processRoles' })}><Users className="ico" />Үүрэг тохируулах</button>}
+        {admin.length > 0 && <button type="button" className="btn btn--glass btn--sm" onClick={() => open({ kind: 'processRoles', company: admin[0] })}><Users className="ico" />Үүрэг тохируулах</button>}
       </div>
       <section className="card glass rlist" aria-label={tab === 'mine' ? 'Миний хүсэлт' : 'Ирсэн хүсэлт'} data-enter>
         {list.length ? (
@@ -152,8 +162,8 @@ function HrRow({ r, who, came }: { r: HrRequest; who: Id; came: boolean }) {
       <button type="button" className="rrow" onClick={() => open({ kind: 'hrRequest', id: r.id })}>
         {came && p ? <Avatar person={p} size="md" /> : <span className={`rrow__ico rrow__ico--hue hue--${KIND_HUE[r.kind]}`} aria-hidden="true"><Icon className="ico" /></span>}
         <span className="rrow__text">
-          <b>{came && p ? short(p) : HR_KIND[r.kind]}</b>
-          <small>{came ? `${HR_KIND[r.kind]} · ${what}` : what}</small>
+          <span className="rrow__who"><b>{came && p ? short(p) : HR_KIND[r.kind]}</b><CompanyTag id={r.company} /></span>
+          <small>{[came && HR_KIND[r.kind], what].filter(Boolean).join(' · ')}</small>
         </span>
         <span className="rrow__form tnum">{amountOf(r)}</span>
         <span className={`rrow__need tnum${need && daysFromToday(need) < 0 ? ' is-late' : ''}`}>{need ? (daysFromToday(need) < 0 ? 'Хугацаа хэтэрсэн' : dueLabel(need)) : ''}</span>
@@ -172,7 +182,7 @@ function DocRow({ r, office }: { r: DocRequest; office: boolean }) {
       <button type="button" className="rrow" onClick={() => open({ kind: 'request', id: r.id, office })}>
         {office && p ? <Avatar person={p} size="md" /> : <span className="rrow__ico" aria-hidden="true">{r.paper ? <Printer className="ico" /> : <FileDown className="ico" />}</span>}
         <span className="rrow__text">
-          <b>{office && p ? short(p) : r.what}</b>
+          <span className="rrow__who"><b>{office && p ? short(p) : r.what}</b><CompanyTag id={r.company} /></span>
           <small>{office ? `${r.what}, ${r.purpose}` : `Бичиг баримт · ${r.purpose}`}</small>
         </span>
         <span className="rrow__form">{r.paper ? `Цаасаар, ${r.copies} хувь` : 'Цахимаар'}</span>

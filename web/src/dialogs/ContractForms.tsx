@@ -5,6 +5,8 @@ import { Download, Paperclip } from 'lucide-react'
 import '../styles/screens/docs.css'
 import type { BoardFile, Contract, ContractType, Id, ProcessRole } from '../lib/types'
 import { actions, getState, pickable, scoped, useApp } from '../lib/store'
+import { accessOf } from '../lib/access'
+import { here } from '../lib/company'
 import { close, toast } from '../lib/ui'
 import { go } from '../lib/router'
 import { ALL_ROLES, CONTRACT_KIND, CONTRACT_KINDS, ROLE, ROLES, nextNumber, rolesOf } from '../lib/contracts'
@@ -14,6 +16,7 @@ import { cid } from '../lib/draft'
 import { collator, short, today } from '../lib/format'
 import { Field, FormSheet, fieldAria, type Errors } from '../ui/FormSheet'
 import { PeoplePick } from '../ui/PeoplePick'
+import { CompanyField } from '../ui/Company'
 import { useActor } from '../screens/docs/Contracts'
 import { Tool, Viewer } from './Viewer'
 
@@ -23,7 +26,9 @@ const sorted = <T extends { given: string }>(list: T[]) => [...list].sort((a, b)
 
 /** Anyone may start a contract; they write it from its kind's sample text */
 export function NewContract() {
+  const s = useApp()
   const who = useActor()
+  const [company, setCompany] = useState(s.company)
   const [f, setF] = useState({ title: '', party: '', kind: 'work' as ContractType, amount: '' })
   const [errors, setErrors] = useState<Errors>({})
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => {
@@ -38,13 +43,14 @@ export function NewContract() {
     if (f.amount.trim() && !(amount > 0)) e['ctn-amount'] = 'Дүнг тоогоор бичнэ үү.'
     setErrors(e)
     if (Object.keys(e).length) return false
-    const c = actions.addContract({ title: f.title.trim(), party: f.party.trim(), kind: f.kind, amount: amount || undefined }, who)
+    const c = actions.addContract({ company, title: f.title.trim(), party: f.party.trim(), kind: f.kind, amount: amount || undefined }, who)
     toast('Гэрээний ноорог үүслээ.')
     go('docs', `contract-${c.id}`)
     return true
   }
   return (
     <FormSheet title="Гэрээ үүсгэх" sub="Та хариуцсан ажилтан болно. Загвар текстийг засаад санхүү, хуулиар зэрэг хянуулна." submit="Үүсгэх" onSubmit={submit} onClose={close} errors={errors}>
+      <CompanyField id="ctn-company" value={company} among={here(s)} onChange={setCompany} wide />
       <Field id="ctn-title" label="Гэрээний нэр" error={errors['ctn-title']} wide>
         <input {...fieldAria('ctn-title', errors['ctn-title'])} value={f.title} onChange={set('title')} placeholder="Агуулахын тавиур нийлүүлэх гэрээ" data-autofocus />
       </Field>
@@ -214,23 +220,26 @@ export function ContractAsk({ id }: { id: Id }) {
   )
 }
 
-/** Each company's people for contracts and purchases. In the user's system only an admin sets them (Тохиргоо → Процессын үүрэг). */
-export function ProcessRoles() {
+/** Each company's people for contracts and purchases, `company`'s first. In the user's system only an admin sets them (Тохиргоо → Процессын үүрэг). */
+export function ProcessRoles({ company }: { company: Id }) {
   const s = useApp()
-  const company = s.companies.find(c => c.id === s.company)
-  const people = sorted(s.people.filter(p => p.companies.includes(s.company) && pickable(p, Object.values(rolesOf(s, s.company)))).map(p => scoped(s).person(p.id)!))
+  const peopleOf = (c: Id) => sorted(s.people.filter(p => p.companies.includes(c) && pickable(p, Object.values(rolesOf(s, c)))).map(p => scoped(s).person(p.id)!))
   // A ХХК added before v33 borrows the first one's people, who may not work in it: each role starts at someone listed, as shown
-  const [f, setF] = useState(() => {
-    const r = rolesOf(s, s.company)
-    return Object.fromEntries(ALL_ROLES.map(k => [k, people.some(p => p.id === r[k]) ? r[k] : people[0]?.id])) as Record<ProcessRole, Id>
-  })
+  const start = (c: Id) => {
+    const r = rolesOf(s, c), list = peopleOf(c)
+    return Object.fromEntries(ALL_ROLES.map(k => [k, list.some(p => p.id === r[k]) ? r[k] : list[0]?.id])) as Record<ProcessRole, Id>
+  }
+  const [co, setCo] = useState(company)
+  const [f, setF] = useState(() => start(company))
+  const people = peopleOf(co)
   const submit = () => {
-    actions.setRoles(s.company, f)
+    actions.setRoles(co, f)
     toast('Процессын үүрэг хадгалагдлаа.')
     return true
   }
   return (
-    <FormSheet title="Процессын үүрэг" sub={`${company?.name}. Гэрээг хэн хянаж, хэн батлах, худалдан авалтыг хэн хийхийг тохируулна. Энэ тохиргоог зөвхөн админ өөрчилнө.`} submit="Хадгалах" onSubmit={submit} onClose={close} errors={{}}>
+    <FormSheet title="Процессын үүрэг" sub="Гэрээг хэн хянаж, хэн батлах, худалдан авалтыг хэн хийхийг тохируулна. Энэ тохиргоог зөвхөн админ өөрчилнө." submit="Хадгалах" onSubmit={submit} onClose={close} errors={{}}>
+      <CompanyField id="pr-company" value={co} among={here(s).filter(c => accessOf(s, s.me, c).admin)} onChange={c => { setCo(c); setF(start(c)) }} wide />
       {ALL_ROLES.map(r => (
         <Field key={r} id={`pr-${r}`} label={ROLE[r]}>
           <select id={`pr-${r}`} value={f[r]} onChange={e => setF({ ...f, [r]: e.target.value })}>

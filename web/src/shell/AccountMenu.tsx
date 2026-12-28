@@ -1,4 +1,4 @@
-// The person's own menu: settings, shortcuts, light/dark, signing out; with the example data (lib/demo.ts), putting it back.
+// The person's own menu: profile and settings, shortcuts, light/dark, signing out; with the example data (lib/demo.ts), putting it back.
 import { ChevronDown, Keyboard, LogOut, RotateCcw, Settings } from 'lucide-react'
 import { actions, getState, scoped, useApp } from '../lib/store'
 import { open, resetDemo, signOut } from '../lib/ui'
@@ -39,7 +39,7 @@ export function AccountMenu({ variant }: { variant: 'side' | 'toolbar' }) {
         </button>
       )}
       <Menu state={pop} label="Хувийн цэс" placement={variant === 'side' ? 'top-start' : 'bottom-end'}>
-        <MenuItem icon={<Settings className="ico" />} onSelect={pick(() => go('preferences'))}>Тохиргоо</MenuItem>
+        <MenuItem icon={<Settings className="ico" />} onSelect={pick(() => go('preferences'))}>Профайл, тохиргоо</MenuItem>
         <MenuItem icon={<Keyboard className="ico" />} onSelect={pick(() => open({ kind: 'shortcuts' }))}>Гарын товчлол</MenuItem>
         <hr />
         <MenuItem checked={s.settings.theme === 'light'} onSelect={pick(() => setTheme('light'))}>Цайвар</MenuItem>
