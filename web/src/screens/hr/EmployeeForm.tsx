@@ -32,6 +32,8 @@ const REQUIRED: Partial<Record<Key, string>> = {
   code: 'Ажилтны кодыг бичнэ үү.', dept: 'Хэлтсийг сонгоно уу.', position: 'Албан тушаалыг сонгоно уу.', hired: 'Ажилд орсон огноог сонгоно уу.',
   cNo: 'Гэрээний дугаарыг бичнэ үү.', cStart: 'Гэрээ эхэлсэн огноог сонгоно уу.', cEnd: 'Гэрээ дуусах огноог сонгоно уу.',
 }
+/** What a record made by giving access (dialogs/Invite.tsx) may lack: saving another change does not wait for it */
+const LATER: Key[] = ['regNo', 'phone', 'dept', 'position', 'cNo']
 
 /** Where a new employee of an ХХК starts: its first department, a free position there, and its next code */
 const startIn = (hr: HrView, prefix: string) => {
@@ -73,6 +75,8 @@ export default function EmployeeForm({ id }: { id?: string }) {
       kind: e?.contract.kind ?? 'open', cNo: e?.contract.no ?? '', cStart: e?.contract.start ?? today(), cEnd: e?.contract.end ?? '',
     }
   })
+  const [began] = useState(f)
+  const later = (k: Key) => !!editing && LATER.includes(k) && !began[k]
   const [errors, setErrors] = useState<Errors>({})
   const [shown, setShown] = useState(0) // bumps when the summary should take focus
 
@@ -88,7 +92,7 @@ export default function EmployeeForm({ id }: { id?: string }) {
     const val = v[k].trim()
     // The contact is kept only with a name, so a relation or phone without one would be lost
     if (!val && k === 'cName' && (v.cRelation.trim() || v.cPhone.trim())) return empty ? 'Холбоо барих хүний нэрийг бичнэ үү.' : ''
-    if (!val) return empty && REQUIRED[k] && (k !== 'cEnd' || v.kind !== 'open') ? REQUIRED[k]! : ''
+    if (!val) return empty && REQUIRED[k] && !later(k) && (k !== 'cEnd' || v.kind !== 'open') ? REQUIRED[k]! : ''
     switch (k) {
       case 'regNo': {
         const r = readRegNo(val)
@@ -161,7 +165,7 @@ export default function EmployeeForm({ id }: { id?: string }) {
     const data: Omit<Employee, 'id' | 'company' | 'moves' | 'files' | 'hue'> = {
       // A user the form does not list (removed since, or the hidden system admin) stays on the record
       user: f.user || (users.some(p => p.id === editing?.user) ? undefined : editing?.user), code: f.code.trim(), clan: opt(f.clan), family: f.family.trim(), given: f.given.trim(),
-      regNo: readRegNo(f.regNo)!.value, phone: phoneDigits(f.phone.trim()), email: opt(f.email), address: opt(f.address),
+      regNo: readRegNo(f.regNo)?.value ?? '', phone: phoneDigits(f.phone.trim()), email: opt(f.email), address: opt(f.address),
       education: opt(f.education), profession: opt(f.profession),
       contact: f.cName.trim() ? { name: f.cName.trim(), relation: f.cRelation.trim(), phone: phoneDigits(f.cPhone.trim()) } : undefined,
       dept: f.dept, position: f.position, manager: f.manager || undefined, hired: f.hired, probationEnd: opt(f.probationEnd),
@@ -187,6 +191,8 @@ export default function EmployeeForm({ id }: { id?: string }) {
   const bosses = hr.all.filter(x => current(x) && x.id !== editing?.id && x.id !== auto?.id).sort((a, b) => collator.compare(a.given, b.given))
   const pos = hr.positions.find(p => p.id === f.position)
   const free = pos ? pos.quota - (hr.filled.get(pos.id) ?? 0) + (editing?.position === pos.id && editing.status !== 'left' ? 1 : 0) : 0
+  const posHint = pos ? (free > 0 ? `${free} сул орон тоо байна` : 'Сул орон тоо байхгүй. Орон тоо хэтэрнэ.')
+    : f.dept && !hr.positions.some(p => p.dept === f.dept) ? 'Энэ хэлтэст албан тушаал бүртгэгдээгүй байна. «Бүтэц, орон тоо» хэсэгт нэмнэ үү.' : undefined
   const back = editing ? `#hr-${editing.id}` : '#hr-employees'
 
   // An employee belongs to a position of a department: without any in any ХХК to choose, there is nothing to save
@@ -246,11 +252,11 @@ export default function EmployeeForm({ id }: { id?: string }) {
             </Field>
           </div>
           <div className="eform__grid eform__grid--3">
-            <Field id="ef-regNo" label="Регистрийн дугаар" error={err('regNo')}
+            <Field id="ef-regNo" label="Регистрийн дугаар" error={err('regNo')} optional={later('regNo')}
               hint={reg ? `Төрсөн огноо ${dots(ymd(reg.birth))}, ${ageOn(reg.birth)} настай, ${reg.male ? 'эрэгтэй' : 'эмэгтэй'}` : 'Жишээ нь: УБ90010112'}>
               <input {...aria('regNo', true)} className="eform__w10" value={f.regNo} onChange={set('regNo')} autoComplete="off" spellCheck={false} />
             </Field>
-            <Field id="ef-phone" label="Утас" error={err('phone')}>
+            <Field id="ef-phone" label="Утас" error={err('phone')} optional={later('phone')}>
               <input {...aria('phone')} className="eform__w10" type="tel" inputMode="tel" value={f.phone} onChange={set('phone')} autoComplete="off" />
             </Field>
             <Field id="ef-email" label="Имэйл" error={err('email')} optional>
@@ -296,14 +302,15 @@ export default function EmployeeForm({ id }: { id?: string }) {
                 </select>
               </Field>
             )}
-            <Field id="ef-dept" label="Хэлтэс" error={err('dept')}>
+            <Field id="ef-dept" label="Хэлтэс" error={err('dept')} optional={later('dept')}>
               <select {...aria('dept')} value={f.dept} onChange={set('dept')}>
+                {later('dept') && <option value="">Сонгоогүй</option>}
                 {hr.departments.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
               </select>
             </Field>
-            <Field id="ef-position" label="Албан тушаал" error={err('position')}
-              hint={pos ? (free > 0 ? `${free} сул орон тоо байна` : 'Сул орон тоо байхгүй. Орон тоо хэтэрнэ.') : 'Энэ хэлтэст албан тушаал бүртгэгдээгүй байна. «Бүтэц, орон тоо» хэсэгт нэмнэ үү.'}>
-              <select {...aria('position', true)} value={f.position} onChange={set('position')}>
+            <Field id="ef-position" label="Албан тушаал" error={err('position')} optional={later('position')} hint={posHint}>
+              <select {...aria('position', !!posHint)} value={f.position} onChange={set('position')}>
+                {later('position') && <option value="">Сонгоогүй</option>}
                 {hr.positions.filter(p => p.dept === f.dept).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
               </select>
             </Field>
@@ -345,7 +352,7 @@ export default function EmployeeForm({ id }: { id?: string }) {
             ))}
           </fieldset>
           <div className="eform__grid eform__grid--3">
-            <Field id="ef-cNo" label="Гэрээний дугаар" error={err('cNo')}>
+            <Field id="ef-cNo" label="Гэрээний дугаар" error={err('cNo')} optional={later('cNo')}>
               <input {...aria('cNo')} value={f.cNo} onChange={set('cNo')} spellCheck={false} />
             </Field>
             <Field id="ef-cStart" label="Эхэлсэн огноо" error={err('cStart')}>

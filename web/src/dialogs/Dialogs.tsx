@@ -1,5 +1,6 @@
 import { useUi } from '../lib/ui'
 import { Shortcuts } from '../shell/Shortcuts'
+import { OwnSheet } from '../screens/OwnData'
 import { PersonDrawer } from './PersonDrawer'
 import { Invite } from './Invite'
 import { TaskDrawer } from './TaskDrawer'
@@ -25,6 +26,7 @@ export function Dialogs() {
   if (!dialog) return null
   switch (dialog.kind) {
     case 'shortcuts': return <Shortcuts />
+    case 'ownData': return <OwnSheet />
     case 'person': return <PersonDrawer key={dialog.id} id={dialog.id} />
     case 'invite': return <Invite employee={dialog.employee} />
     case 'task': return <TaskDrawer key={dialog.id} id={dialog.id} />

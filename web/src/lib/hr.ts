@@ -117,6 +117,57 @@ export function nextCode(prefix: string, employees: Employee[]) {
   return `${prefix}-${String(n).padStart(3, '0')}`
 }
 
+/**
+ * What someone fills in about themself once they are in (screens/OwnData.tsx; docs/decisions.md, 2026-12-28): their HR
+ * record came with the sign-in they were given. The rest of the record is the HR's to keep.
+ */
+export const OWN_DATA = ['clan', 'regNo', 'address', 'education', 'profession', 'contact'] as const
+export type OwnData = Partial<Pick<Employee, (typeof OWN_DATA)[number]>>
+export const REG_NO = 'Регистрийн дугаараа зөв бичнэ үү, жишээ нь УБ90010112.'
+export const CONTACT_NAME = 'Холбоо барих хүний нэрийг бичнэ үү.'
+export const CONTACT_PHONE = 'Утасны дугаарыг 8 оронтой тоогоор бичнэ үү, жишээ нь 99112233.'
+
+/** A person's own HR records of now, the main ХХК's first: what they fill in goes on each */
+export const ownRecords = (s: Pick<State, 'people' | 'employees'>, me: Id) =>
+  (s.people.find(p => p.id === me)?.companies ?? []).flatMap(c => s.employees.filter(e => e.company === c && e.user === me && current(e)))
+
+/** What every record should have is still on none of theirs. A clan name, a trade: only for whoever has one. */
+export function ownMissing(s: State) {
+  const mine = ownRecords(s, s.me)
+  return mine.length > 0 && (['regNo', 'address', 'education', 'contact'] as const).some(k => mine.every(e => !e[k]))
+}
+
+/** Why what they filled in cannot be kept, and at which answer; null when it can. The server asks this too (api.ts, own). */
+export function ownWrong(s: Pick<State, 'people' | 'employees'>, me: Id, data: unknown): { error: string; field?: string } | null {
+  const mine = ownRecords(s, me)
+  if (!mine.length) return { error: 'Таны бүртгэл Хүний нөөцөд алга. Хүний нөөцдөө хандана уу.' }
+  const bad = { error: 'Хүсэлт буруу байна.' }
+  const map = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
+  const line = (v: unknown) => typeof v === 'string' && v === v.trim() && v.length <= 200
+  if (!map(data)) return bad
+  const { contact, ...rest } = data
+  if (!Object.entries(rest).every(([k, v]) => (OWN_DATA as readonly string[]).includes(k) && line(v))) return bad
+  if ('contact' in data) {
+    if (!map(contact) || Object.keys(contact).sort().join() !== 'name,phone,relation' || !Object.values(contact).every(line)) return bad
+    if (Object.values(contact).some(Boolean)) {
+      if (!contact.name) return { error: CONTACT_NAME, field: 'contact' }
+      if (!/^\d{8}$/.test(contact.phone as string)) return { error: CONTACT_PHONE, field: 'contact' }
+    }
+  }
+  if ('regNo' in data) {
+    // Written once: attendance finds a person by it (server/api.ts, gateOf)
+    if (mine.some(e => e.regNo)) return { error: 'Регистрийн дугаарыг Хүний нөөц өөрчилнө.', field: 'regNo' }
+    if (readRegNo(data.regNo as string)?.value !== data.regNo) return { error: REG_NO, field: 'regNo' }
+    if (s.employees.some(e => e.regNo === data.regNo && mine.some(m => m.company === e.company)))
+      return { error: 'Энэ регистрийн дугаар өөр ажилтанд бүртгэлтэй байна. Хүний нөөцдөө хандана уу.', field: 'regNo' }
+  }
+  return null
+}
+
+/** As the record keeps it: an emptied answer is taken out of it */
+export const ownPatch = (d: OwnData): OwnData =>
+  Object.fromEntries(Object.entries(d).map(([k, v]) => [k, (typeof v === 'string' ? v : v?.name) ? v : undefined]))
+
 /** HR data of the person's ХХК, plus lookups. Cached per state object, like scoped(). */
 export interface HrScoped {
   employees: Employee[]

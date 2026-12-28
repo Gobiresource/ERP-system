@@ -19,6 +19,7 @@ export type Dialog =
   | { kind: 'dept'; id?: Id; company?: Id }
   | { kind: 'position'; id?: Id; dept?: Id }
   | { kind: 'shortcuts' }
+  | { kind: 'ownData' }
   | { kind: 'doc'; id: Id }
   | { kind: 'docAdd'; company?: Id }
   | { kind: 'docEdit'; id: Id }

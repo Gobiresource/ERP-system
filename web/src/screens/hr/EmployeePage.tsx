@@ -136,10 +136,10 @@ function General({ e }: { e: Employee }) {
           <Row label="Ургийн овог">{e.clan}</Row>
           <Row label="Эцэг/эхийн нэр">{e.family}</Row>
           <Row label="Нэр">{e.given}</Row>
-          <Row label="Регистрийн дугаар"><span className="tnum">{e.regNo}</span></Row>
+          <Row label="Регистрийн дугаар">{e.regNo && <span className="tnum">{e.regNo}</span>}</Row>
           <Row label="Төрсөн огноо">{reg && <span className="tnum">{dots(ymd(reg.birth))}</span>}</Row>
           <Row label="Нас, хүйс">{reg && `${ageOn(reg.birth)} нас, ${reg.male ? 'эрэгтэй' : 'эмэгтэй'}`}</Row>
-          <Row label="Утас"><span className="tnum">{e.phone}</span></Row>
+          <Row label="Утас">{e.phone && <span className="tnum">{e.phone}</span>}</Row>
           <Row label="Имэйл">{e.email}</Row>
           <Row label="Хаяг">{e.address}</Row>
           <Row label="Боловсрол">{e.education}</Row>
@@ -161,7 +161,7 @@ function General({ e }: { e: Employee }) {
         <h2 className="esheet__h">Хөдөлмөрийн гэрээ</h2>
         <dl>
           <Row label="Төрөл">{CONTRACT[e.contract.kind]}</Row>
-          <Row label="Дугаар"><span className="tnum">{e.contract.no}</span></Row>
+          <Row label="Дугаар">{e.contract.no && <span className="tnum">{e.contract.no}</span>}</Row>
           <Row label="Эхэлсэн огноо"><span className="tnum">{dots(e.contract.start)}</span></Row>
           <Row label="Дуусах огноо">{e.contract.end ? <span className="tnum">{dots(e.contract.end)}</span> : CONTRACT.open}</Row>
         </dl>

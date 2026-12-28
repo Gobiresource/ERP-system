@@ -1,11 +1,12 @@
 // Signed in with the password or a link (lib/auth.ts, arrive): before the app opens, a PIN for this device, which signs in
-// here from then on, and a picture of their own (the owner's wish, docs/decisions.md, 2026-12-25). Either can be passed
-// over; both are in Тохиргоо too.
+// here from then on, a picture of their own (the owner's wish, docs/decisions.md, 2026-12-25), and what their HR record
+// still lacks (2026-12-28). Each can be passed over; all three are in Тохиргоо too.
 import { useState } from 'react'
 import { Camera, Grip, TriangleAlert } from 'lucide-react'
 import '../styles/screens/login.css'
 import { pinOk } from '../lib/access'
 import { enter } from '../lib/auth'
+import { ownMissing } from '../lib/hr'
 import { actions, scoped, useApp } from '../lib/store'
 import { setPinRemote } from '../lib/sync'
 import { Wallpaper } from '../shell/Wallpaper'
@@ -13,19 +14,22 @@ import { Avatar } from '../ui/bits'
 import { photoFrom, photoOf } from '../ui/avatars'
 import { PinPad } from '../ui/PinPad'
 import { usePicture } from '../ui/usePicture'
+import { OwnData } from './OwnData'
 
 export default function Arrive({ proof }: { proof: string }) {
-  const { me } = scoped(useApp())
-  // Whether the picture is asked for is settled once: putting one in must not close the page
-  const [photo] = useState(() => !photoOf(me))
-  const [step, setStep] = useState<'pin' | 'photo'>('pin')
-  const on = () => (photo && step === 'pin' ? setStep('photo') : enter(me.id))
+  const s = useApp()
+  const { me } = scoped(s)
+  // What is asked for is settled once: a picture put in, or answers just kept, must not close the page
+  const [steps] = useState(() => ['pin', ...(photoOf(me) ? [] : ['photo']), ...(ownMissing(s) ? ['own'] : [])])
+  const [at, setAt] = useState(0)
+  const step = steps[at]
+  const on = () => (at + 1 < steps.length ? setAt(at + 1) : enter(me.id))
   return (
     <div className="login">
       <Wallpaper />
       <main className="login__main">
-        <div className="login__card login__card--mid glass glass--thick" key={step}>
-          {step === 'pin' ? <NewPin proof={proof} onDone={on} /> : <Photo onDone={on} />}
+        <div className={`login__card glass glass--thick${step === 'own' ? '' : ' login__card--mid'}`} key={step}>
+          {step === 'pin' ? <NewPin proof={proof} onDone={on} /> : step === 'photo' ? <Photo onDone={on} /> : <OwnData page onDone={on} />}
         </div>
       </main>
     </div>

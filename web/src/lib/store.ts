@@ -14,8 +14,9 @@ import { companyMark, today } from './format'
 import { docTypesFor } from './seedHr'
 import { seedLessons, teaches } from './training'
 import { STEPS, firstStep, leaveMove, mayAct, mayCancel, mayReturn, orderLines, ORDER_NAME, seedHrRequests, seedPurchases, stepOf, withMove } from './hrRequests'
-import { attach, changed, found, inviteRemote, link, passwordRemote } from './sync'
+import { attach, changed, found, inviteRemote, link, ownRemote, passwordRemote } from './sync'
 import { atHome, here } from './company'
+import { nextCode, ownPatch, ownRecords, ownWrong, type OwnData } from './hr'
 
 /** The system's own data, and apart from it the example data of checks and demonstrations (lib/demo.ts) */
 const KEY = DEMO ? 'erp:v1' : 'erp:data'
@@ -237,6 +238,12 @@ const editAccount = (who: Id, patch: Partial<Account>) =>
   set(s => ({ ...s, people: s.people.map(p => (p.id === who && p.account ? { ...p, account: { ...p.account, ...patch } } : p)) }))
 /** Adds and edits employees, departments and positions in the ХХК of the record */
 const mayEditHr = (r?: { company: Id }) => !!r && accessOf(state, state.me, r.company).hrEdit
+const HUES = ['blue', 'purple', 'pink', 'orange', 'green', 'teal', 'indigo'] as const
+/** A new HR record of a ХХК, its history beginning with the hire */
+const newEmployee = (e: Omit<Employee, 'id' | 'company' | 'moves' | 'files' | 'hue'>, company: Id): Employee => ({
+  ...e, id: uid('e'), company, files: [], hue: HUES[state.employees.length % HUES.length],
+  moves: [{ id: uid('m'), date: e.hired, kind: 'hired', note: state.positions.find(p => p.id === e.position)?.name }],
+})
 const employee = (id: Id) => state.employees.find(e => e.id === id)
 const dept = (id: Id) => state.departments.find(d => d.id === id)
 const position = (id: Id) => state.positions.find(p => p.id === id)
@@ -361,25 +368,33 @@ export const actions = {
   setPresence: (id: Id, presence: Presence) => set(s => ({ ...s, people: s.people.map(p => (p.id === id ? { ...p, presence } : p)) })),
   /**
    * A new user, who signs in with the login and password given: their main ХХК first, with `access` in every one of
-   * them; only someone who may give that in each adds them. For an `employee` of the main one, their HR record names the
-   * user, and gives their position and department. With a server the password may be left out: the person comes with the
-   * sign-in link (`link`) they set their own with.
+   * them; only someone who may give that in each adds them. `hr` is their HR record, which names the user: one that is
+   * there already, or the place in the main ХХК a new one starts with; none for someone who is not an employee. With a
+   * server the password may be left out: the person comes with the sign-in link (`link`) they set their own with.
    */
-  async invite(p: Pick<Person, 'given' | 'family' | 'email'>, login: string, password: string, access: Access, companies = [state.company], employee?: Id): Promise<(Person & { link?: string }) | { error: string } | null> {
+  async invite(p: Pick<Person, 'given' | 'family' | 'email'>, login: string, password: string, access: Access, companies = [state.company], hr?: Id | Pick<Employee, 'dept' | 'position'>): Promise<(Person & { link?: string }) | { error: string } | null> {
     if (!companies.every(c => grants(accessOf(state, state.me, c), access)) || !loginFree(login)) return null
-    const hues = ['blue', 'purple', 'pink', 'orange', 'green', 'teal', 'indigo'] as const
     const rights = { login: loginKey(login), active: true, access: Object.fromEntries(companies.map(c => [c, { ...access }])) }
-    const person = { ...p, id: uid('u'), role: 'Ажилтан', team: '', companies, presence: 'away' as const, hue: hues[state.people.length % hues.length], capacity: 40 }
+    const person = { ...p, id: uid('u'), role: 'Ажилтан', team: '', companies, presence: 'away' as const, hue: HUES[state.people.length % HUES.length], capacity: 40 }
+    const [main] = companies
+    // The rest of the record is the person's to fill in once they sign in (saveOwn), and Хүний нөөц's: whom they work
+    // under, too. Until that is set, no monthly report is asked of them.
+    const hire = typeof hr !== 'object' ? undefined : newEmployee({
+      ...hr, user: person.id, family: p.family, given: p.given, regNo: '', phone: rights.login, status: 'active',
+      code: nextCode(state.companies.find(c => c.id === main)!.code, state.employees.filter(e => e.company === main)),
+      hired: today(), manager: 'none', contract: { kind: 'open', no: '', start: today() },
+    }, main)
+    const employee = typeof hr === 'string' ? hr : undefined
     if (link.on) {
       // The server makes the person with what signs them in, or says why not (a login taken in a ХХК not seen from here)
-      const j = await inviteRemote({ ...person, account: rights } as Person, password, employee)
+      const j = await inviteRemote({ ...person, account: rights } as Person, password, employee, hire)
       if ('error' in j) return j
       const made = state.people.find(x => x.id === person.id)
       return made ? { ...made, link: j.link } : null
     }
     const salt = newSalt()
     const made: Person = { ...person, account: { ...rights, salt, hash: await hashOf(password, salt) } }
-    set(s => ({ ...s, people: [...s.people, made], employees: s.employees.map(e => (e.id === employee ? { ...e, user: made.id } : e)) }))
+    set(s => ({ ...s, people: [...s.people, made], employees: [...s.employees.map(e => (e.id === employee ? { ...e, user: made.id, phone: e.phone || rights.login } : e)), ...(hire ? [hire] : [])] }))
     return made
   },
 
@@ -474,6 +489,15 @@ export const actions = {
         employees: Object.keys(hr).length ? s.employees.map(e => (e.user === s.me ? { ...e, ...hr } : e)) : s.employees,
       }
     }),
+  /** What someone fills in about themself, on each HR record of theirs; or why it cannot be kept (lib/hr.ts, ownWrong) */
+  async saveOwn(data: OwnData): Promise<{ error: string; field?: string } | null> {
+    if (link.on) return ownRemote(data)
+    const wrong = ownWrong(state, state.me, data)
+    if (wrong) return wrong
+    const mine = ownRecords(state, state.me)
+    set(s => ({ ...s, employees: s.employees.map(e => (mine.includes(e) ? { ...e, ...ownPatch(data) } : e)) }))
+    return null
+  },
   logFocus: (minutes: number) => set(s => ({ ...s, focusLog: [...s.focusLog, { at: new Date().toISOString(), minutes, who: s.me }] })),
 
   // Human resources
@@ -483,9 +507,7 @@ export const actions = {
    */
   addEmployee(e: Omit<Employee, 'id' | 'company' | 'moves' | 'files' | 'hue'>, company: Id) {
     if (!mayEditHr({ company })) return null
-    const hues = ['blue', 'purple', 'pink', 'orange', 'green', 'teal', 'indigo'] as const
-    const note = state.positions.find(p => p.id === e.position)?.name
-    const emp: Employee = { ...e, id: uid('e'), company, moves: [{ id: uid('m'), date: e.hired, kind: 'hired', note }], files: [], hue: hues[state.employees.length % hues.length] }
+    const emp = newEmployee(e, company)
     const { given, family, email } = emp
     set(s => ({ ...s, employees: [...s.employees, emp], people: s.people.map(p => (p.id === emp.user ? { ...p, given, family, email: email ?? p.email } : p)) }))
     return emp

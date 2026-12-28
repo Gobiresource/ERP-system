@@ -24,7 +24,7 @@ const CODE = process.argv.slice(2).find(a => a.startsWith('--code='))?.slice(7) 
 const SLOW = REMOTE ? 3 : 1;
 let fails = 0;
 /** Each test person's phone number, which they sign in with (docs/decisions.md, 2026-12-13) */
-const PHONE = { saruul: '88110011', nomin: '88110022' };
+const PHONE = { saruul: '88110011', nomin: '88110022', shine: '88110066' };
 /** A portrait-shaped picture, as a phone's camera gives one: drawn in the page, as PNG bytes */
 const picture = async page => Buffer.from((await page.evaluate(() => {
   const c = document.createElement('canvas'); c.width = 600; c.height = 900;
@@ -88,11 +88,11 @@ async function up(url) {
         if ((await answer).ok()) await x.pass();
         await wait(900);
       },
-      /** Past the two pages between a password or a link and the app: a PIN for this browser, a picture of their own */
+      /** Past the pages between a password or a link and the app: a PIN for this browser, a picture of their own, what their employee record lacks */
       pass: async () => {
         await p.locator('h1', { hasText: 'PIN код үүсгэх' }).waitFor({ timeout: 20000 }); await p.getByRole('button', { name: 'Одоо биш' }).click(); await wait(400);
         const later = p.getByRole('button', { name: 'Дараа нь' });
-        if (await later.count()) { await later.click(); await wait(400); }
+        for (let i = 0; i < 2 && await later.count(); i++) { await later.click(); await wait(400); }
       },
       /** The four figures, on the pad of the page */
       pin: async figures => { for (const n of figures) await p.locator('.pin__key', { hasText: n }).click(); await wait(1200); },
@@ -104,7 +104,7 @@ async function up(url) {
   };
   const invite = async (a, given, family, name, preset) => {
     await a.go('admin'); await a.p.getByRole('button', { name: 'Нэвтрэх эрх өгөх' }).first().click(); await a.wait(600);
-    await a.p.locator('#inv-who').selectOption('+'); // no employee record: their name is typed
+    await a.p.locator('#inv-who').selectOption('+'); // no employee: they get no record
     await a.p.locator('#inv-given').fill(given); await a.p.locator('#inv-family').fill(family); await a.p.locator('#inv-email').fill(`${name}@turshilt.mn`);
     await a.p.locator('#inv-phone').fill(PHONE[name]); await a.p.locator('#inv-preset').selectOption(preset);
     ok(await a.p.locator('#inv-password').count() === 0, 'with a server, adding someone asks for no password');
@@ -273,7 +273,7 @@ async function up(url) {
   await a.sync(); await a.go('hr-employees');
   ok((await a.main()).includes('Номин') && (await a.main()).includes('УБ95050512') || (await a.main()).includes('Номин'), 'who show in the admin\'s Хүний нөөц');
   rows = await b.rows();
-  ok(Object.values(rows.employees).length === 2 && Object.values(rows.employees).every(e => e.card === true && e.regNo === '' && e.phone === ''), 'the staff member\'s browser is sent no registration number or phone: only who is where in the structure');
+  ok(Object.values(rows.employees).length === 2 && Object.values(rows.employees).every(e => e.card === true && e.phone === '') && rows.employees.e1.regNo === '' && rows.employees.e2.regNo === 'УБ95050512', 'the staff member\'s browser is sent nobody\'s registration number but their own, and no phone: only who is where in the structure');
   // Department and position have one place, Хүний нөөц (docs/decisions.md, 2026-12-23)
   await b.sync(); await b.go('team');
   const card = await b.p.locator('.mcard', { hasText: 'Номин' }).innerText();
@@ -611,6 +611,44 @@ async function up(url) {
   ok((await f.main()).includes('Номин') && !(await f.main()).includes('Системийн админ'), 'their name stays on the chat they were in');
   await invite(f, 'Туяа', 'Бат', 'nomin', 'staff');
   ok((await f.main()).includes('Туяа'), 'their number is free for someone new');
+
+  // ---- A new employee: their record is made with the access, and they fill in the rest of it themselves on the way in (docs/decisions.md, 2026-12-28)
+  await f.p.getByRole('button', { name: 'Нэвтрэх эрх өгөх' }).first().click(); await f.wait(600);
+  await f.p.locator('#inv-given').fill('Тэмүүлэн'); await f.p.locator('#inv-family').fill('Болд'); await f.p.locator('#inv-phone').fill(PHONE.shine); await f.p.locator('#inv-position').selectOption('o1');
+  await f.p.getByRole('button', { name: 'Эрх өгөх', exact: true }).click(); await f.p.waitForSelector('#sl-url', { timeout: 20000 });
+  const newLink = await f.p.locator('#sl-url').inputValue();
+  await f.p.keyboard.press('Escape'); await f.wait(500);
+  rows = await f.rows();
+  const newcomer = Object.values(rows.people).find(x => x?.account?.login === PHONE.shine);
+  const record = async () => Object.values((await f.rows()).employees).find(e => e?.user === newcomer.id);
+  let rec = await record();
+  ok(rec?.given === 'Тэмүүлэн' && rec.company === co && rec.phone === PHONE.shine && rec.dept === 'd1' && rec.position === 'o1' && rec.regNo === '' && rec.manager === 'none', 'a new employee is given access: the server holds their record with it, in the place chosen');
+  const h = await open('newcomer');
+  await h.p.goto(newLink, { waitUntil: 'networkidle' }); await h.wait(900);
+  await h.p.locator('#jn-password').fill('Turshilt2026'); await h.p.locator('#jn-again').fill('Turshilt2026'); await h.p.getByRole('button', { name: 'Нэвтрэх', exact: true }).click();
+  await h.p.locator('h1', { hasText: 'PIN код үүсгэх' }).waitFor({ timeout: 20000 }); await h.p.getByRole('button', { name: 'Одоо биш' }).click(); await h.wait(400);
+  await h.p.getByRole('button', { name: 'Дараа нь' }).click(); await h.wait(400);
+  const asks = () => h.p.locator('.own__q').innerText().catch(() => '');
+  const enter = async text => { await h.p.locator('.own [data-autofocus]').fill(text); await h.p.keyboard.press('Enter'); await h.wait(300); };
+  ok(await asks() === 'Миний мэдээлэл' && (await h.p.locator('.own__sub').innerText()) === '8 асуулт', 'after the PIN and the picture they are asked for the rest of their record');
+  await h.p.getByRole('button', { name: 'Эхлэх' }).click(); await h.wait(300);
+  await enter('Боржигон'); await enter('УБ95050512'); await enter('temuulen@turshilt.mn'); await enter('Улаанбаатар, Сүхбаатар дүүрэг');
+  await h.p.getByRole('button', { name: 'Бакалавр' }).click(); await h.wait(600);
+  await enter('Уурхайн инженер');
+  await h.p.getByRole('button', { name: 'Ээж' }).click(); await h.wait(600);
+  await h.p.locator('#own-name').fill('Туяа'); await h.p.locator('#own-phone').fill('99112244'); await h.p.keyboard.press('Enter'); await h.wait(400);
+  ok(await asks() === 'Мэдээллээ шалгана уу' && !(await record()).clan, 'one after another to the list of their answers, and the server has none of them yet');
+  await h.p.getByRole('button', { name: 'Дуусгах' }).click(); await h.wait(1200);
+  ok(await asks() === 'Регистрийн дугаар' && (await h.p.locator('#own-regNo-error').innerText().catch(() => '')).startsWith('Энэ регистрийн дугаар өөр ажилтанд бүртгэлтэй байна.') && !(await record()).clan, 'a colleague\'s registration number: back at that question, told why, and nothing kept');
+  await enter('уб 95010112');
+  await h.p.getByRole('button', { name: 'Дуусгах' }).click();
+  ok(await h.p.waitForSelector('dialog.welcome[open] .welcome__name', { timeout: 20000 }).then(() => true, () => false), 'put right, they are in and welcomed');
+  await h.wait(1200); await h.skip();
+  rows = await f.rows(); rec = await record();
+  ok(rec.clan === 'Боржигон' && rec.regNo === 'УБ95010112' && rec.address === 'Улаанбаатар, Сүхбаатар дүүрэг' && rec.education === 'Бакалавр' && rec.profession === 'Уурхайн инженер' && rec.contact?.relation === 'Ээж' && rec.contact.name === 'Туяа' && rec.position === 'o1' && rows.people[newcomer.id].email === 'temuulen@turshilt.mn', 'all of it is on their record, the e-mail on their profile, and their place stays');
+  ok(await h.p.locator('.own-card').count() === 0, 'and Нүүр asks for nothing more');
+  await f.sync(); await f.go(`hr-${rec.id}`);
+  ok((await f.main()).includes('УБ95010112') && (await f.main()).includes('Боржигон'), 'Хүний нөөц reads it on their page');
 
   await browser.close();
   console.log(errors.length ? `PAGE ERRORS: ${[...new Set(errors)].slice(0, 6).join(' / ')}` : 'no page errors');

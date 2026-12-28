@@ -5,8 +5,9 @@
 import { useSyncExternalStore } from 'react'
 import { hashOf, newSalt } from './access'
 import { DEMO } from './demo'
+import type { OwnData } from './hr'
 import { Mirror, type Answer, type Change } from './merge'
-import type { Id, Person, State } from './types'
+import type { Employee, Id, Person, State } from './types'
 
 /** Whose PIN opens this browser (server/api.ts), as much of them as the sign-in page shows */
 export type Known = Pick<Person, 'id' | 'given' | 'family' | 'avatar' | 'hue'>
@@ -263,14 +264,24 @@ export async function found(first: State, login: string, password: string, code:
 
 /**
  * A new person (dialogs/Invite.tsx), with the password they sign in with, or without: then the answer carries the
- * sign-in link they set their own with. For an `employee`, their HR record names the person too. Once done, both are in
- * the data here.
+ * sign-in link they set their own with. An `employee`'s HR record names the person too; `hire` is a new one of theirs.
+ * Once done, all of it is in the data here.
  */
-export async function inviteRemote(person: Person, password?: string, employee?: Id) {
+export async function inviteRemote(person: Person, password?: string, employee?: Id, hire?: Employee) {
   const salt = newSalt()
-  const j = await call<{ link?: string }>('invite', { person, employee, pos: store.get().people.length + 1, ...(password ? { salt, hash: await hashOf(password, salt) } : {}) })
+  const j = await call<{ link?: string }>('invite', { person, employee, hire, pos: store.get().people.length + 1, ...(password ? { salt, hash: await hashOf(password, salt) } : {}) })
   if (!('error' in j)) await sync()
   return j
+}
+
+/** What someone fills in about themself (screens/OwnData.tsx): once kept, it is in the data here */
+export async function ownRemote(data: OwnData) {
+  const no = await ask('own', { data })
+  if (!no) {
+    dirty = true
+    await sync()
+  }
+  return no
 }
 
 /**

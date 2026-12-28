@@ -2,7 +2,8 @@
 // and its one admin, who holds every right; nothing made up is left on any page and the test tools of the example data
 // are gone; the system can be built up from nothing (a department, a position, an employee, who is then given the right
 // to sign in, others with no employee record, a chat); a user is stopped, removed and brought back from Удирдлага's
-// list, their number then free for someone new; Ирц shows by itself (our only ХХК takes Timely's only organisation)
+// list, their number then free for someone new; a new employee's record is made with their access and they fill in the
+// rest of it themselves; Ирц shows by itself (our only ХХК takes Timely's only organisation)
 // within each person's right, behind the server's code; a browser that still holds the example data keeps it untouched.
 // Timely is answered by the script itself with made-up people: no key, no server, no real attendance.
 //
@@ -18,7 +19,7 @@ const month = ub.slice(0, 7), today = ub.slice(0, 10);
 let fails = 0;
 const ok = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) fails++; };
 /** Each test person's phone number, which they sign in with (docs/decisions.md, 2026-12-13) */
-const PHONE = { saruul: '88110011', nomin: '88110022', temuujin: '88110033', anar: '88110044', erdene: '88110055' };
+const PHONE = { saruul: '88110011', nomin: '88110022', temuujin: '88110033', anar: '88110044', erdene: '88110055', shine: '88110066' };
 /** A portrait-shaped picture, as a phone's camera gives one: drawn in the page, as PNG bytes */
 const picture = async page => Buffer.from((await page.evaluate(() => {
   const c = document.createElement('canvas'); c.width = 600; c.height = 900;
@@ -75,7 +76,7 @@ const TWO = [...ONE, { id: 78, name: 'Хоёр дахь байгууллага �
   /** Presses «Эрх өгөх»: what the window says is wrong, if it stays open */
   const give = async () => { await p.getByRole('button', { name: 'Эрх өгөх', exact: true }).click(); await wait(900); return p.evaluate(() => document.querySelector('dialog[open] .mform__errors')?.innerText ?? ''); };
   const whos = async () => (await p.locator('#inv-who option').allInnerTexts()).join('|');
-  /** Someone with no employee record: their name is typed */
+  /** Someone who is no employee: they get no record */
   const invite = async (given, family, name, preset) => {
     await openGive(); await p.locator('#inv-who').selectOption('+');
     await p.locator('#inv-given').fill(given); await p.locator('#inv-family').fill(family); await p.locator('#inv-email').fill(`${name}@turshilt.mn`);
@@ -183,15 +184,17 @@ const TWO = [...ONE, { id: 78, name: 'Хоёр дахь байгууллага �
   ok((await p.locator('dialog[open]').last().innerText()).includes('Өөр хэрэглэгч бүртгэгдээгүй байна.'), 'Шинэ зурвас with nobody else says so');
   await p.keyboard.press('Escape'); await wait(400);
 
-  // Нэвтрэх эрх өгөх: an employee is registered once, in Хүний нөөц, and chosen here (docs/decisions.md, 2026-12-23)
+  // Нэвтрэх эрх өгөх: to a new employee, or to one registered in Хүний нөөц, chosen here (docs/decisions.md, 2026-12-28)
   await openGive();
   const form = await p.locator('dialog[open]').last().innerText();
-  ok(!/Хэлтэс|Албан тушаал/.test(form) && await p.locator('#inv-company').inputValue() === s.company && form.includes('Өөр компани бүртгэгдээгүй байна.'), 'Нэвтрэх эрх өгөх asks for no department or position; the main ХХК is there, and that there is no other yet');
-  ok(await whos() === 'Сонгоно уу|Б.Тест-Нэг, Нягтлан бодогч|Ажилтны бүртгэлгүй хүн…' && await p.locator('#inv-given').count() === 0, `it offers the employee of Хүний нөөц, whose name nobody types again (${await whos()})`);
+  ok(!form.includes('Хэлтэс') && form.includes('Албан тушаал (заавал биш)') && await p.locator('#inv-company').inputValue() === s.company && form.includes('Өөр компани бүртгэгдээгүй байна.'), 'Нэвтрэх эрх өгөх asks for no department, and the position only if known; the main ХХК is there, and that there is no other yet');
+  ok(await whos() === 'Шинэ ажилтан|Б.Тест-Нэг, Нягтлан бодогч|Ажилтан биш хүн' && await p.locator('#inv-who').inputValue() === '*' && await p.locator('#inv-given').count() === 1, `it starts with a new employee, and offers the one of Хүний нөөц (${await whos()})`);
   let said = await give();
-  ok(['Ажилтнаа сонгоно уу.', 'Утасны дугаарыг бичнэ үү.', 'Түр нууц үгийг бичнэ үү.'].every(x => said.includes(x)), 'nothing filled in: the three things it needs');
+  ok(['Нэрийг бичнэ үү.', 'Эцэг/эхийн нэрийг бичнэ үү.', 'Утасны дугаарыг бичнэ үү.', 'Түр нууц үгийг бичнэ үү.'].every(x => said.includes(x)), 'nothing filled in: the four things it needs');
+  await p.locator('#inv-given').fill(' тест-нэг '); await p.locator('#inv-family').fill('Бат');
+  ok((await give()).includes('Ийм нэртэй ажилтан бүртгэлтэй байна. Дээрх «Хэнд» хэсгээс сонгоно уу.'), 'the name of the one registered already: said to choose them, so nobody gets a second record');
   await p.locator('#inv-who').selectOption({ index: 1 });
-  ok(await p.locator('#inv-phone').inputValue() === '99112233', 'the employee\'s phone number comes from their record');
+  ok(await p.locator('#inv-phone').inputValue() === '99112233' && await p.locator('#inv-given, #inv-position').count() === 0, 'chosen, nobody types their name again, and their phone number comes from their record');
   await p.locator('#inv-password').fill('Turshilt2026'); await p.locator('#inv-phone').fill('8811 001');
   ok((await give()).includes('Утасны дугаарыг 8 оронтой тоогоор бичнэ үү, жишээ нь 99112233.'), 'a phone number needs its 8 digits');
   await p.locator('#inv-phone').fill(PHONE.saruul);
@@ -201,13 +204,12 @@ const TWO = [...ONE, { id: 78, name: 'Хоёр дахь байгууллага �
   const linked = s.people.find(x => x.account?.login === '99112233');
   ok(said === '' && linked?.given === 'Тест-Нэг' && s.employees.length === 1 && s.employees[0].user === linked.id && (await p.locator('.island__msg').first().innerText()).includes('Б.Тест-Нэг нэвтрэх эрхтэй боллоо.'), 'the employee signs in from now on: one record, linked to the account');
   await openGive();
-  ok(await whos() === 'Сонгоно уу|Ажилтны бүртгэлгүй хүн…' && (await p.locator('#inv-who-hint').innerText()).includes('Нэвтрэх эрхгүй ажилтан алга.'), 'nobody waits for it now, and it says where a new employee is registered');
-  await p.locator('dialog[open]').getByRole('button', { name: 'Ажилтан нэмэх' }).click(); await wait(900);
-  ok(p.url().endsWith('#hr-new') && await p.locator('dialog[open]').count() === 0 && await p.locator('.eform').count() === 1, 'its button leads to Хүний нөөц → Ажилтан нэмэх');
+  ok(await whos() === 'Шинэ ажилтан|Ажилтан биш хүн', 'nobody registered waits for it now');
+  await p.keyboard.press('Escape'); await wait(500);
   await invite('Номин', 'Гантулга', 'nomin', 'hr');
   s = await st();
   const nomin = s.people.find(x => x.account?.login === PHONE.nomin);
-  ok(nomin?.given === 'Номин' && nomin.email === 'nomin@turshilt.mn' && nomin.account.access[s.company].attendance === 'all' && !nomin.account.sysadmin && s.employees.length === 1, 'someone with no employee record gets access too, with the Хүний нөөц rights');
+  ok(nomin?.given === 'Номин' && nomin.email === 'nomin@turshilt.mn' && nomin.account.access[s.company].attendance === 'all' && !nomin.account.sysadmin && s.employees.length === 1, 'someone who is no employee gets access too, with the Хүний нөөц rights, and no record');
   await invite('Тэмүүжин', 'Очир', 'temuujin', 'head');
   await invite('Анар', 'Сүрэн', 'anar', 'staff');
   s = await st();
@@ -349,7 +351,7 @@ const TWO = [...ONE, { id: 78, name: 'Хоёр дахь байгууллага �
   const others = async () => (await p.locator('dialog[open] .adm-company-list label').allInnerTexts()).map(x => x.trim()).join('|');
   await openGive();
   ok((await p.locator('#inv-company option').allInnerTexts()).join('|') === `${one.name}|${two.name}` && await p.locator('#inv-company').inputValue() === one.id && await others() === two.name, 'with two ХХК the form offers both as the main one, the giver\'s own chosen, and the rest to tick');
-  ok(await whos() === 'Сонгоно уу|Д.Тест-Зургаа, Жолооч|Ажилтны бүртгэлгүй хүн…', `the employees of every ХХК are in the one list (${await whos()})`);
+  ok(await whos() === 'Шинэ ажилтан|Д.Тест-Зургаа, Жолооч|Ажилтан биш хүн', `the employees of every ХХК are in the one list (${await whos()})`);
   await p.locator('#inv-who').selectOption({ index: 1 }); await wait(200);
   ok(await p.locator('#inv-company').inputValue() === two.id && await others() === one.name, 'one chosen, their own ХХК is the main one by itself');
   await p.locator('dialog[open] .adm-company-list input').check();
@@ -419,6 +421,44 @@ const TWO = [...ONE, { id: 78, name: 'Хоёр дахь байгууллага �
   await signOut(); await signIn(PHONE.anar, 'Turshilt2026', true);
   ok((await p.locator('dialog.welcome .welcome__name').innerText().catch(() => '')).includes('Сод'), 'and signs in the new person, not the one removed');
   await p.locator('.welcome__skip').click(); await wait(800);
+  await signOut(); await signIn(PHONE.saruul, 'Turshilt2026', false);
+
+  // ---- A new employee: their record is made with the access, and they fill in the rest of it themselves (docs/decisions.md, 2026-12-28)
+  await openGive();
+  await p.locator('#inv-given').fill('Тест-Шинэ'); await p.locator('#inv-family').fill('Болд'); await p.locator('#inv-phone').fill(PHONE.shine); await p.locator('#inv-password').fill('Turshilt2026');
+  said = await give();
+  const fresh = async () => (await st()).employees.find(e => e.given === 'Тест-Шинэ');
+  s = await st();
+  let rec = await fresh();
+  const who = s.people.find(x => x.account?.login === PHONE.shine);
+  ok(said === '' && !!who && rec?.user === who.id && rec.company === one.id && rec.phone === PHONE.shine && rec.hired === today && rec.regNo === '' && rec.position === '' && rec.manager === 'none' && rec.code && s.employees.filter(e => e.code === rec.code && e.company === rec.company).length === 1, 'a new employee gets access: their record is there with it, begun today, with a code of its own');
+  await go('hr-employees');
+  ok((await p.locator('.emp-table tbody tr', { hasText: 'Тест-Шинэ' }).innerText().catch(() => '')).includes('Бөглөөгүй') && !/undefined|null/.test(await main()), 'it is in the list of Хүний нөөц, its place still to choose');
+  await go(`hr-${rec.id}`);
+  ok((await main()).includes('Тест-Шинэ') && !/undefined|null|NaN|Invalid/.test(await main()), 'and opens');
+  await signOut(); await signIn(PHONE.shine, 'Turshilt2026', true); await p.locator('.welcome__skip').click(); await wait(900);
+  ok((await p.locator('.own-card').innerText().catch(() => '')).includes('Миний мэдээлэл дутуу байна'), 'signed in, Нүүр says what they have still to fill in');
+  await p.locator('.own-card').getByRole('button', { name: 'Бөглөх' }).click(); await wait(500);
+  const question = () => p.locator('dialog[open] .own__q').innerText();
+  const enter = async text => { await p.locator('dialog[open] .own [data-autofocus]').fill(text); await p.keyboard.press('Enter'); await wait(250); };
+  await p.getByRole('button', { name: 'Эхлэх' }).click(); await wait(250);
+  const first = await question(); await p.getByRole('button', { name: 'Алгасах' }).click(); await wait(250);
+  ok(first === 'Ургийн овог' && await question() === 'Регистрийн дугаар', 'one question on a screen; one passed over leads to the next');
+  await enter('УБ90'); const refused = await p.locator('#own-regNo-error').innerText().catch(() => '');
+  await enter('уб 97010112');
+  ok(refused.length > 0 && await question() === 'Имэйл хаяг', 'a registration number that is none is told at once; a right one, however typed, goes on');
+  await p.getByRole('button', { name: 'Алгасах' }).click(); await wait(250);
+  await enter('Улаанбаатар, Сүхбаатар дүүрэг');
+  await p.keyboard.press('4'); await wait(500);
+  ok(await question() === 'Мэргэжил', 'an answer chosen, by its number too, leads on by itself');
+  await p.getByRole('button', { name: 'Алгасах' }).click(); await wait(250);
+  await p.getByRole('button', { name: 'Ээж' }).click(); await wait(500);
+  await p.locator('#own-name').fill('Туяа'); await p.locator('#own-phone').fill('9911 2244'); await p.keyboard.press('Enter'); await wait(300);
+  rec = await fresh();
+  ok(await question() === 'Мэдээллээ шалгана уу' && rec.regNo === '' && !rec.address, 'at the end their answers are listed, and nothing is kept before «Дуусгах»');
+  await p.getByRole('button', { name: 'Дуусгах' }).click(); await wait(900);
+  rec = await fresh();
+  ok(rec.regNo === 'УБ97010112' && rec.address === 'Улаанбаатар, Сүхбаатар дүүрэг' && rec.education === 'Бакалавр' && rec.contact?.name === 'Туяа' && rec.contact.phone === '99112244' && rec.phone === PHONE.shine && await p.locator('.own-card').count() === 0, 'then it is all on their record, and Нүүр asks no more');
   await signOut(); await signIn(PHONE.saruul, 'Turshilt2026', false);
 
   // ---- A browser that still holds the example data

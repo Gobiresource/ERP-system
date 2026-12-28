@@ -560,7 +560,7 @@ export function AttendanceOne({ id }: { id: string }) {
       ) : !row ? (
         <section className="card glass" data-enter>
           <Empty icon={<UserRound className="ico" />} title="Энэ ажилтан Timely-д олдсонгүй"
-            text={ours ? `Timely-д ${ours.regNo} регистрийн дугаартай ажилтан байхгүй. Дугаарыг хоёр системд шалгана уу.` : 'Ажилтан бүртгэлээс хасагдсан эсвэл өөр ХХК-д байж магадгүй.'}>
+            text={ours ? ours.regNo ? `Timely-д ${ours.regNo} регистрийн дугаартай ажилтан байхгүй. Дугаарыг хоёр системд шалгана уу.` : ours.card && ours.user !== a.s.me ? 'Регистрийн дугаарыг хоёр системд шалгана уу.' : 'Регистрийн дугаар нь Хүний нөөцөд бүртгэгдээгүй байна.' : 'Ажилтан бүртгэлээс хасагдсан эсвэл өөр ХХК-д байж магадгүй.'}>
             <a className="btn btn--glass" href="#hr-attendance">Бүх ажилтны ирц харах</a>
           </Empty>
         </section>

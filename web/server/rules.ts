@@ -7,6 +7,7 @@
 import type { Chat, Contract, Doc, DocRequest, Draft, Employee, HrRequest, Id, Message, MonthReport, Person, Project, ScanItem, State, Task } from '../src/lib/types.ts'
 import { PHONE_FORMAT, accessOf, changesTask, docView, grants, inProject, managesAccount, managesCompanies, seer, seesTask, teamOf } from '../src/lib/access.ts'
 import { rolesOf } from '../src/lib/contracts.ts'
+import { OWN_DATA } from '../src/lib/hr.ts'
 import { actorsOf, involves } from '../src/lib/hrRequests.ts'
 import { managerOf, seesAll } from '../src/lib/reports.ts'
 import { teaches } from '../src/lib/training.ts'
@@ -109,7 +110,10 @@ export function see(x: Ctx, c: Table, r: { id: Id; co: string; k: string; data: 
       return ok(x.chats.has(r.k))
     case 'employees': {
       const e = x.rec<Employee>('employees', r.id)
-      return !e || !member(x, e.company) ? null : whole(x, e) ? r.data : JSON.stringify(card(e))
+      if (!e || !member(x, e.company)) return null
+      if (whole(x, e)) return r.data
+      // One's own card has what one filled in about oneself, too (api.ts, own)
+      return JSON.stringify(e.user === x.me ? { ...card(e), ...Object.fromEntries(OWN_DATA.map(k => [k, e[k]])) } : card(e))
     }
     case 'requests': case 'scans':
       return ok(r.k === x.me || rights(x, r.co).docsEdit)

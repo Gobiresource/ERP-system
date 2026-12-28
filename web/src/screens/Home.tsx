@@ -14,6 +14,7 @@ import { Seg } from '../ui/Seg'
 import { AvatarStack, Avatar, Prio, ProjectChip, ProjectGlyph, PRESENCE, PSTATUS, eventHue } from '../ui/bits'
 import { Bars } from '../ui/charts'
 import { CompanyTag } from '../ui/Company'
+import { OwnCard } from './OwnData'
 import { moveTask } from './tasks/TaskCard'
 
 const FOCUS_GOAL = 120 // minutes a day
@@ -68,6 +69,7 @@ export default function Home() {
           </>
         }
       />
+      <OwnCard />
       <div className="home">
         <Rings tasks={[doneToday.length, ringTotal]} focusMin={focused.minutes} meetings={[meetingsDone, meetingsToday.length]} />
         <UpNext />
