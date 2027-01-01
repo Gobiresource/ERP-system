@@ -1,5 +1,5 @@
 // A person's window: who they are, whether they are away, their open tasks, this week's events, projects.
-import { ChevronRight, Clock, Mail, MessageSquare, PartyPopper } from 'lucide-react'
+import { ChevronRight, Clock, Mail, MessagesSquare, PartyPopper } from 'lucide-react'
 import '../styles/screens/team.css'
 import type { Presence } from '../lib/types'
 import { actions, scoped, useApp } from '../lib/store'
@@ -45,7 +45,7 @@ export function PersonDrawer({ id }: { id: string }) {
 
         {!me && (
           <button type="button" className="btn btn--accent prof__chat" onClick={() => { close(); go('chat', actions.directChat(p.id).id) }}>
-            <MessageSquare className="ico" />Зурвас бичих
+            <MessagesSquare className="ico" />Зурвас бичих
           </button>
         )}
 

@@ -2,7 +2,7 @@
 // #docs-folder-<company>-<kind> opens it at one category. Whoever keeps the office adds to it; an admin's gear changes its
 // name and colour.
 import { useRef, useState } from 'react'
-import { ChevronLeft, Download, FolderOpen, Plus, Settings } from 'lucide-react'
+import { ChevronLeft, Download, FolderOpen, Pencil, Plus } from 'lucide-react'
 import type { Doc, DocKind } from '../../lib/types'
 import { scoped, useApp } from '../../lib/store'
 import { open } from '../../lib/ui'
@@ -56,7 +56,7 @@ export default function FolderPage({ id }: { id: string }) {
           <>
             {admin && (
               <button type="button" className="ibtn ibtn--glass" aria-label="Компани засах" title="Компани засах" onClick={() => open({ kind: 'company', id: c.id })}>
-                <Settings className="ico" />
+                <Pencil className="ico" />
               </button>
             )}
             {keeps && <button type="button" className="btn btn--accent" onClick={() => open({ kind: 'docAdd', company: c.id })}><Plus className="ico" />Бичиг баримт нэмэх</button>}

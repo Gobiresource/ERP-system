@@ -16,6 +16,7 @@ NN/g, IBM Carbon, Shopify Polaris, GOV.UK Design System, W3C WCAG 2.2, Apple HIG
 | Форм, баталгаажуулалт, оролтын талбар | [references/forms.md](references/forms.md) |
 | Мэдэгдэл, цонх, хоосон ба ачаалж буй төлөв, бичлэгийн төлөв, устгах | [references/feedback.md](references/feedback.md) |
 | Товч, алдаа, мэдэгдлийн монгол текст | [references/writing.md](references/writing.md) |
+| Icon: 4 хэмжээ, аль icon ямар утгатай | [references/icons.md](references/icons.md) |
 | Хүртээмж (WCAG 2.2 AA) | [references/accessibility.md](references/accessibility.md) |
 | Ant Design-ийн тохиргоо | [references/antd.md](references/antd.md) |
 | Эх сурвалж, юуг нь авсан | [references/sources.md](references/sources.md) |
@@ -59,6 +60,7 @@ NN/g, IBM Carbon, Shopify Polaris, GOV.UK Design System, W3C WCAG 2.2, Apple HIG
 - **Үсэг:** 12 (тайлбар), 14 (үндсэн), 16 (хэсгийн гарчиг), 20, 24 (хуудасны гарчиг). Мөр хоорондын зай нь үндсэн текстэд ×1.5, гарчигт ×1.2–1.3. Жин 400 ба 600. 300-аас нимгэнийг хэрэглэхгүй. Бүхэлд нь том үсгээр бичихгүй.
 - **Мөрийн урт:** тайлбар текстэд 45–75 тэмдэгт.
 - **Сүүдэр:** 3 түвшин — карт (сул сүүдэр эсвэл хүрээ), унждаг цэс, цонх. Гэрэл дээрээс тусна.
+- **Icon:** 16, 20, 24, 32 px. CSS-д зөвхөн `--ico` бичнэ, зураасны зузаан өөрөө тохирно. Нэг icon апп даяар нэг утгатай ([references/icons.md](references/icons.md)).
 - **Удирдлагын хэмжээ:** компьютерт 32–40 px өндөр. Утсанд гол товч 44 px-ээс багагүй. Дарах талбай 24×24 px-ээс багагүй.
 - **Хүснэгтийн мөр:** 40–48 px. Нягт горимд 32 px.
 - **Бүтэц:** зүүн цэс 240–256 px, 2 түвшнээс ихгүй. Толгой хэсэг 48–56 px. Формын өргөн 720 px-ээс ихгүй, нэг баганатай (холбоотой 2–3 талбар нэг мөрөнд байж болно).

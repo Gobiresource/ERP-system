@@ -13,7 +13,7 @@
 .snav__item { position: relative; display: flex; align-items: center; gap: 12px; height: 50px; padding: 0 10px; border-radius: 16px; font-size: 15px; font-weight: 560; color: var(--text-2); text-align: left; transition: color .2s var(--ease); }
 .snav__item:hover { color: var(--text); }
 .snav__item[aria-current="true"] { font-weight: 620; color: var(--text); }
-.snav__chev { width: 16px; height: 16px; margin-left: auto; color: var(--text-3); transition: color .2s; }
+.snav__chev { --ico: 16px; margin-left: auto; color: var(--text-3); transition: color .2s; }
 .snav__item[aria-current="true"] .snav__chev { color: var(--accent-ink); }
 
 .sgroup { min-width: 0; padding: clamp(16px, .6vw + 12px, 22px) clamp(16px, .6vw + 12px, 22px) 6px; border-radius: var(--r-xl); scroll-margin-top: 96px; }
@@ -36,7 +36,7 @@ label.cell__text { cursor: pointer; }
 :is(.cell:has(.switch) .cell__text) { flex: 1 1 0; }
 .cell__btn { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 58px; padding: 10px 0; text-align: left; }
 .cell--link .cell__main { padding: 0; }
-.cell__chev { width: 18px; height: 18px; color: var(--text-3); transition: transform .3s var(--spring), color .2s; }
+.cell__chev { color: var(--text-3); transition: transform .3s var(--spring), color .2s; }
 .cell__btn:hover .cell__chev { color: var(--text-2); transform: translateX(3px); }
 .cell__btn--danger b { color: var(--bad-ink); }
 .cell__err { flex-basis: 100%; font-size: 13px; font-weight: 600; text-align: right; color: var(--bad-ink); }
@@ -73,13 +73,13 @@ label.cell__text { cursor: pointer; }
   outline: 2.5px solid transparent; outline-offset: 3px; transition: outline-color .25s var(--ease);
 }
 .wp[aria-pressed="true"] .wp__art { outline-color: var(--accent-ink); }
-.wp__art svg { position: absolute; inset: 0; width: 100%; height: 100%; opacity: var(--wave, 0); }
+.wp__art > svg { position: absolute; inset: 0; width: 100%; height: 100%; opacity: var(--wave, 0); }
 .wp__art i { position: absolute; display: block; background: var(--glass); box-shadow: inset 0 0 0 .5px var(--rim-mid); }
 .wp__side { top: 10%; bottom: 10%; left: 7%; width: 19%; border-radius: 7px; }
 .wp__card { top: 10%; left: 32%; right: 8%; height: 38%; border-radius: 7px; }
 .wp__chip { top: 56%; left: 32%; width: 34%; height: 13%; border-radius: 99px; }
 .wp__tick { position: absolute; right: 6px; bottom: 6px; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--accent); color: #fff; box-shadow: var(--shadow); visibility: hidden; }
-.wp__tick .ico { width: 13px; height: 13px; stroke-width: 3; }
+.wp__tick .ico { --ico: 16px; }
 .wp[aria-pressed="true"] .wp__tick { visibility: visible; }
 .wp__name { font-size: 13px; font-weight: 600; color: var(--text-2); transition: color .2s; }
 .wp[aria-pressed="true"] .wp__name { color: var(--text); }
@@ -91,7 +91,7 @@ label.cell__text { cursor: pointer; }
   box-shadow: inset 0 1px 0 rgb(255 255 255 / .32), 0 6px 12px -6px var(--sw); outline: 2.5px solid transparent; outline-offset: 3px;
   transition: outline-color .25s var(--ease);
 }
-.sw__dot .ico { width: 16px; height: 16px; stroke-width: 2.8; opacity: 0; transform: scale(.4); transition: opacity .2s, transform .35s var(--spring); }
+.sw__dot .ico { --ico: 16px; opacity: 0; transform: scale(.4); transition: opacity .2s, transform .35s var(--spring); }
 .sw[aria-pressed="true"] .sw__dot { outline-color: var(--sw); }
 .sw[aria-pressed="true"] .sw__dot .ico { opacity: 1; transform: none; }
 .sw--blue { --sw: #0a62d8; } .sw--purple { --sw: #7432e0; } .sw--pink { --sw: #c8195f; } .sw--orange { --sw: #b9440c; } .sw--green { --sw: #147a3a; } .sw--graphite { --sw: #2c2c33; }
@@ -105,7 +105,6 @@ label.cell__text { cursor: pointer; }
 .stepper__btn { display: grid; place-items: center; flex: none; width: 42px; height: 42px; border-radius: 50%; background: var(--fill); color: var(--accent-ink); transition: background .2s, opacity .2s; }
 .stepper__btn:hover:not(:disabled) { background: var(--accent-soft); }
 .stepper__btn:disabled { opacity: .35; cursor: default; }
-.stepper__btn .ico { stroke-width: 2.4; }
 .stepper__val { display: flex; align-items: baseline; gap: 4px; padding: 2px; overflow: hidden; }
 .stepper__val b { display: inline-block; font: 700 clamp(34px, 2vw + 16px, 44px)/1 var(--font); letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
 .stepper__val small { font-size: 14px; font-weight: 600; color: var(--text-2); }

@@ -2,7 +2,7 @@
 // going, and a search in every document I can see (docs/decisions.md, 2026-10-29). Folders and page follow the
 // user's own design from their earlier HR system (glass-folder.zip, learned.md §19), redrawn here without Tailwind.
 import { useMemo, useRef, useState, type CSSProperties } from 'react'
-import { Bell, FolderPlus, Search, Send, Settings } from 'lucide-react'
+import { Bell, FolderPlus, Pencil, Search, Send } from 'lucide-react'
 import type { Company, Doc, DocKind, Hue } from '../../lib/types'
 import { scoped, useApp } from '../../lib/store'
 import { here } from '../../lib/company'
@@ -103,7 +103,7 @@ function CompanyFolder({ c, docs, asked, edit }: { c: Company; docs: Doc[]; aske
       </a>
       {edit && (
         <button type="button" className="folder__edit" aria-label={`${c.name}: компани засах`} title="Компани засах" onClick={() => open({ kind: 'company', id: c.id })}>
-          <Settings className="ico" />
+          <Pencil className="ico" />
         </button>
       )}
     </li>

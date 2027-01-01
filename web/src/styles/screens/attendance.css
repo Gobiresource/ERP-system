@@ -15,7 +15,7 @@
 .att-code .att-errs { flex-basis: 100%; margin: 0; }
 .att-demo { display: block; margin-top: 2px; }
 .att-stranger { display: inline-grid; flex: none; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--fill); color: var(--text-2); }
-.att-stranger .ico { width: 17px; height: 17px; }
+.att-stranger .ico { --ico: 16px; }
 
 /* Who is low */
 .att-low { display: grid; }
@@ -60,7 +60,7 @@
 .acal__t { display: flex; flex-wrap: wrap; align-items: center; gap: 0 4px; min-height: 18px; font-size: 13px; font-weight: 620; }
 /* The clock-out under the clock-in */
 .acal__out { flex-basis: 100%; font-weight: 500; }
-.acal__t .ico { flex: none; width: 14px; height: 14px; }
+.acal__t .ico { --ico: 16px; }
 .acal__day.is-in { background: color-mix(in srgb, var(--green) 16%, var(--glass-solid)); }
 .acal__day.is-in .acal__t { color: var(--ok-ink); }
 .acal__day.is-part { background: color-mix(in srgb, var(--yellow) 22%, var(--glass-solid)); }
@@ -97,7 +97,7 @@
 .att-leave dd small { font-size: 12.5px; font-weight: 560; color: var(--text-2); }
 .att-taken { display: grid; gap: 8px; }
 .att-taken li { display: flex; align-items: center; gap: 8px; font-size: 14px; }
-.att-taken .ico { flex: none; width: 16px; height: 16px; color: var(--accent-ink); }
+.att-taken .ico { --ico: 16px; color: var(--accent-ink); }
 .att-taken small { margin-left: auto; color: var(--text-2); }
 
 @media (width <= 600px) {
@@ -108,6 +108,5 @@
   .acal__day { min-height: 48px; padding: 4px 5px; }
   /* The icon goes above the time when both do not fit */
   .acal__t { flex-wrap: wrap; gap: 0 4px; font-size: 11.5px; }
-  .acal__t .ico { width: 12px; height: 12px; }
   .att-leave dd { font-size: 19px; }
 }

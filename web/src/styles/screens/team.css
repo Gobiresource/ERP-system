@@ -27,7 +27,7 @@
 .mcard__now { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 4px; font-weight: 600; }
 .mcard__now:empty { display: none; }
 .mcard__now span { display: inline-flex; align-items: center; gap: 6px; }
-.mcard__now .ico { width: 16px; height: 16px; stroke-width: 2.1; }
+.mcard__now .ico { --ico: 16px; }
 .mcard__now .is-late { color: var(--bad-ink); }
 @media (hover: hover) { .mcard:hover { background: var(--fill-hover); } }
 
@@ -60,14 +60,12 @@
 .prof__rowtext b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14.5px; font-weight: 600; }
 .prof__rowtext small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; color: var(--text-2); }
 .prof__rowtext small.is-late { color: var(--bad-ink); font-weight: 600; }
-.prof__row > .ico { width: 18px; height: 18px; color: var(--text-3); }
+.prof__row > .ico { color: var(--text-3); }
 .prof__task { display: grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: 13px; }
-.prof__task .ico { width: 20px; height: 20px; }
 .prof__day { display: grid; place-content: center; flex: none; width: 40px; height: 44px; border-radius: 12px; text-align: center; background: color-mix(in srgb, var(--hue) 16%, transparent); }
 .prof__day small { font: 650 12px/1 var(--font); color: var(--text-2); }
 .prof__day b { font: 700 17px/1.1 var(--font); }
 .prof__none { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--text-2); }
-.prof__none .ico { width: 18px; height: 18px; }
 
 @media (width <= 420px) {
   .prof__hero { flex-direction: column; align-items: flex-start; padding-right: 18px; }

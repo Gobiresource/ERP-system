@@ -180,7 +180,9 @@ const TWO = [...ONE, { id: 78, name: 'Хоёр дахь байгууллага �
   s = await st();
   ok(s.employees.length === 1 && s.employees[0].regNo === 'УБ90010112', `an employee is saved${s.employees.length ? '' : ': ' + (await p.locator('.mform__errors li').allInnerTexts()).join(' | ')}`);
 
-  await go('chat'); await p.getByRole('button', { name: 'Шинэ зурвас' }).click(); await wait(500);
+  await go('chat');
+  ok(await p.locator('.chat__list .empty').getByRole('button', { name: 'Шинэ зурвас' }).count() === 1, 'an empty chat list has a button, in words, to start one');
+  await p.locator('.chat__new').click(); await wait(500);
   ok((await p.locator('dialog[open]').last().innerText()).includes('Өөр хэрэглэгч бүртгэгдээгүй байна.'), 'Шинэ зурвас with nobody else says so');
   await p.keyboard.press('Escape'); await wait(400);
 
@@ -418,7 +420,7 @@ const TWO = [...ONE, { id: 78, name: 'Хоёр дахь байгууллага �
   await p.locator('dialog[open]').last().getByRole('button', { name: 'Устгах', exact: true }).click(); await wait(600);
   await go('team');
   ok(!(await main()).includes('Анар') && (await main()).includes('Номин'), 'removed again: not in Баг either');
-  await go('chat'); await p.getByRole('button', { name: 'Шинэ зурвас' }).click(); await wait(500);
+  await go('chat'); await p.locator('.chat__new').click(); await wait(500);
   const offered = await p.locator('dialog[open]').last().innerText();
   ok(!offered.includes('Анар') && offered.includes('Номин'), 'nor offered for a new chat');
   await p.keyboard.press('Escape'); await wait(400);
