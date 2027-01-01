@@ -59,7 +59,7 @@ export default function Contracts() {
   const list = tab === 'todo' ? mine : tab === 'open' ? all.filter(c => !isClosed(c)) : all.filter(isClosed)
 
   return (
-    <div ref={ref}>
+    <div ref={ref} className="rpage">
       <DocsNav at="contracts" />
       <PageHead
         title="Гэрээ"
@@ -68,6 +68,7 @@ export default function Contracts() {
           <>
             <CompanyPick value={co} onChange={setCo} />
             <button type="button" className="btn btn--accent" onClick={() => open({ kind: 'newContract' })}><FilePlus2 className="ico" />Гэрээ үүсгэх</button>
+            {admin.length > 0 && <button type="button" className="ibtn ibtn--glass" aria-label="Үүрэг тохируулах" title="Үүрэг тохируулах" onClick={() => open({ kind: 'processRoles', company: admin[0] })}><UserCog className="ico" /></button>}
           </>
         )}
       />
@@ -78,7 +79,6 @@ export default function Contracts() {
           { value: 'open', label: 'Явагдаж буй' },
           { value: 'closed', label: 'Дууссан' },
         ]} />
-        {admin.length > 0 && <button type="button" className="btn btn--glass btn--sm" onClick={() => open({ kind: 'processRoles', company: admin[0] })}><UserCog className="ico" />Үүрэг тохируулах</button>}
       </div>
       <section className="card glass ctlist" aria-label={tab === 'todo' ? 'Миний хийх' : tab === 'open' ? 'Явагдаж буй' : 'Дууссан'} data-enter>
         {list.length ? (

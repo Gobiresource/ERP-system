@@ -593,6 +593,21 @@ async function up(url) {
   await put([{ c: 'roles', id: co, ops: [[[], { finance: me.id, legal: me.id, clerk: me.id, director: me.id, supply: me.id }]] }, { c: 'people', id: nominId, ops: [[['account', 'access', co, 'admin'], false]] }]);
   await a.sync(); await b.sync();
 
+  // ---- A request: whoever asked reads where it is, whoever answers reads what to do (docs/decisions.md, 2027-01-01)
+  const line = (x, group) => x.p.locator('.rlist', { has: x.p.locator('h2', { hasText: group }) }).locator('.rrow', { hasText: 'Банкны зээл авах' });
+  const now = x => line(x, 'Явагдаж буй').locator('[aria-current]').innerText();
+  await b.go('requests'); await b.p.getByRole('button', { name: 'Хүсэлт гаргах' }).first().click(); await b.wait(600);
+  await b.p.locator('.rnew__kind', { hasText: 'Бичиг баримт' }).click(); await b.wait(600);
+  await b.p.locator('#rq-purpose').fill('Банкны зээл авах'); await b.p.getByRole('button', { name: 'Илгээх', exact: true }).click(); await b.wait(1500);
+  ok(await now(b) === 'Илгээсэн' && (await b.main()).includes('Таны 2 хүсэлт хянагдаж байна.'), 'a request sent is under «Явагдаж буй», with its step in words, and counted with the leave from above');
+  await a.sync(); await a.go('requests');
+  ok((await line(a, 'Миний хийх').innerText()).includes('Хүлээн авах') && await a.p.locator('.nav__item', { hasText: 'Хүсэлт' }).locator('.nav__count').count() === 1, 'whoever keeps the office has it on top, with what to do, and counted in the menu');
+  await line(a, 'Миний хийх').click(); await a.wait(600);
+  await a.p.locator('dialog[open]').getByRole('button', { name: 'Хүлээн авах', exact: true }).click(); await a.wait(1500); await a.p.keyboard.press('Escape'); await a.wait(500);
+  ok((await line(a, 'Миний хийх').innerText()).includes('Бэлэн болгох'), 'taken, it is still theirs to do, with the next step on its button');
+  await b.sync();
+  ok(await now(b) === 'Хүлээн авсан', 'and whoever asked reads that it was taken');
+
   // ---- The look is the device's own, and stays
   await a.p.locator('.tbtn--theme').click(); await a.wait(400);
   await a.p.reload({ waitUntil: 'networkidle' }); await a.wait(900);

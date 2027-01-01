@@ -27,6 +27,8 @@
 | Ажил, төсөл, тов | Яаралтай `Flag`, Дуусах өдөр `Hourglass`, Үе шат `Milestone`, Хяналт `Eye`, Төвлөрөх цаг `Timer`, Уулзалт `Users`, Багийн арга хэмжээ `PartyPopper` |
 | Хүн, цаг | Нэг хүн `User`, олон хүн `Users`, хэлтэс ба бүтэц `Network`, амралт, чөлөө `TreePalm`, сэтгэгдэл `MessageSquare`, цаг `Clock`, товын цаг `CalendarClock`, эрхгүй буюу хаалттай `Lock` |
 | Үйлдэл | Нэмэх `Plus`, Шинэ зурвас `SquarePen`, Шинэ тов `CalendarPlus`, Хүн нэмэх `UserPlus`, Засах `Pencil`, Хавсаргах `Paperclip`, Устгах `Trash2`, Хаах, хасах `X`, Татах `Download`, Илгээх `Send`, Буцаах `Undo2`, Дахин нээх, дахин хийх `RotateCcw`, Томруулж харах `Maximize2`, Нэвтрэх эрх, нууц үг `KeyRound`, Үүрэг тохируулах `UserCog`, AI-аар хийх `Sparkles` |
+| Хүсэлтийн төрөл (`screens/Requests.tsx`-ийн `KIND_ICON`) | Ээлжийн амралт `TreePalm`, Илүү цаг `Clock`, Шинэ ажилтан авах `UserPlus`, Худалдан авах `ShoppingCart`, Бичиг баримт `FileText`, Бүгд `List` |
+| Хүсэлтийн явц, үйлдэл | Таны ээлж `User`, Хянаж буй `Eye`, Батлах `BadgeCheck`, Гарын үсэг зурах `Signature`, Timely-д бүртгэх `CalendarCheck`, Хүлээн авах `Inbox`, Бэлэн `PackageCheck`, Файл илгээх `Paperclip`, Засаад илгээх `Pencil`, Дууссан алхам `Check`, Буцаасан `Undo2`, Цуцалсан, татгалзсан `X` |
 | Хувийн хэргийн баримт (`hr/Overview.tsx`) | Иргэний үнэмлэх `IdCard`, Эрүүл мэнд `HeartPulse`, Жолооны үнэмлэх `Car`, Мэргэжлийн үнэмлэх `Award`, Гэрээ `FilePen`, Туршилтын хугацаа `Hourglass`, бусад `FileWarning` |
 | Горим | Цайвар `Sun`, Бараан `Moon` |
 

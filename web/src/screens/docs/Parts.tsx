@@ -4,10 +4,10 @@ import type { Doc } from '../../lib/types'
 import { useApp } from '../../lib/store'
 import { coName, here } from '../../lib/company'
 import { open } from '../../lib/ui'
-import { DOC_KIND, isOpen, sharedWith } from '../../lib/docs'
+import { DOC_KIND, REQ_STATUS, isOpen, sharedWith } from '../../lib/docs'
 import { downloadDoc } from '../../lib/paper'
 import { dateDots, dueLabel } from '../../lib/format'
-import { DocTile, ReqPill, Steps } from '../Docs'
+import { DocTile, DocWay } from '../Docs'
 
 /** A week counts as new */
 export const isNew = (d: Doc) => Date.now() - new Date(d.added).getTime() < 7 * 864e5
@@ -39,12 +39,13 @@ export function RequestsCard() {
       <ul className="rmini">
         {requests.map(r => {
           const note = r.status === 'ready' ? r.steps[r.steps.length - 1].note : undefined
+          const about = [coName(s, r.company), note ? `Ирж авах газар: ${note}` : `${r.purpose}. Хэзээ хэрэгтэй: ${dueLabel(r.need)}`].filter(Boolean).join('. ')
           return (
             <li key={r.id}>
-              <button type="button" className="rmini__row" onClick={() => open({ kind: 'request', id: r.id })}>
-                <span className="rmini__top"><b>{r.what}</b><ReqPill r={r} /></span>
-                <Steps r={r} />
-                <small>{[coName(s, r.company), note ? `Ирж авах газар: ${note}` : `${r.purpose}. Хэзээ хэрэгтэй: ${dueLabel(r.need)}`].filter(Boolean).join('. ')}</small>
+              <button type="button" className="rmini__row" aria-label={`${r.what}: ${REQ_STATUS[r.status]}. ${about}`} onClick={() => open({ kind: 'request', id: r.id })}>
+                <b>{r.what}</b>
+                <DocWay r={r} />
+                <small>{about}</small>
               </button>
             </li>
           )

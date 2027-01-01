@@ -21,8 +21,8 @@ const DO: Record<HrRequestKind, Partial<Record<HrStep, string>>> = {
   // The supply officer's list says what to do; their button says what was done (RequestForms Decide)
   purchase: { director: 'Батлах', supply: 'Худалдан авах' },
 }
-/** "{who} хянаж буй" (Gemini 38) */
-const PILL_WHO: Record<HrStep, string> = { manager: 'Шууд удирдлага', hr: 'Хүний нөөц', finance: 'Санхүү', director: 'Захирал', supply: 'Хангамж' }
+/** The step in short, on its way in the list and in "{who} хянаж буй" (Gemini 38) */
+export const STEP_SHORT: Record<HrStep, string> = { manager: 'Шууд удирдлага', hr: 'Хүний нөөц', finance: 'Санхүү', director: 'Захирал', supply: 'Хангамж' }
 
 /** What the step's person will do, in the list of steps */
 export const WILL: Record<HrRequestKind, Partial<Record<HrStep, string>>> = {
@@ -43,16 +43,19 @@ export const stepOf = (r: HrRequest) => STEPS[r.kind][r.step]
 export const doOf = (r: HrRequest) => DO[r.kind][stepOf(r)]!
 export const ORDER_NAME = 'Ээлжийн амралт олгох тухай'
 
-/** Where a request stands, said to everyone but the one whose turn it is. `tone` picks the pill's colour. */
-export function pillOf(r: HrRequest): { text: string; tone: 'wait' | 'ok' | 'bad' | 'off' } {
+/** Finance decides overtime once its day has come */
+export const early = (r: HrRequest) => r.kind === 'overtime' && stepOf(r) === 'finance' && r.date > today()
+
+/** Where a request stands, said to everyone but the one whose turn it is. `tone` picks the pill's colour and icon. */
+export function pillOf(r: HrRequest): { text: string; tone: 'look' | 'buy' | 'early' | 'log' | 'ok' | 'bad' | 'off' } {
   if (r.status === 'returned') return { text: 'Буцаасан', tone: 'bad' }
   if (r.status === 'canceled') return { text: 'Цуцлагдсан', tone: 'off' }
   if (r.status === 'done') return { text: r.kind === 'overtime' ? (r.pay === 'rest' ? 'Нөхөн амралт' : 'Илүү цагийн хөлс') : r.kind === 'purchase' ? 'Худалдан авсан' : 'Батлагдсан', tone: 'ok' }
   const step = stepOf(r)
-  if (step === 'supply') return { text: 'Худалдан авч буй', tone: 'wait' }
-  if (r.kind === 'overtime' && step === 'finance' && r.date > today()) return { text: 'Шууд удирдлага баталсан', tone: 'wait' }
-  if (r.kind === 'leave' && step === 'hr') return { text: 'Хүний нөөц бүртгэж буй', tone: 'wait' }
-  return { text: `${PILL_WHO[step]} хянаж буй`, tone: 'wait' }
+  if (step === 'supply') return { text: 'Худалдан авч буй', tone: 'buy' }
+  if (early(r)) return { text: 'Шууд удирдлага баталсан', tone: 'early' }
+  if (r.kind === 'leave' && step === 'hr') return { text: 'Хүний нөөц бүртгэж буй', tone: 'log' }
+  return { text: `${STEP_SHORT[step]} хянаж буй`, tone: 'look' }
 }
 
 /** The people who act at a step: one person, or for Хүний нөөц its people (anyone who keeps HR records when it has none) */
@@ -68,12 +71,8 @@ export function actorsOf(s: State, r: Pick<HrRequest, 'company' | 'manager'>, st
   return (hr.length ? hr : keep).map(p => p.id)
 }
 
-/** The person's turn: the step it waits at is theirs; finance decides overtime once its day has come */
-export function mayAct(s: State, r: HrRequest, who: Id) {
-  if (r.status !== 'open') return false
-  if (r.kind === 'overtime' && stepOf(r) === 'finance' && r.date > today()) return false
-  return actorsOf(s, r, stepOf(r)).includes(who)
-}
+/** The person's turn: the step it waits at is theirs */
+export const mayAct = (s: State, r: HrRequest, who: Id) => r.status === 'open' && !early(r) && actorsOf(s, r, stepOf(r)).includes(who)
 /** Sending back is for the steps before a leave's order is signed: after that only HR's Timely step is left */
 export const mayReturn = (s: State, r: HrRequest, who: Id) => mayAct(s, r, who) && !(r.kind === 'leave' && r.order)
 /** The asker may call it off until a leave's order is signed */
