@@ -125,6 +125,10 @@ export function awayByDay(s: Pick<State, 'hrRequests'>, companies: Id[]) {
   return m
 }
 
+/** The person's signed leave, while they are on it */
+export const leaveNow = (s: Pick<State, 'hrRequests'>, who: Id) =>
+  s.hrRequests.filter(r => r.kind === 'leave').find(r => r.by === who && r.order && r.status !== 'canceled' && r.from <= today() && today() <= r.to)
+
 /** What a purchase comes to by the prices given; null when no line has a price */
 export function totalOf(items: PurchaseItem[]) {
   const priced = items.filter(x => x.price !== undefined)
