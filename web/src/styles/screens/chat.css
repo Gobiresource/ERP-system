@@ -166,6 +166,8 @@ button.cref:hover { background: var(--fill-2); }
   background: var(--fill); color: var(--text); font: 15px/1.45 var(--font); resize: none;
 }
 .ccompose__box:focus { outline: none; box-shadow: 0 0 0 2.5px var(--accent-ink); }
+/* One line: where the hint is too long, its second word goes instead of showing half of a second line */
+.ccompose__box::placeholder { height: 1.45em; overflow: hidden; }
 /* The emoji button sits in the box's right end */
 .ccompose__field { position: relative; display: flex; flex: 1; min-width: 0; }
 .ccompose__field .ccompose__box { padding-right: 46px; }
@@ -235,9 +237,11 @@ button.cref:hover { background: var(--fill-2); }
   .cacts__emoji { font-size: min(21px, 5.6vw); }
   .cacts__sep { margin: 0 3px; }
   .cacts__icon { min-width: 36px; padding: 0 4px; }
-  /* 16 px keeps a phone from zooming in on the box */
-  .ccompose__box { font-size: 16px; }
-  .ccompose { padding: 8px 10px 10px; }
+  /* 16 px keeps a phone from zooming in on the box; at 360 px its hint still has room for both words */
+  .ccompose__box { padding-left: 14px; font-size: 16px; }
+  .ccompose__field .ccompose__box { padding-right: 40px; }
+  .ccompose__row { gap: 6px; }
+  .ccompose { padding: 8px 8px 10px; }
   .cpanel { right: 10px; left: 10px; padding: 8px; }
   .ctile { font-size: 12px; }
   .ctile__ico { width: 44px; height: 44px; }
