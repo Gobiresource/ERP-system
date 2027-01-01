@@ -453,6 +453,22 @@ async function up(url) {
   await a.p.locator('.island__undo').click(); await a.wait(1500);
   ok((await a.p.locator('.pd-ms').innerText()).includes('Зураг төсөл батлуулах') && (await a.rows()).projects?.[pid]?.milestones?.length === 1, 'and back with Буцаах');
 
+  // ---- A project's tasks, on its page: moved on there by whoever they are given to, only seen by the rest
+  const part = x => x.p.locator('.pd-tasks');
+  ok((await part(a).innerText()).includes('Ажил нэмээгүй байна.') && await a.p.locator('.pstate').count() === 0, 'a project without tasks says so once, not under each state');
+  await part(a).getByRole('button', { name: 'Ажил нэмэх' }).click(); await a.wait(600);
+  await a.p.locator('#nt-title').fill('Талбайн хэмжилт хийх');
+  for (const name of ['Саруул', 'Номин']) await a.p.locator('dialog[open] .people-pick label', { hasText: name }).click(); // from oneself to Номин
+  await a.p.getByRole('button', { name: 'Нэмэх', exact: true }).click(); await a.wait(1200);
+  ok(await a.p.locator('.prow').count() === 1 && (await a.p.locator('.pstate b').allInnerTexts()).join() === '1,0,0,0' && await a.p.locator('button.prow__state').count() === 0, 'added there, it is in the list and counted in its state; whoever it is not given to has nothing to change its state with');
+  await b.sync(); await b.go(route);
+  await b.p.locator('button.prow__state').click(); await b.wait(300);
+  await b.p.getByRole('menuitemradio', { name: 'Дууссан' }).click(); await b.wait(1500);
+  const moved = Object.values((await a.rows()).tasks).find(t => t.title === 'Талбайн хэмжилт хийх');
+  ok(moved.project === pid && moved.status === 'done' && !!moved.doneAt && (await part(b).innerText()).includes('Дуусаагүй ажил алга.'), 'whoever it is given to finishes it there: the server keeps that, and it leaves the list of what is not done');
+  await b.p.locator('.pstate', { hasText: 'Дууссан' }).click(); await b.wait(300);
+  ok(await b.p.locator('.prow.is-done', { hasText: 'Талбайн хэмжилт хийх' }).count() === 1, '«Дууссан» shows it');
+
   // ---- A file added by one opens for the other
   const paper = Buffer.from('%PDF-1.4\n' + 'Дотоод журмын туршилтын файл. '.repeat(400));
   await a.go(`docs-folder-${co}`);

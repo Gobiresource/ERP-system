@@ -203,7 +203,7 @@ button.cref:hover { background: var(--fill-2); }
 .cpick__row[aria-selected="true"] { background: var(--accent-soft); }
 @media (hover: hover) { .cpick__row:not([aria-selected="true"]):hover { background: var(--fill-hover); } }
 .cpick__ico { display: grid; place-items: center; flex: none; width: 32px; height: 32px; border-radius: 10px; background: var(--accent-soft); color: var(--accent-ink); }
-/* A task's tile, here and in a message's card, in the colour of its status on the board */
+/* A task's tile, here, in a message's card and on a project's page (projects.css), in the colour of its status on the board */
 .ctask { background: color-mix(in srgb, var(--hue) 16%, transparent); color: color-mix(in srgb, var(--hue) 72%, #000); }
 [data-mode="dark"] .ctask { background: color-mix(in srgb, var(--hue) 24%, transparent); color: color-mix(in srgb, var(--hue) 70%, #fff); }
 .ctask--todo { --hue: #7b7d8c; }
