@@ -1,7 +1,7 @@
 // Бичиг хэрэг windows: look at a document, add or change one (HR and the office), ask the office for one, and one request
 // with what the office does with it.
 import { useRef, useState, type ChangeEvent } from 'react'
-import { Download, FileDown, ImagePlus, Paperclip, Printer, Sparkles, SquarePen } from 'lucide-react'
+import { Check, Download, FileDown, ImagePlus, Paperclip, Printer, Sparkles, SquarePen, X } from 'lucide-react'
 import '../styles/screens/docs.css'
 import type { BoardFile, Company, DocKind, DocRequest, Hue } from '../lib/types'
 import { actions, pickable, scoped, useApp } from '../lib/store'
@@ -16,12 +16,12 @@ import { addDaysYmd, dateDots, daysFromToday, dueLabel, hm, num, short, today } 
 import { dots } from '../lib/hr'
 import { Sheet } from '../ui/Sheet'
 import { Field, FormSheet, fieldAria, type Errors } from '../ui/FormSheet'
-import { Avatar } from '../ui/bits'
 import { PeoplePick } from '../ui/PeoplePick'
 import { CompanyField, CompanyMark } from '../ui/Company'
 import { logoFrom } from '../ui/avatars'
 import { usePicture } from '../ui/usePicture'
 import { DocTile, ReqPill } from '../screens/Docs'
+import { ReqHead } from '../screens/Requests'
 import { docView } from '../lib/access'
 import { EditPdf, Tool, Viewer, isPdfName } from './Viewer'
 import { DEMO } from '../lib/demo'
@@ -301,32 +301,30 @@ function RequestBody({ id, office: asked }: { id: string; office?: boolean }) {
 
   return (
     <div className="rq">
-      <div className="tp__top"><ReqPill r={r} />{late && <span className="rq__late">Хугацаа хэтэрсэн</span>}</div>
-      <h2 className="tp__title">{r.what}</h2>
-      {who && (
-        <p className="rq__who"><Avatar person={who} size="sm" /><span>{short(who)}, {who.role}</span></p>
-      )}
+      <ReqHead kind="doc" title={r.what} person={who} role={who?.role}><ReqPill r={r} />{late && <span className="rq__late">Хугацаа хэтэрсэн</span>}</ReqHead>
 
-      <ol className="rq__steps">
-        {stepsOf(r).concat(r.status === 'declined' ? ['declined'] : []).map(st => {
-          const done = r.steps.find(x => x.status === st)
-          if (r.status === 'declined' && !done) return null
-          return (
-            <li key={st} className={done ? 'is-done' : ''}>
-              <b>{REQ_STATUS[st]}</b>
-              {done && <small>{dateDots(new Date(done.at))}, {hm(new Date(done.at))}{done.note ? `. ${done.note}` : ''}</small>}
-            </li>
-          )
-        })}
-      </ol>
-
-      <dl className="meta">
+      <dl className="meta rq__meta">
         <div><dt>Юунд ашиглах</dt><dd><span>{r.purpose}</span></dd></div>
         <div><dt>Хаана өгөх</dt><dd><span>{r.where || 'Бөглөөгүй'}</span></dd></div>
         <div><dt>Хэлбэр</dt><dd><span>{r.paper ? `Цаасаар, ${r.copies} хувь` : 'Цахимаар, PDF'}</span></dd></div>
         <div><dt>Хэзээ хэрэгтэй</dt><dd><span className="tnum">{dateDots(new Date(`${r.need}T00:00`))}{/^\d/.test(dueLabel(r.need)) ? '' : `, ${dueLabel(r.need)}`}</span></dd></div>
       </dl>
       {r.note && <p className="rq__note">{r.note}</p>}
+
+      <h3 className="rq__h">Явц</h3>
+      <ol className="rq__steps">
+        {stepsOf(r).concat(r.status === 'declined' ? ['declined'] : []).map(st => {
+          const done = r.steps.find(x => x.status === st)
+          if (r.status === 'declined' && !done) return null
+          return (
+            <li key={st} className={st === 'declined' ? 'is-back' : done ? 'is-done' : ''}>
+              {st === 'declined' ? <X className="ico" /> : done && <Check className="ico" />}
+              <b>{REQ_STATUS[st]}</b>
+              {done && <small>{dateDots(new Date(done.at))}, {hm(new Date(done.at))}{done.note ? `. ${done.note}` : ''}</small>}
+            </li>
+          )
+        })}
+      </ol>
 
       {doc && (
         <button type="button" className="rq__doc" onClick={() => open({ kind: 'doc', id: doc.id })}>
@@ -337,34 +335,37 @@ function RequestBody({ id, office: asked }: { id: string; office?: boolean }) {
       {r.status === 'ready' && !office && <p className="rq__ready">Бэлэн боллоо. Ирж авах газар: {last.note}.</p>}
 
       {office && isOpen(r) && (
-        <section className="rq__office" aria-labelledby="rq-office">
-          <h3 id="rq-office">Бичиг хэргийн үйлдэл</h3>
-          {act ? (
-            <div className="field">
+        <>
+          {act && (
+            <div className="rq__office field">
               <label className="field__label" htmlFor="rq-text">{act === 'decline' ? 'Татгалзах шалтгаан' : 'Ирж авах газар'}</label>
               <input id="rq-text" value={text} onChange={e => { setText(e.target.value); setError('') }} autoFocus aria-invalid={error ? true : undefined} aria-describedby={error ? 'rq-error' : undefined} />
-              <div className="rq__acts">
-                <button type="button" className={`btn ${act === 'decline' ? 'btn--danger' : 'btn--accent'}`} onClick={confirm}>{act === 'decline' ? 'Татгалзах' : 'Мэдэгдэх'}</button>
-                <button type="button" className="btn btn--plain" onClick={() => { setAct(null); setError('') }}>Болих</button>
-              </div>
-            </div>
-          ) : (
-            <div className="rq__acts">
-              {r.status === 'sent' && <button type="button" className="btn btn--accent" onClick={() => step('working', undefined, 'Хүсэлт хүлээн авагдлаа.')}>Хүлээн авах</button>}
-              {r.status === 'working' && r.paper && <button type="button" className="btn btn--accent" onClick={() => { setText('Бичиг хэргийн өрөө'); setAct('ready') }}>Бэлэн болгох</button>}
-              {r.status === 'working' && !r.paper && (
-                <>
-                  <button type="button" className="btn btn--accent" disabled={busy} onClick={() => attach.current?.click()}><Paperclip className="ico" />Файл хавсаргаж илгээх</button>
-                  {DEMO && <button type="button" className="btn btn--glass" disabled={busy} onClick={() => send(() => requestPdf(r), `${r.what}.pdf`)}><Sparkles className="ico" />Жишээ файлаар илгээх</button>}
-                  <input ref={attach} type="file" hidden onChange={attachFile} />
-                </>
-              )}
-              {r.status === 'ready' && <button type="button" className="btn btn--accent" onClick={() => step('done', undefined, 'Бичиг баримт олгогдлоо.')}>Олгох</button>}
-              <button type="button" className="btn btn--plain" onClick={() => { setText(''); setAct('decline') }}>Татгалзах</button>
             </div>
           )}
           {error && <p className="field__error" id="rq-error" role="alert">{error}</p>}
-        </section>
+          <div className="rq__acts rq__acts--bar" role="group" aria-label="Бичиг хэргийн үйлдэл">
+            {act ? (
+              <>
+                <button type="button" className={`btn ${act === 'decline' ? 'btn--danger' : 'btn--accent'}`} onClick={confirm}>{act === 'decline' ? 'Татгалзах' : 'Мэдэгдэх'}</button>
+                <button type="button" className="btn btn--plain" onClick={() => { setAct(null); setError('') }}>Болих</button>
+              </>
+            ) : (
+              <>
+                {r.status === 'sent' && <button type="button" className="btn btn--accent" onClick={() => step('working', undefined, 'Хүсэлт хүлээн авагдлаа.')}>Хүлээн авах</button>}
+                {r.status === 'working' && r.paper && <button type="button" className="btn btn--accent" onClick={() => { setText('Бичиг хэргийн өрөө'); setAct('ready') }}>Бэлэн болгох</button>}
+                {r.status === 'working' && !r.paper && (
+                  <>
+                    <button type="button" className="btn btn--accent" disabled={busy} onClick={() => attach.current?.click()}><Paperclip className="ico" />Файл хавсаргаж илгээх</button>
+                    {DEMO && <button type="button" className="btn btn--glass" disabled={busy} onClick={() => send(() => requestPdf(r), `${r.what}.pdf`)}><Sparkles className="ico" />Жишээ файлаар илгээх</button>}
+                    <input ref={attach} type="file" hidden onChange={attachFile} />
+                  </>
+                )}
+                {r.status === 'ready' && <button type="button" className="btn btn--accent" onClick={() => step('done', undefined, 'Бичиг баримт олгогдлоо.')}>Олгох</button>}
+                <button type="button" className="btn btn--plain" onClick={() => { setText(''); setAct('decline') }}>Татгалзах</button>
+              </>
+            )}
+          </div>
+        </>
       )}
     </div>
   )

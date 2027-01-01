@@ -336,7 +336,7 @@ mark { background: var(--accent-soft); color: inherit; border-radius: 4px; paddi
 
 /* Label/value tiles (task and profile windows) and titled blocks */
 .meta { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 0; }
-.meta > div { display: grid; gap: 6px; min-width: 0; padding: 12px 14px; border-radius: 16px; background: var(--fill); }
+.meta > div { display: grid; align-content: start; gap: 6px; min-width: 0; padding: 12px 14px; border-radius: 16px; background: var(--fill); }
 .meta dt { font-size: 12.5px; font-weight: 600; color: var(--text-2); }
 .meta dd { display: flex; align-items: center; gap: 8px; min-width: 0; font-weight: 560; }
 .meta dd:has(> .pstatus) { flex-wrap: wrap; }

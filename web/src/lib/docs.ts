@@ -1,6 +1,6 @@
 // Бичиг хэрэг: names of document kinds (a company folder's categories) and request steps, what can be asked for, folder colours,
 // and the demo documents and requests.
-import type { Doc, DocKind, DocRequest, Hue, Person, ReqStatus } from './types'
+import type { Doc, DocKind, DocRequest, Hue, Id, Person, ReqStatus } from './types'
 import { short } from './format'
 
 export const DOC_KIND: Record<DocKind, string> = {
@@ -16,6 +16,8 @@ export const REQ_STATUS: Record<ReqStatus, string> = { sent: 'Илгээсэн',
 /** The steps a request goes through: on paper it waits to be collected, a file is sent straight away */
 export const stepsOf = (r: Pick<DocRequest, 'paper'>): ReqStatus[] => (r.paper ? ['sent', 'working', 'ready', 'done'] : ['sent', 'working', 'done'])
 export const isOpen = (r: DocRequest) => r.status !== 'done' && r.status !== 'declined'
+/** The office's turn: a new one is for any of its people, one taken is for whoever took it. A ready one waits for the asker. */
+export const officeTurn = (r: DocRequest, me: Id) => r.status === 'sent' || (r.status === 'working' && r.steps[r.steps.length - 1].by === me)
 /**
  * Whose a document is, as "Хэнд: Б.Болд, Ц.Номин"; empty when it is for everyone. A filed scan nobody was chosen for is
  * seen only by the office (and those who see every document) until it shares it.

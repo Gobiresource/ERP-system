@@ -1,13 +1,13 @@
 // Хүсэлт windows: what to ask for, the forms for ээлжийн амралт, илүү цаг, шинэ ажилтан авах and худалдан авах (also to fix
 // one sent back), and one request with its steps and what the person whose turn it is does (lib/hrRequests.ts, screens/Requests.tsx).
 import { useEffect, useState, type ReactNode } from 'react'
-import { ChevronRight, FileText, Plus, X } from 'lucide-react'
+import { Check, ChevronRight, Plus, Undo2, X } from 'lucide-react'
 import '../styles/screens/docs.css'
 import type { Employee, HireRequest, HrRequest, HrRequestKind, Id, LeaveRequest, OvertimeRequest, PurchaseItem, PurchaseRequest, TimelyCompany, TimelyEmployee } from '../lib/types'
 import { actions, getState, useApp } from '../lib/store'
 import { here, within } from '../lib/company'
 import { close, open, toast } from '../lib/ui'
-import { DID, HR_KIND, STEPS, STEP_WHO, WILL, actorsOf, doOf, doneAt, firstStep, hoursText, involves, mayAct, mayCancel, mayReturn, spanMinutes, stepOf, totalOf, workDays } from '../lib/hrRequests'
+import { DID, HR_KIND, STEPS, STEP_WHO, WILL, actorsOf, doOf, doneAt, early, firstStep, hoursText, involves, mayAct, mayCancel, mayReturn, spanMinutes, stepOf, totalOf, workDays } from '../lib/hrRequests'
 import { NO_CAP, linkOf, loadDays, loadMonth, rowOf, sampleFor, timelyState } from '../lib/attendance'
 import { empOf, managerOf } from '../lib/reports'
 import { rolesOf } from '../lib/contracts'
@@ -17,9 +17,8 @@ import { docView } from '../lib/access'
 import { Sheet } from '../ui/Sheet'
 import { Field, FormSheet, fieldAria, type Errors } from '../ui/FormSheet'
 import { CompanyField } from '../ui/Company'
-import { Avatar } from '../ui/bits'
 import { DocTile } from '../screens/Docs'
-import { HrPill, KIND_HUE, KIND_ICON, whatOf } from '../screens/Requests'
+import { HrPill, KindTile, ReqHead, whatOf } from '../screens/Requests'
 import { useActor } from '../screens/docs/Contracts'
 import { DEMO } from '../lib/demo'
 
@@ -48,19 +47,16 @@ export function NewRequest() {
           <h2 className="mform__title">Хүсэлт гаргах</h2>
         </div>
         <ul className="rnew__list">
-          {PICK.map((k, i) => {
-            const Icon = k.type === 'doc' ? FileText : KIND_ICON[k.type]
-            return (
-              <li key={k.type}>
-                <button type="button" className="rnew__kind" data-autofocus={i === 0 || undefined}
-                  onClick={() => open(k.type === 'doc' ? { kind: 'docRequest' } : { kind: 'hrRequestForm', type: k.type })}>
-                  <span className={`rrow__ico rrow__ico--hue hue--${k.type === 'doc' ? 'teal' : KIND_HUE[k.type]}`} aria-hidden="true"><Icon className="ico" /></span>
-                  <span className="rnew__text"><b>{k.title}</b><small>{k.text}</small></span>
-                  <ChevronRight className="ico rnew__go" aria-hidden="true" />
-                </button>
-              </li>
-            )
-          })}
+          {PICK.map((k, i) => (
+            <li key={k.type}>
+              <button type="button" className="rnew__kind" data-autofocus={i === 0 || undefined}
+                onClick={() => open(k.type === 'doc' ? { kind: 'docRequest' } : { kind: 'hrRequestForm', type: k.type })}>
+                <KindTile kind={k.type} />
+                <span className="rnew__text"><b>{k.title}</b><small>{k.text}</small></span>
+                <ChevronRight className="ico rnew__go" aria-hidden="true" />
+              </button>
+            </li>
+          ))}
         </ul>
         <p className="rnew__hint">Өвчний болон бусад чөлөөг Timely-ээр хүснэ.</p>
       </div>
@@ -525,7 +521,7 @@ function PurchaseItems({ r }: { r: PurchaseRequest }) {
             </tr>
           ))}
         </tbody>
-        {sum !== null && <tfoot><tr><th scope="row" colSpan={3}>Нийт</th><td className="num tnum">{num(sum)} ₮</td></tr></tfoot>}
+        {sum !== null && <tfoot><tr><th scope="row" colSpan={2}>Нийт</th><td className="pq-one" /><td className="num tnum">{num(sum)} ₮</td></tr></tfoot>}
       </table>
       {r.paid !== undefined && <p className="pq-paid">Төлсөн: <b className="tnum">{num(r.paid)} ₮</b></p>}
     </div>
@@ -563,9 +559,7 @@ function HrRequestBody({ id }: { id: Id }) {
 
   return (
     <div className="rq">
-      <div className="tp__top"><HrPill r={r} who={who} /></div>
-      <h2 className="tp__title">{HR_KIND[r.kind]}</h2>
-      {p && <p className="rq__who"><Avatar person={p} size="sm" /><span>{short(p)}, {(e && hr.position(e.position)?.name) ?? p.role}</span></p>}
+      <ReqHead kind={r.kind} title={HR_KIND[r.kind]} person={p} role={(e && hr.position(e.position)?.name) ?? p?.role}><HrPill r={r} who={who} /></ReqHead>
       {back?.note && <div className="rq__back" role="note"><b>Буцаасан шалтгаан</b><p>{back.note}</p><small>{nameOf(back.by)}, {when(back.at)}</small></div>}
 
       {r.kind === 'leave' && (
@@ -612,7 +606,7 @@ function HrRequestBody({ id }: { id: Id }) {
 
       <h3 className="rq__h">Явц</h3>
       <ol className="rq__steps">
-        <li className="is-done"><b>Илгээсэн</b><small>{nameOf(sent.by)} · {when(sent.at)}</small></li>
+        <li className="is-done"><Check className="ico" /><b>Илгээсэн</b><small>{nameOf(sent.by)} · {when(sent.at)}</small></li>
         {STEPS[r.kind].map((st, i) => {
           if (i < firstStep(r.kind, r.manager)) return null
           const ev = doneAt(r, st)
@@ -624,18 +618,19 @@ function HrRequestBody({ id }: { id: Id }) {
             : r.kind === 'purchase' && st === 'supply' && r.paid !== undefined ? `${DID.purchase.supply}, ${num(r.paid)} ₮` : DID[r.kind][st]
           return (
             <li key={st} className={done ? 'is-done' : returned ? 'is-back' : now ? 'is-now' : ''}>
+              {done ? <Check className="ico" /> : returned && <Undo2 className="ico" />}
               <b>{STEP_WHO[st]}{names && ` · ${names}`}</b>
               <small>
                 {done ? `${did} · ${when(ev!.at)}`
                   : returned ? `Буцаасан · ${when(ev!.at)}`
-                  : now ? (r.kind === 'overtime' && st === 'finance' && r.date > today() ? 'Ажилласны дараа шийднэ' : 'Хүлээж буй')
+                  : now ? (early(r) ? 'Ажилласны дараа шийднэ' : 'Хүлээж буй')
                   : WILL[r.kind][st]}
               </small>
               {done && ev!.note && <span className="rq__say">{ev!.note}</span>}
             </li>
           )
         })}
-        {r.status === 'canceled' && <li className="is-back"><b>Цуцалсан</b><small>{nameOf(r.history.at(-1)!.by)} · {when(r.history.at(-1)!.at)}</small></li>}
+        {r.status === 'canceled' && <li className="is-back"><X className="ico" /><b>Цуцалсан</b><small>{nameOf(r.history.at(-1)!.by)} · {when(r.history.at(-1)!.at)}</small></li>}
       </ol>
 
       {order && (
@@ -757,65 +752,72 @@ function Decide({ r, who, e }: { r: HrRequest; who: Id; e?: Employee }) {
   }
 
   return (
-    <section className="rq__office" aria-labelledby="rq-act">
-      <h3 id="rq-act">Таны шийдвэр</h3>
-      <p className="rq__hint">{hintOf(r)}</p>
-      {act === 'return' ? (
-        <div className="field">
-          <label className="field__label" htmlFor="rq-why">Буцаах шалтгаан</label>
-          <textarea id="rq-why" value={text} onChange={x => { setText(x.target.value); setError('') }} autoFocus aria-invalid={error ? true : undefined} aria-describedby={`rq-why-hint${error ? ' rq-error' : ''}`} />
-          <span className="field__hint" id="rq-why-hint">{nameOf(r.by)} засаад дахин илгээж болно.</span>
-          <div className="rq__acts">
+    <>
+      <section className="rq__office" aria-labelledby="rq-act">
+        <h3 id="rq-act">Таны шийдвэр</h3>
+        <p className="rq__hint">{hintOf(r)}</p>
+        {act === 'return' ? (
+          <div className="field">
+            <label className="field__label" htmlFor="rq-why">Буцаах шалтгаан</label>
+            <textarea id="rq-why" value={text} onChange={x => { setText(x.target.value); setError('') }} autoFocus aria-invalid={error ? true : undefined} aria-describedby={`rq-why-hint${error ? ' rq-error' : ''}`} />
+            <span className="field__hint" id="rq-why-hint">{nameOf(r.by)} засаад дахин илгээж болно.</span>
+          </div>
+        ) : (
+          <>
+            {decides && (
+              <>
+                <fieldset className="field">
+                  <legend className="field__label">Юугаар олгох</legend>
+                  <div className="choices">
+                    <label className="choice">
+                      <input type="radio" name="rq-pay" checked={pay === 'pay'} onChange={() => setPay('pay')} />
+                      <span><b>Илүү цагийн хөлс</b><small>Цалинтай хамт олгоно.</small></span>
+                    </label>
+                    <label className="choice">
+                      <input type="radio" name="rq-pay" checked={pay === 'rest'} onChange={() => setPay('rest')} />
+                      <span><b>Нөхөн амралт</b><small>Ажилласан цагтай тэнцэх хугацаагаар амраана.</small></span>
+                    </label>
+                  </div>
+                </fieldset>
+                <fieldset className="field">
+                  <legend className="field__label">Тооцох цаг</legend>
+                  <div className="rq__time">
+                    <label><input type="number" inputMode="numeric" min={0} max={24} value={shown.h} onChange={x => { setMins({ ...shown, h: x.target.value }); setError('') }} aria-invalid={error ? true : undefined} /><span>цаг</span></label>
+                    <label><input type="number" inputMode="numeric" min={0} max={59} value={shown.m} onChange={x => { setMins({ ...shown, m: x.target.value }); setError('') }} aria-invalid={error ? true : undefined} /><span>мин</span></label>
+                  </div>
+                </fieldset>
+              </>
+            )}
+            {buys && (
+              <div className="field">
+                <label className="field__label" htmlFor="rq-paid">Төлсөн дүн, ₮ (заавал биш)</label>
+                <input id="rq-paid" inputMode="numeric" value={paid} onChange={x => { setPaid(x.target.value); setError('') }} aria-invalid={error ? true : undefined} aria-describedby={error ? 'rq-error' : undefined} />
+              </div>
+            )}
+            {(r.kind === 'hire' || (r.kind === 'purchase' && step === 'director')) && (
+              <div className="field">
+                <label className="field__label" htmlFor="rq-note">Тайлбар (заавал биш)</label>
+                <input id="rq-note" value={note} onChange={x => setNote(x.target.value)} />
+              </div>
+            )}
+          </>
+        )}
+        {error && <p className="field__error" id="rq-error" role="alert">{error}</p>}
+      </section>
+      <div className={`rq__acts${act !== 'return' && (decides || buys) ? '' : ' rq__acts--bar'}`} role="group" aria-labelledby="rq-act">
+        {act === 'return' ? (
+          <>
             <button type="button" className="btn btn--accent" onClick={sendBack}>Буцаах</button>
             <button type="button" className="btn btn--plain" onClick={() => { setAct(null); setError('') }}>Болих</button>
-          </div>
-        </div>
-      ) : (
-        <>
-          {decides && (
-            <>
-              <fieldset className="field">
-                <legend className="field__label">Юугаар олгох</legend>
-                <div className="choices">
-                  <label className="choice">
-                    <input type="radio" name="rq-pay" checked={pay === 'pay'} onChange={() => setPay('pay')} />
-                    <span><b>Илүү цагийн хөлс</b><small>Цалинтай хамт олгоно.</small></span>
-                  </label>
-                  <label className="choice">
-                    <input type="radio" name="rq-pay" checked={pay === 'rest'} onChange={() => setPay('rest')} />
-                    <span><b>Нөхөн амралт</b><small>Ажилласан цагтай тэнцэх хугацаагаар амраана.</small></span>
-                  </label>
-                </div>
-              </fieldset>
-              <fieldset className="field">
-                <legend className="field__label">Тооцох цаг</legend>
-                <div className="rq__time">
-                  <label><input type="number" inputMode="numeric" min={0} max={24} value={shown.h} onChange={x => { setMins({ ...shown, h: x.target.value }); setError('') }} aria-invalid={error ? true : undefined} /><span>цаг</span></label>
-                  <label><input type="number" inputMode="numeric" min={0} max={59} value={shown.m} onChange={x => { setMins({ ...shown, m: x.target.value }); setError('') }} aria-invalid={error ? true : undefined} /><span>мин</span></label>
-                </div>
-              </fieldset>
-            </>
-          )}
-          {buys && (
-            <div className="field">
-              <label className="field__label" htmlFor="rq-paid">Төлсөн дүн, ₮ (заавал биш)</label>
-              <input id="rq-paid" inputMode="numeric" value={paid} onChange={x => { setPaid(x.target.value); setError('') }} aria-invalid={error ? true : undefined} aria-describedby={error ? 'rq-error' : undefined} />
-            </div>
-          )}
-          {(r.kind === 'hire' || (r.kind === 'purchase' && step === 'director')) && (
-            <div className="field">
-              <label className="field__label" htmlFor="rq-note">Тайлбар (заавал биш)</label>
-              <input id="rq-note" value={note} onChange={x => setNote(x.target.value)} />
-            </div>
-          )}
-          <div className="rq__acts">
+          </>
+        ) : (
+          <>
             <button type="button" className="btn btn--accent" onClick={approve}>{buys ? DID.purchase.supply : doOf(r)}</button>
             {mayReturn(getState(), r, who) && <button type="button" className="btn btn--plain" onClick={() => { setText(''); setAct('return') }}>Буцаах</button>}
-          </div>
-        </>
-      )}
-      {error && <p className="field__error" id="rq-error" role="alert">{error}</p>}
-    </section>
+          </>
+        )}
+      </div>
+    </>
   )
 }
 
@@ -828,22 +830,19 @@ function Mine({ r, who }: { r: HrRequest; who: Id }) {
     close()
   }
   return (
-    <section className="rq__office" aria-label="Таны хүсэлт">
+    <div className={`rq__acts${r.status === 'returned' ? ' rq__acts--bar' : ''}`} role="group" aria-label="Таны хүсэлт">
       {asking ? (
         <>
           <p className="rq__hint">Цуцалсан хүсэлтийг сэргээх боломжгүй.</p>
-          <div className="rq__acts">
-            <button type="button" className="btn btn--danger" onClick={cancel}>Цуцлах</button>
-            <button type="button" className="btn btn--plain" onClick={() => setAsking(false)}>Болих</button>
-          </div>
+          <button type="button" className="btn btn--danger" onClick={cancel}>Цуцлах</button>
+          <button type="button" className="btn btn--plain" onClick={() => setAsking(false)}>Болих</button>
         </>
       ) : (
-        <div className="rq__acts">
+        <>
           {r.status === 'returned' && <button type="button" className="btn btn--accent" onClick={() => open({ kind: 'hrRequestForm', type: r.kind, id: r.id })}>Засаад илгээх</button>}
           {mayCancel(r, who) && <button type="button" className="btn btn--plain" onClick={() => setAsking(true)}>Цуцлах</button>}
-        </div>
+        </>
       )}
-    </section>
+    </div>
   )
 }
-
