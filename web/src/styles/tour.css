@@ -16,7 +16,7 @@
 .tour__title { font: 650 17px/1.25 var(--font); letter-spacing: -.01em; outline: none; }
 .tour__text { font-size: 15px; line-height: 1.5; text-wrap: pretty; }
 .tour__hint { display: flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 600; color: var(--accent-ink); }
-.tour__hint .ico { flex: none; width: 18px; height: 18px; }
+.tour__hint .ico { --ico: 16px; }
 .tour__btns { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 6px; }
 .tour__skip { margin-right: auto; }
 @keyframes tour-in { from { opacity: 0; transform: translateY(6px); } }

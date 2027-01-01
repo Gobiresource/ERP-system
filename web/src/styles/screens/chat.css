@@ -11,8 +11,11 @@
 
 /* The list */
 .chat__list { display: flex; flex-direction: column; gap: 10px; min-height: 0; padding: 14px 10px 10px; border-right: 1px solid var(--sep); contain: content; }
-/* The search field's phone rules put it last in the tasks toolbar; here it stays first */
-.chat__list .chat__find { flex: none; order: 0; }
+/* A search, and a new chat beside it, as tall. The field's phone rules put it last in the tasks toolbar; here it stays first. */
+.chat__top { display: flex; flex: none; align-items: center; gap: 8px; }
+.chat__top .tk-find { flex: 1; order: 0; }
+.chat__new.csend { width: 40px; height: 40px; }
+@media (pointer: coarse) { .chat__new.csend { width: 44px; height: 44px; } }
 .clist { display: grid; align-content: start; gap: 2px; min-height: 0; overflow-y: auto; }
 .clist__none { padding: 10px 12px; color: var(--text-2); }
 .citem { display: flex; align-items: center; gap: 12px; padding: 9px 10px; border-radius: 16px; transition: background .2s; }
@@ -28,10 +31,18 @@
 .citem__n { min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; background: var(--accent); color: #fff; font: 650 12px/20px var(--font); text-align: center; }
 /* A group's mark, the size of a person's face */
 .cmark {
-  display: grid; place-items: center; flex: none; width: 36px; height: 36px; border-radius: 12px;
-  color: #fff; font: 700 13px/1 var(--font);
+  display: grid; place-items: center; flex: none; width: 36px; height: 36px; border-radius: 12px; color: #fff;
   background: linear-gradient(145deg, color-mix(in srgb, var(--hue) 74%, #000), color-mix(in srgb, var(--hue) 60%, #000));
 }
+/* The marks to pick from in a group's form, two rows of six: the group's colour comes on the chosen one */
+.cmarks { display: grid; grid-template-columns: repeat(6, minmax(0, 44px)); gap: 10px; }
+legend:has(+ .cmarks) { margin-bottom: 10px; padding: 0; }
+.cmarks label { position: relative; border-radius: 14px; cursor: pointer; }
+.cmarks .cmark { width: 100%; height: auto; aspect-ratio: 1; border-radius: 14px; }
+.cmarks input:not(:checked) + .cmark { background: var(--fill); color: var(--text-2); }
+@media (hover: hover) { .cmarks label:hover input:not(:checked) + .cmark { background: var(--fill-2); } }
+.cmarks input:checked + .cmark { box-shadow: 0 0 0 2.5px var(--glass-solid), 0 0 0 5px var(--text); }
+.cmarks label:has(:focus-visible) { outline: 2.5px solid var(--accent-ink); outline-offset: 6px; }
 
 /* One chat */
 .chat__thread { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
@@ -72,10 +83,13 @@
 .cmsg__at { justify-self: end; font-size: 12px; color: var(--text-2); }
 /* My message, here and in the list: one tick sent, two read, in colour once everybody has read it */
 .cticks { display: inline-flex; vertical-align: -3px; }
-.cticks .ico { width: 16px; height: 16px; stroke-width: 2.1; }
+.cticks .ico { --ico: 16px; }
 .cticks.is-read { color: var(--accent-ink); }
 .cmsg__at .cticks { margin-left: 4px; }
 .citem__main .cticks { margin-right: 4px; }
+/* A picture, a file or a card sent without words, in the list */
+.citem__main small > .ico { --ico: 16px; display: inline-block; margin-right: 4px; vertical-align: -3px; }
+.cmsgs__none .ico { display: inline-block; vertical-align: -5px; }
 /* A few emoji alone: big, no bubble */
 .cmsg__body.is-big { padding: 0 2px; background: none; box-shadow: none; }
 .cmsg.is-mine .cmsg__body.is-big { background: none; }
@@ -108,7 +122,6 @@
 @media (prefers-reduced-motion: reduce) { .cacts__emoji { transition: none; } }
 .cacts__sep { flex: none; width: 1px; height: 22px; margin: 0 4px; background: var(--sep); }
 .cacts__icon { display: inline-flex; flex: none; align-items: center; justify-content: center; min-width: 38px; height: 38px; padding: 0 8px; border-radius: 999px; color: var(--text-2); }
-.cacts__icon .ico { width: 18px; height: 18px; }
 .cacts__icon.is-danger { color: var(--bad-ink); }
 @media (hover: hover) { .cacts__icon:hover { background: var(--fill-hover); } }
 .cacts button:focus-visible { outline: 2.5px solid var(--accent-ink); outline-offset: -2px; }
@@ -145,7 +158,7 @@ button.cref:hover { background: var(--fill-2); }
 .creaders li small { font-size: 12.5px; color: var(--text-2); }
 .creaders__emoji { font-size: 20px; }
 
-/* Writing: the box grows with the text; @ or + opens what can be named or attached */
+/* Writing: the box grows with the text; @ or the paperclip opens what can be named or attached */
 .ccompose { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 10px 14px 14px; border-top: 1px solid var(--sep); }
 .ccompose__row { display: flex; align-items: flex-end; gap: 8px; }
 .ccompose__box {
@@ -153,6 +166,8 @@ button.cref:hover { background: var(--fill-2); }
   background: var(--fill); color: var(--text); font: 15px/1.45 var(--font); resize: none;
 }
 .ccompose__box:focus { outline: none; box-shadow: 0 0 0 2.5px var(--accent-ink); }
+/* One line: where the hint is too long, its second word goes instead of showing half of a second line */
+.ccompose__box::placeholder { height: 1.45em; overflow: hidden; }
 /* The emoji button sits in the box's right end */
 .ccompose__field { position: relative; display: flex; flex: 1; min-width: 0; }
 .ccompose__field .ccompose__box { padding-right: 46px; }
@@ -170,13 +185,13 @@ button.cref:hover { background: var(--fill-2); }
   max-height: min(380px, 55dvh); padding: 10px; border-radius: 20px; background: var(--glass-solid);
   box-shadow: 0 0 0 1px var(--sep), 0 18px 40px -16px rgb(10 20 60 / .35);
 }
-/* What + can attach, each with its picture */
+/* What can be attached, each with its picture */
 .ctiles { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
 .ctile { display: grid; justify-items: center; align-content: start; gap: 7px; padding: 10px 4px; border-radius: 16px; color: var(--text); font: 600 13px/1.25 var(--font); text-align: center; transition: background .2s; }
 @media (hover: hover) { .ctile:hover { background: var(--fill-hover); } }
 .ctile:focus-visible { outline: 2.5px solid var(--accent-ink); outline-offset: 2px; }
 .ctile__ico { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 16px; color: #fff; background: linear-gradient(145deg, color-mix(in srgb, var(--hue) 70%, #fff), color-mix(in srgb, var(--hue) 90%, #000)); box-shadow: 0 6px 14px -8px var(--hue); }
-.ctile__ico .ico { width: 24px; height: 24px; }
+.ctile__ico .ico { --ico: 24px; }
 /* One kind's list: a way back, its name and a search; or the people for @ */
 .cpanel__head { display: flex; flex: none; align-items: center; gap: 6px; }
 .cpanel__head > b { font-size: 15px; font-weight: 650; white-space: nowrap; }
@@ -188,7 +203,6 @@ button.cref:hover { background: var(--fill-2); }
 .cpick__row[aria-selected="true"] { background: var(--accent-soft); }
 @media (hover: hover) { .cpick__row:not([aria-selected="true"]):hover { background: var(--fill-hover); } }
 .cpick__ico { display: grid; place-items: center; flex: none; width: 32px; height: 32px; border-radius: 10px; background: var(--accent-soft); color: var(--accent-ink); }
-.cpick__ico .ico { width: 18px; height: 18px; }
 /* A task's tile, here, in a message's card and on a project's page (projects.css), in the colour of its status on the board */
 .ctask { background: color-mix(in srgb, var(--hue) 16%, transparent); color: color-mix(in srgb, var(--hue) 72%, #000); }
 [data-mode="dark"] .ctask { background: color-mix(in srgb, var(--hue) 24%, transparent); color: color-mix(in srgb, var(--hue) 70%, #fff); }
@@ -205,7 +219,7 @@ button.cref:hover { background: var(--fill-2); }
 .cdraft { display: flex; flex-wrap: wrap; gap: 6px; }
 .cdraft li { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 2px 2px 2px 10px; border-radius: 999px; background: var(--fill); font-size: 13.5px; }
 .cdraft li > span { max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cdraft li > .ico { width: 16px; height: 16px; color: var(--accent-ink); }
+.cdraft li > .ico { --ico: 16px; color: var(--accent-ink); }
 .cdraft__wait { padding: 6px 12px !important; color: var(--text-2); }
 
 @media (width <= 760px) {
@@ -223,9 +237,11 @@ button.cref:hover { background: var(--fill-2); }
   .cacts__emoji { font-size: min(21px, 5.6vw); }
   .cacts__sep { margin: 0 3px; }
   .cacts__icon { min-width: 36px; padding: 0 4px; }
-  /* 16 px keeps a phone from zooming in on the box */
-  .ccompose__box { font-size: 16px; }
-  .ccompose { padding: 8px 10px 10px; }
+  /* 16 px keeps a phone from zooming in on the box; at 360 px its hint still has room for both words */
+  .ccompose__box { padding-left: 14px; font-size: 16px; }
+  .ccompose__field .ccompose__box { padding-right: 40px; }
+  .ccompose__row { gap: 6px; }
+  .ccompose { padding: 8px 8px 10px; }
   .cpanel { right: 10px; left: 10px; padding: 8px; }
   .ctile { font-size: 12px; }
   .ctile__ico { width: 44px; height: 44px; }

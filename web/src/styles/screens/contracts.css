@@ -94,12 +94,12 @@
 .ctstate { display: grid; gap: 14px; }
 .ctstate__top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .ctback { display: flex; gap: 10px; padding: 10px 12px; border-radius: 12px; background: color-mix(in srgb, var(--danger) 10%, transparent); font-size: 13.5px; line-height: 1.45; }
-.ctback .ico { flex: none; width: 18px; height: 18px; margin-top: 1px; color: var(--bad-ink); }
+.ctback .ico { color: var(--bad-ink); }
 .ctsteps li { position: relative; display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 10px; padding-bottom: 12px; }
 .ctsteps li:not(:last-child)::before { position: absolute; top: 24px; bottom: 2px; left: 10px; width: 2px; border-radius: 1px; background: var(--sep); content: ''; }
 .ctsteps li.is-past:not(:last-child)::before { background: color-mix(in srgb, var(--ok-ink) 45%, transparent); }
 .ctsteps__dot { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; box-shadow: inset 0 0 0 2px var(--fill-2); }
-.ctsteps__dot .ico { width: 14px; height: 14px; stroke-width: 3; }
+.ctsteps__dot .ico { --ico: 16px; }
 .ctsteps .is-past .ctsteps__dot { background: var(--ok-ink); box-shadow: none; color: var(--glass-solid); }
 .ctsteps .is-now .ctsteps__dot { background: var(--accent); box-shadow: 0 0 0 4px var(--accent-soft); }
 .ctsteps__text { display: grid; gap: 1px; min-width: 0; padding-top: 1px; }
@@ -115,7 +115,6 @@
 .ctact__more { display: flex; flex-wrap: wrap; gap: 8px; }
 .ctact__hint, .ctact__wait { font-size: 13px; line-height: 1.45; color: var(--text-2); }
 .ctact__ask { display: flex; gap: 8px; font-size: 13.5px; line-height: 1.45; color: var(--accent-ink); }
-.ctact__ask .ico { flex: none; width: 18px; height: 18px; }
 
 /* Versions */
 .ctver ul { display: grid; gap: 2px; margin-top: 10px; }

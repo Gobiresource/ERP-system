@@ -65,7 +65,7 @@
   text-align: center; font-size: 14.5px; color: var(--text-2); pointer-events: none;
   background: var(--glass-thick); box-shadow: var(--shadow);
 }
-.board__hint .ico { width: 30px; height: 30px; color: var(--text-3); }
+.board__hint .ico { --ico: 32px; color: var(--text-3); }
 .board__hint-title { font-size: 16px; font-weight: 650; color: var(--text); }
 
 /* A card: paper, a little turned, lying on the desk */
@@ -109,12 +109,12 @@
 .dedit--item:focus { background: rgb(0 0 0 / .05); }
 [data-mode="dark"] .dedit--item:focus { background: rgb(255 255 255 / .07); }
 .dtodo__x { width: 26px; height: 26px; color: var(--ink-2); }
-.dtodo__x .ico { width: 15px; height: 15px; }
+.dtodo__x .ico { --ico: 16px; }
 .dtodo__add {
   display: inline-flex; align-items: center; justify-self: start; gap: 6px; height: 30px; padding: 0 10px 0 6px; border-radius: 999px;
   font-size: 13.5px; font-weight: 600; color: var(--ink-2); transition: background .2s, color .2s;
 }
-.dtodo__add .ico { width: 16px; height: 16px; }
+.dtodo__add .ico { --ico: 16px; }
 .dtodo__add:hover { background: rgb(0 0 0 / .05); color: var(--text); }
 
 /* Picture, framed like a photo print */
@@ -170,12 +170,12 @@
 /* What to do with the chosen card, above the tools */
 .dock--sel { bottom: calc(96px + env(safe-area-inset-bottom, 0px)); padding: 4px; border-radius: 22px; }
 .dock--sel .dock__btn { height: 50px; min-width: 60px; font-size: 11.5px; border-radius: 18px; }
-.dock--sel .dock__btn .ico { width: 20px; height: 20px; }
+.dock--sel .dock__btn .ico { --ico: 20px; }
 .dock__btn {
   display: grid; justify-items: center; align-content: center; gap: 4px; min-width: 66px; height: 58px; padding: 0 8px; border-radius: 20px;
   font: 600 12px/1.1 var(--font); color: var(--text-2); white-space: nowrap; transition: background .2s, color .2s;
 }
-.dock__btn .ico { width: 22px; height: 22px; color: var(--text); }
+.dock__btn .ico { --ico: 24px; color: var(--text); }
 .dock__btn:hover { background: var(--fill-hover); color: var(--text); }
 .dock__colors { display: flex; align-items: center; gap: 6px; height: 40px; margin: 0 4px; padding: 0 10px; border-inline: 1px solid var(--sep); }
 .swatch { width: 28px; height: 28px; border-radius: 50%; background: var(--paper); box-shadow: inset 0 0 0 1px rgb(20 20 50 / .18); transition: scale .2s var(--ease); }

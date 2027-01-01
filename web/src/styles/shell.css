@@ -80,7 +80,7 @@
 .search-pill:hover { background: var(--fill-2); }
 .search-pill span { flex: 1; text-align: left; }
 .tbtn { position: relative; display: grid; place-items: center; width: 46px; height: 46px; border-radius: 50%; color: var(--text); transition: background .2s; }
-.tbtn .ico { width: 22px; height: 22px; }
+.tbtn .ico { --ico: 24px; }
 .tbtn:hover, .tbtn[aria-expanded="true"] { background: var(--fill-hover); }
 .tbtn--me { display: none; }
 .badge-dot { position: absolute; top: 10px; right: 11px; width: 9px; height: 9px; border-radius: 50%; background: var(--danger); box-shadow: 0 0 0 2px var(--av-ring); }
@@ -102,7 +102,7 @@
 /* The connection to the server is down (shell/Saving.tsx): black like the island, at the foot of the page, out of the way of the work */
 .offline { position: fixed; z-index: 90; left: 0; right: 0; bottom: 16px; display: grid; justify-items: center; padding-inline: 16px; pointer-events: none; }
 .offline__pill { display: flex; align-items: center; gap: 8px; max-width: 100%; padding: 10px 16px; border-radius: 22px; background: #000; color: #fff; font-size: 14px; font-weight: 600; line-height: 1.3; box-shadow: 0 10px 30px -10px rgb(0 0 0 / .5); }
-.offline__pill .ico { flex: none; width: 18px; height: 18px; color: #ffb340; }
+.offline__pill .ico { color: #ffb340; }
 .island__compact { display: flex; align-items: center; gap: 8px; width: 100%; height: 100%; padding: 0 14px 0 8px; color: #fff; font-size: 14px; font-weight: 600; text-align: left; }
 .island__label { flex: 1; white-space: nowrap; }
 .island__time { color: #ffb340; font-weight: 650; font-variant-numeric: tabular-nums; }
@@ -112,7 +112,6 @@
 .island__ring .ring-fill { stroke: #ffb340; }
 .island__note { display: flex; align-items: center; gap: 12px; width: 100%; height: 100%; padding: 0 12px; }
 .island__ico { display: grid; place-items: center; flex: none; width: 36px; height: 36px; border-radius: 50%; }
-.island__ico .ico { width: 19px; height: 19px; stroke-width: 2.2; }
 .island__ico--ok { background: #30d158; color: #00230b; }
 .island__ico--info { background: #6e6af0; color: #fff; }
 .island__ico--warn { background: #ff9f0a; color: #2b1700; }
@@ -127,9 +126,9 @@
 .island__big { font: 600 40px/1 var(--font); letter-spacing: -.02em; color: #ffb340; font-variant-numeric: tabular-nums; }
 .island__ctrls { display: flex; align-items: center; justify-content: flex-end; gap: 10px; }
 .island__btn { display: inline-flex; align-items: center; gap: 6px; height: 44px; padding: 0 16px; border-radius: 999px; background: rgb(255 255 255 / .16); color: #fff; font-size: 14.5px; font-weight: 600; }
-.island__btn .ico { width: 16px; height: 16px; }
+.island__btn .ico { --ico: 16px; }
 .island__btn--fold { margin-right: auto; padding: 0; width: 44px; justify-content: center; background: rgb(255 255 255 / .1); }
-.island__btn--round .ico { width: 18px; height: 18px; }
+.island__btn--round .ico { --ico: 20px; }
 .island[data-mode="hidden"] .island__body { pointer-events: none; }
 /* A message lets clicks and taps through to the buttons under it (a page's top buttons on wide screens, the toolbar on
    phones), all but its Буцаах */
@@ -176,7 +175,7 @@
   border-radius: 14px; font-size: 15px; text-align: left;
 }
 .menu__item:hover, .menu__item:focus-visible { background: var(--fill); outline: none; }
-.menu__item .ico { width: 19px; height: 19px; color: var(--text-2); }
+.menu__item .ico { color: var(--text-2); }
 .menu__item kbd { margin-left: auto; }
 .menu__item.is-danger, .menu__item.is-danger .ico { color: var(--bad-ink); }
 .menu__item.is-off { color: var(--text-2); cursor: default; }
@@ -214,7 +213,7 @@ dialog::backdrop { background: var(--scrim); animation: backdrop-in .28s var(--e
 .finder { position: fixed; top: 12vh; width: min(680px, 100vw - 32px); margin: 0 auto; overflow: visible; background: none; }
 .finder::backdrop { background: var(--scrim); animation: backdrop-in .22s var(--ease) both; }
 .finder__bar { display: flex; align-items: center; gap: 12px; height: 64px; padding: 0 18px 0 20px; border-radius: 999px; }
-.finder__bar > .ico { width: 22px; height: 22px; color: var(--text-2); }
+.finder__bar > .ico { --ico: 24px; color: var(--text-2); }
 .finder__bar input { flex: 1; min-width: 0; height: 100%; border: 0; background: none; font-size: 21px; font-weight: 500; letter-spacing: -.01em; }
 .finder__bar input:focus { outline: none; }
 .finder__list { max-height: 58vh; margin-top: 10px; padding: 8px; overflow: auto; border-radius: 28px; overscroll-behavior: contain; }
@@ -272,7 +271,7 @@ dialog::backdrop { background: var(--scrim); animation: backdrop-in .28s var(--e
   /* Labels stay for screen readers */
   .brand__text, .nav__text, .side__me .who { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .nav__item { justify-content: center; width: 52px; height: 48px; padding: 0; }
-  .nav__item .ico { width: 22px; height: 22px; }
+  .nav__item .ico { --ico: 24px; }
   .side__me { padding: 6px; }
   .toolbar__company { display: flex; min-width: 0; }
   .search-pill { justify-content: center; width: 46px; padding: 0; background: none; }
@@ -320,7 +319,7 @@ dialog::backdrop { background: var(--scrim); animation: backdrop-in .28s var(--e
     position: relative; flex: 1 1 auto; min-width: 0; display: grid; place-items: center; align-content: center; gap: 2px;
     border-radius: 999px; color: color-mix(in srgb, var(--text-2), var(--text) 35%); font: 600 11px/1.3 var(--font);
   }
-  .tab .ico { width: 23px; height: 23px; }
+  .tab .ico { --ico: 24px; }
   .tab__text { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .tab[aria-current="page"] { color: var(--accent-ink); }
   [data-mode="dark"] .tab[aria-current="page"] .tab__text { color: var(--text); }

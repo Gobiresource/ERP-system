@@ -1,5 +1,5 @@
 import { memo, type Ref } from 'react'
-import { Calendar, Check, Ellipsis, MessageSquare } from 'lucide-react'
+import { Check, Ellipsis, Hourglass, MessageSquare } from 'lucide-react'
 import type { Id, Person, Project, Task, TaskStatus } from '../../lib/types'
 import { actions, getState } from '../../lib/store'
 import { open, toast } from '../../lib/ui'
@@ -14,7 +14,7 @@ export function DueTag({ task, className = 'tk-due' }: { task: Task; className?:
   const cls = done ? '' : n < 0 ? ' is-late' : n === 0 ? ' is-today' : ''
   return (
     <span className={className + cls}>
-      {done ? <Check className="ico" /> : <Calendar className="ico" />}
+      {done ? <Check className="ico" /> : <Hourglass className="ico" />}
       {!done && n < 0 && <span className="sr-only">Хоцорсон: </span>}
       {dueLabel(task.due)}
     </span>

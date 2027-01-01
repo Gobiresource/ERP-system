@@ -1,6 +1,6 @@
 // The island: a black pill that holds the focus timer and short messages ("Дууссан: ...", with Undo).
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { Check, ChevronUp, Info, Moon, Pause, Play, Plus, Square, TriangleAlert } from 'lucide-react'
+import { Check, ChevronUp, Info, Pause, Play, Plus, Square, Timer, TriangleAlert } from 'lucide-react'
 import { getState } from '../lib/store'
 import { clearNote, focus, focusLeft, setIslandOpen, tickFocus, useUi } from '../lib/ui'
 import { gsap, reduced } from '../lib/motion'
@@ -106,7 +106,7 @@ export function Island() {
   const progress = f.total ? 1 - left / f.total : 0
   const task = f.task ? getState().tasks.find(t => t.id === f.task) : undefined
   const paused = f.status === 'paused'
-  const NoteIcon = ui.note?.kind === 'warn' ? TriangleAlert : ui.note?.kind === 'info' ? (f.status !== 'idle' ? Moon : Info) : Check
+  const NoteIcon = ui.note?.kind === 'warn' ? TriangleAlert : ui.note?.kind === 'info' ? (f.status !== 'idle' ? Timer : Info) : Check
 
   return (
     <>
