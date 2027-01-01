@@ -13,10 +13,12 @@ export function chatName(c: Chat, people: Person[], me: string) {
 export const unread = (c: Chat, messages: Message[], me: string) =>
   messages.filter(m => m.chat === c.id && m.by !== me && m.at > (c.read[me] ?? '')).length
 
-/** The others in the chat, and those of them who have read a message (they opened the chat after it came) */
+/** The others in the chat, and those of them who have read a message (they opened the chat after it came). Somebody
+    removed since (Удирдлага → Устгах) counts only if they had read it: nobody waits for them. */
 export function readers(c: Chat, m: Message, people: Person[], me: string) {
-  const others = people.filter(p => p.id !== me && c.members.includes(p.id))
-  return { others, read: others.filter(p => (c.read[p.id] ?? '') >= m.at) }
+  const has = (p: Person) => (c.read[p.id] ?? '') >= m.at
+  const others = people.filter(p => p.id !== me && c.members.includes(p.id) && (!p.account?.removed || has(p)))
+  return { others, read: others.filter(has) }
 }
 
 /** The chats I am in, the one with the latest message first */

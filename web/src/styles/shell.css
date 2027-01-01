@@ -44,7 +44,7 @@
 .nav__item:hover { color: var(--text); }
 .nav__item[aria-current="page"] { color: var(--text); font-weight: 600; }
 .nav__item[aria-current="page"] .ico { color: var(--accent-ink); }
-.nav__item[aria-current="page"] .nav__count { color: var(--text); }
+@media (width > 1100px) { .nav__item[aria-current="page"] .nav__count { color: var(--text); } }
 .nav__count {
   margin-left: auto; min-width: 24px; padding: 2px 7px; border-radius: 999px; background: var(--fill);
   font: 650 12px/1.3 var(--font); text-align: center; color: var(--text-2); font-variant-numeric: tabular-nums;
@@ -263,7 +263,12 @@ dialog::backdrop { background: var(--scrim); animation: backdrop-in .28s var(--e
   .side { align-items: center; padding: 14px 10px; }
   .brand { justify-content: center; padding: 0; width: auto; }
   .brand .brand__mark--logo { max-width: 54px; }
-  .nav__count, .side__group, .side__me > .ico { display: none; }
+  .nav__count:not(.is-waiting), .side__group, .side__me > .ico { display: none; }
+  /* What waits for the person, on the icon's corner. The same red in both modes, as on .btn--danger. */
+  .nav__count.is-waiting {
+    position: absolute; top: calc(50% - 17px); left: calc(50% + 3px); min-width: 17px; padding: 0 4px;
+    background: #d92d3a; color: #fff; font: 700 10.5px/17px var(--font); box-shadow: 0 0 0 2px var(--glass-solid);
+  }
   /* Labels stay for screen readers */
   .brand__text, .nav__text, .side__me .who { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .nav__item { justify-content: center; width: 52px; height: 48px; padding: 0; }
@@ -313,12 +318,15 @@ dialog::backdrop { background: var(--scrim); animation: backdrop-in .28s var(--e
   .tabbar__lens { position: absolute; top: 0; left: 0; border-radius: 999px; background: var(--lens); box-shadow: var(--lens-glow); pointer-events: none; opacity: 0; }
   .tab {
     position: relative; flex: 1 1 auto; min-width: 0; display: grid; place-items: center; align-content: center; gap: 2px;
-    border-radius: 999px; color: color-mix(in srgb, var(--text-2), var(--text) 35%); font: 600 11px/1 var(--font);
+    border-radius: 999px; color: color-mix(in srgb, var(--text-2), var(--text) 35%); font: 600 11px/1.3 var(--font);
   }
   .tab .ico { width: 23px; height: 23px; }
-  .tab span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tab__text { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .tab[aria-current="page"] { color: var(--accent-ink); }
-  [data-mode="dark"] .tab[aria-current="page"] span { color: var(--text); }
+  [data-mode="dark"] .tab[aria-current="page"] .tab__text { color: var(--text); }
+  .tab .is-waiting { top: calc(50% - 24px); left: calc(50% + 5px); }
+  /* Under Бусад: beside the page's name */
+  .menu__item .is-waiting { position: static; display: inline-block; margin-left: 8px; box-shadow: none; }
   .tabbar__search { display: grid; place-items: center; flex: none; width: 64px; height: 64px; border-radius: 50%; color: var(--text); }
 
   .head { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-areas: "lead" "stats" "actions"; gap: 12px; }
@@ -345,7 +353,7 @@ dialog::backdrop { background: var(--scrim); animation: backdrop-in .28s var(--e
 @media (width <= 380px) {
   .tabbar__search { width: 56px; height: 56px; }
   .tabbar__bar { height: 58px; }
-  .tab span { font-size: 10.5px; }
+  .tab__text { font-size: 10.5px; }
 }
 @media (pointer: coarse) {
   .menu__item { min-height: 46px; }

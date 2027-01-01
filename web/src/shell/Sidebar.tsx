@@ -5,21 +5,13 @@ import { useLens } from '../lib/motion'
 import { Brand } from './Brand'
 import { AccountMenu } from './AccountMenu'
 import { navFor } from './nav'
-import { myChats, unread } from '../lib/chat'
-import { useContractTodo } from '../screens/docs/Contracts'
-import { useRequestTodo } from '../screens/Requests'
-import { useReportTodo } from '../screens/insights/Reports'
+import { Count, useCounts } from './counts'
 
 export function Sidebar() {
   const s = useApp()
   const route = useRoute()
-  const { tasks, projects } = scoped(s)
-  const open = tasks.filter(t => t.assignees.includes(s.me) && t.status !== 'done').length
-  const fresh = myChats(s).reduce((n, c) => n + unread(c, s.messages, s.me), 0)
-  const contracts = useContractTodo()
-  const requests = useRequestTodo()
-  const reports = useReportTodo()
-  const pinned = projects.filter(p => p.pinned)
+  const counts = useCounts()
+  const pinned = scoped(s).projects.filter(p => p.pinned)
   const track = useRef<HTMLDivElement>(null)
   const lens = useRef<HTMLSpanElement>(null)
   useLens(track, lens, '[aria-current="page"]', route.page)
@@ -34,21 +26,7 @@ export function Sidebar() {
             <a key={n.page} href={`#${n.page}`} className="nav__item" title={n.label} aria-current={route.page === n.page ? 'page' : undefined}>
               <n.icon className="ico" />
               <span className="nav__text">{n.label}</span>
-              {n.page === 'tasks' && open > 0 && (
-                <span className="nav__count">{open}<span className="sr-only"> дуусаагүй ажил</span></span>
-              )}
-              {n.page === 'chat' && fresh > 0 && (
-                <span className="nav__count">{fresh}<span className="sr-only"> шинэ зурвас</span></span>
-              )}
-              {n.page === 'insights' && reports > 0 && (
-                <span className="nav__count">{reports}<span className="sr-only"> хийх тайлан</span></span>
-              )}
-              {n.page === 'requests' && requests > 0 && (
-                <span className="nav__count">{requests}<span className="sr-only"> хийх хүсэлт</span></span>
-              )}
-              {n.page === 'docs' && contracts > 0 && (
-                <span className="nav__count">{contracts}<span className="sr-only"> хийх гэрээ</span></span>
-              )}
+              <Count page={n.page} n={counts[n.page]} />
             </a>
           ))}
         </div>

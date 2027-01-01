@@ -5,7 +5,7 @@ import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type C
 import { flushSync } from 'react-dom'
 import { AtSign, CalendarDays, Check, CheckCheck, ChevronLeft, Download, FileText, Image as ImageIcon, Maximize2, MessagesSquare, MoreHorizontal, Paperclip, Plus, Search, Send, Settings, Smile, SquareCheck, SquarePen, Trash2, User, X } from 'lucide-react'
 import '../styles/screens/chat.css'
-import type { BoardFile, Chat, ChatRef, Id, Message, State } from '../lib/types'
+import type { BoardFile, Chat, ChatRef, Id, Message, State, Task } from '../lib/types'
 import { actions, pickable, scoped, useApp } from '../lib/store'
 import { open, toast } from '../lib/ui'
 import { chatName, myChats, readers, unread } from '../lib/chat'
@@ -14,7 +14,7 @@ import { docView } from '../lib/access'
 import { UNSEEN, collator, dueLabel, hm, parse, short, today, ymd } from '../lib/format'
 import { getFile, putFile, saveBlob, useFileUrl } from '../lib/files'
 import { cid, fileSize } from '../lib/draft'
-import { Avatar, AvatarStack, Empty, KIND, PRESENCE, PresenceLabel, STATUS } from '../ui/bits'
+import { Avatar, AvatarStack, Empty, KIND, PRESENCE, PresenceLabel, STATUS, STATUS_ICON } from '../ui/bits'
 import { PageHead } from '../ui/PageHead'
 import { DocTile } from './Docs'
 import { isPdfName } from '../dialogs/Viewer'
@@ -70,8 +70,8 @@ function ChatList({ chats, at }: { chats: Chat[]; at?: string }) {
 }
 
 /** What the list shows of a message: its words, else what it carries */
-function preview(m: Message) {
-  if (m.recalled) return 'Зурвас устгагдсан'
+function preview(m: Message, me: Id) {
+  if (m.recalled) return m.by === me ? 'Та зурвасаа устгасан' : 'Зурвас устгагдсан'
   if (m.text) return m.text
   if (m.files.length) return m.files[0].type.startsWith('image/') ? 'Зураг' : `Файл: ${m.files[0].name}`
   return m.refs[0]?.label ?? ''
@@ -90,7 +90,10 @@ function ChatItem({ c, on }: { c: Chat; on: boolean }) {
         {other ? <Avatar person={other} size="md" presence /> : <ChatMark chat={c} />}
         <span className="citem__main">
           <b>{name}{other && <span className="sr-only">, {PRESENCE[other.presence]}</span>}</b>
-          <small>{last ? `${last.by === s.me ? 'Та: ' : ''}${preview(last)}` : 'Зурвас алга'}</small>
+          <small>
+            {last?.by === s.me && !last.recalled && <><Ticks chat={c} m={last} /><span className="sr-only">Та: </span></>}
+            {last ? preview(last, s.me) : 'Зурвас алга'}
+          </small>
         </span>
         <span className="citem__side">
           <time className="tnum">{when}</time>
@@ -99,6 +102,19 @@ function ChatItem({ c, on }: { c: Chat; on: boolean }) {
       </a>
     </li>
   )
+}
+
+/** Whether my message has been read, in words; in a group, by how many */
+const seenText = (chat: Chat, { others, read }: ReturnType<typeof readers>) =>
+  !read.length ? 'Илгээсэн' : chat.kind === 'direct' ? 'Уншсан' : read.length === others.length ? 'Бүгд уншсан' : `${read.length} хүн уншсан`
+
+/** The same as ticks: one when sent, two once somebody has read it, and in colour once everybody has */
+function Ticks({ chat, m }: { chat: Chat; m: Message }) {
+  const s = useApp()
+  const r = readers(chat, m, s.people, s.me)
+  const Icon = r.read.length ? CheckCheck : Check
+  const text = seenText(chat, r)
+  return <span className={`cticks${r.read.length && r.read.length === r.others.length ? ' is-read' : ''}`} role="img" aria-label={text} title={text}><Icon className="ico" /></span>
 }
 
 function Thread({ chat }: { chat: Chat }) {
@@ -165,7 +181,7 @@ function Thread({ chat }: { chat: Chat }) {
             </Fragment>
           )
         })}
-        {last?.by === s.me && !last.recalled && <Seen chat={chat} m={last} />}
+        {chat.kind === 'group' && last?.by === s.me && !last.recalled && <Seen chat={chat} m={last} />}
       </div>
       <Composer chat={chat} />
     </section>
@@ -232,67 +248,69 @@ function Bubble({ m, first, group, fresh, on, toggle }: { m: Message; first: boo
     if (was) toast('Зурвас устгагдлаа.', { undo: () => actions.restoreMessage(was) })
   }
 
+  const esc = (e: KeyboardEvent) => { if (on && e.key === 'Escape') { e.stopPropagation(); done() } }
+
   return (
-    <div className={cls} data-msg={m.id} onKeyDown={e => { if (on && e.key === 'Escape') { e.stopPropagation(); done() } }}>
-      <div className="cmsg__line">
-        {face}
-        <div className={`cmsg__body${big ? ' is-big' : ''}`} onClick={tap}>
-          {!mine && group && first ? <b className="cmsg__who">{who}</b> : <span className="sr-only">{who}:</span>}
-          {m.text && <p className="cmsg__text"><Words m={m} /></p>}
-          {cards.map(r => <RefCard key={`${r.kind}-${r.id}`} r={r} />)}
-          {m.files.map(f => <FileView key={f.id} f={f} />)}
-          <time className="cmsg__at tnum" dateTime={m.at}>{hm(new Date(m.at))}</time>
+    <>
+      <div className={cls} data-msg={m.id} onKeyDown={esc}>
+        <div className="cmsg__line">
+          {face}
+          <div className={`cmsg__body${big ? ' is-big' : ''}`} onClick={tap}>
+            {!mine && group && first ? <b className="cmsg__who">{who}</b> : <span className="sr-only">{who}:</span>}
+            {m.text && <p className="cmsg__text"><Words m={m} /></p>}
+            {cards.map(r => <RefCard key={`${r.kind}-${r.id}`} r={r} />)}
+            {m.files.map(f => <FileView key={f.id} f={f} />)}
+            <span className="cmsg__at"><time className="tnum" dateTime={m.at}>{hm(new Date(m.at))}</time>{mine && chat && <Ticks chat={chat} m={m} />}</span>
+          </div>
+          <button ref={more} type="button" className="ibtn ibtn--sm cmsg__more" aria-label="Нэмэлт үйлдэл" title="Нэмэлт үйлдэл" aria-expanded={on}
+            onClick={e => { toggle(); if (e.detail === 0 && !on) requestAnimationFrame(() => acts.current?.querySelector('button')?.focus()) }}>
+            <MoreHorizontal className="ico" />
+          </button>
         </div>
-        <button ref={more} type="button" className="ibtn ibtn--sm cmsg__more" aria-label="Нэмэлт үйлдэл" title="Нэмэлт үйлдэл" aria-expanded={on}
-          onClick={e => { toggle(); if (e.detail === 0 && !on) requestAnimationFrame(() => acts.current?.querySelector('button')?.focus()) }}>
-          <MoreHorizontal className="ico" />
-        </button>
+        {reacts.size > 0 && (
+          <div className="creacts">
+            {[...reacts].map(([e, ids]) => {
+              const names = ids.map(name).join(', ')
+              return (
+                <button key={e} type="button" className="creact" aria-pressed={ids.includes(s.me)} title={names} aria-label={`${e} ${ids.length}: ${names}`} onClick={() => actions.react(m.id, e)}>
+                  {e}{ids.length > 1 && <span className="tnum">{ids.length}</span>}
+                </button>
+              )
+            })}
+          </div>
+        )}
       </div>
-      {reacts.size > 0 && (
-        <div className="creacts">
-          {[...reacts].map(([e, ids]) => {
-            const names = ids.map(name).join(', ')
-            return (
-              <button key={e} type="button" className="creact" aria-pressed={ids.includes(s.me)} title={names} aria-label={`${e} ${ids.length}: ${names}`} onClick={() => actions.react(m.id, e)}>
-                {e}{ids.length > 1 && <span className="tnum">{ids.length}</span>}
-              </button>
-            )
-          })}
-        </div>
-      )}
+      {/* Beside the message, not in it: on a phone the one row needs the list's whole width, and the message keeps its own */}
       {on && (
-        <div className="cacts" ref={acts} role="group" aria-label="Зурвасын үйлдэл">
+        <div className={`cacts${mine ? ' is-mine' : ''}`} ref={acts} role="group" aria-label="Зурвасын үйлдэл" data-msg={m.id} onKeyDown={esc}>
           {QUICK.map(e => (
             <button key={e} type="button" className="cacts__emoji" aria-pressed={m.reactions?.[s.me] === e} onClick={() => { actions.react(m.id, e); done() }}>{e}</button>
           ))}
           {mine && (
             <>
               <span className="cacts__sep" aria-hidden="true" />
-              {/* Who has read it: their faces (a tick while nobody has); the list opens on a press and gives the focus back
-                  to the message's button (focused first, as this bar closes) */}
+              {/* Who has read it: three circles at most (a tick while nobody has); the list opens on a press and gives the
+                  focus back to the message's button (focused first, as this bar closes) */}
               <button type="button" className="cacts__icon" aria-label="Хэн уншсан" title="Хэн уншсан" onClick={() => { more.current?.focus({ preventScroll: true }); toggle(); open({ kind: 'readers', id: m.id }) }}>
-                {read.length ? <AvatarStack people={read} max={3} size="xs" /> : <Check className="ico" />}
+                {read.length ? <AvatarStack people={read} max={read.length > 3 ? 2 : 3} size="xs" /> : <Check className="ico" />}
               </button>
               <button type="button" className="cacts__icon is-danger" aria-label="Бүгдээс устгах" title="Бүгдээс устгах" onClick={recall}><Trash2 className="ico" /></button>
             </>
           )}
         </div>
       )}
-    </div>
+    </>
   )
 }
 
-/** Under my newest message: whether it has been read; in a group, by how many and whom */
+/** Under my newest message in a group: the faces of those who have read it. Until somebody has, its line stays empty, so that nothing moves when they come. */
 function Seen({ chat, m }: { chat: Chat; m: Message }) {
   const s = useApp()
-  const { others, read } = readers(chat, m, s.people, s.me)
-  const Icon = read.length ? CheckCheck : Check
-  const text = !read.length ? 'Илгээсэн' : chat.kind === 'direct' ? 'Уншсан' : read.length === others.length ? 'Бүгд уншсан' : `${read.length} хүн уншсан`
-  if (chat.kind === 'direct') return <p className="cseen"><Icon className="ico" />{text}</p>
+  const r = readers(chat, m, s.people, s.me)
+  if (!r.read.length) return <span className="cseen" />
   return (
     <button type="button" className="cseen" onClick={() => open({ kind: 'readers', id: m.id })}>
-      <Icon className="ico" />{text}
-      {read.length > 0 && <AvatarStack people={read} max={3} size="xs" />}
+      <span className="sr-only">{seenText(chat, r)}: </span><AvatarStack people={r.read} max={3} size="xs" />
     </button>
   )
 }
@@ -309,6 +327,12 @@ function Words({ m }: { m: Message }) {
   })}</>
 }
 
+/** A task's tile, in a card or in the list to pick from: the icon and its colour say how far the task has come */
+function TaskTile({ t, at }: { t: Task; at: 'cref__ico' | 'cpick__ico' }) {
+  const Icon = STATUS_ICON[t.status]
+  return <span className={`${at} ctask ctask--${t.status}`} aria-hidden="true"><Icon className="ico" /></span>
+}
+
 /** A task, a meeting or a document a message points to; opens it. Only the people of its ХХК may open it. */
 function RefCard({ r }: { r: ChatRef }) {
   const s = useApp()
@@ -316,7 +340,7 @@ function RefCard({ r }: { r: ChatRef }) {
   let card: { icon: ReactNode; title: string; sub: string; go: () => void } | null = null
   if (r.kind === 'task') {
     const t = s.tasks.find(x => x.id === r.id && mine.includes(x.company))
-    if (t) card = { icon: <span className="cref__ico"><SquareCheck className="ico" /></span>, title: t.title, sub: `Ажил, ${STATUS[t.status].toLowerCase()}, ${dueLabel(t.due)}`, go: () => open({ kind: 'task', id: t.id }) }
+    if (t) card = { icon: <TaskTile t={t} at="cref__ico" />, title: t.title, sub: `Ажил, ${STATUS[t.status].toLowerCase()}, ${dueLabel(t.due)}`, go: () => open({ kind: 'task', id: t.id }) }
   } else if (r.kind === 'event') {
     const e = s.events.find(x => x.id === r.id && mine.includes(x.company))
     if (e) card = { icon: <span className="cref__ico"><CalendarDays className="ico" /></span>, title: e.title, sub: `${KIND[e.kind]}, ${dueLabel(e.start.slice(0, 10))} ${hm(parse(e.start))}`, go: () => open({ kind: 'event', id: e.id }) }
@@ -393,7 +417,7 @@ function Composer({ chat }: { chat: Chat }) {
     }
     if (panel.kind === 'task') {
       return [...sc.tasks].filter(x => has(x.title)).sort((a, b) => Number(a.status === 'done') - Number(b.status === 'done') || a.due.localeCompare(b.due))
-        .map(x => ({ key: `t${x.id}`, icon: icon(<SquareCheck className="ico" />), label: x.title, sub: `${STATUS[x.status]}, ${dueLabel(x.due)}`, ref: { kind: 'task', id: x.id, label: x.title } }))
+        .map(x => ({ key: `t${x.id}`, icon: <TaskTile t={x} at="cpick__ico" />, label: x.title, sub: `${STATUS[x.status]}, ${dueLabel(x.due)}`, ref: { kind: 'task', id: x.id, label: x.title } }))
     }
     if (panel.kind === 'event') {
       return sc.events.filter(e => e.start.slice(0, 10) >= today() && has(e.title)).sort((a, b) => a.start.localeCompare(b.start))
@@ -593,13 +617,16 @@ function Composer({ chat }: { chat: Chat }) {
       )}
       {(cards.length > 0 || files.length > 0 || busy) && (
         <ul className="cdraft" aria-label="Хавсаргасан">
-          {cards.map(r => (
-            <li key={`${r.kind}-${r.id}`}>
-              {r.kind === 'task' ? <SquareCheck className="ico" /> : r.kind === 'event' ? <CalendarDays className="ico" /> : <FileText className="ico" />}
-              <span>{r.label}</span>
-              <button type="button" className="ibtn ibtn--sm" aria-label={`${r.label}: хасах`} onClick={() => setRefs(rs => rs.filter(x => x !== r))}><X className="ico" /></button>
-            </li>
-          ))}
+          {cards.map(r => {
+            const Icon = r.kind === 'task' ? STATUS_ICON[s.tasks.find(t => t.id === r.id)?.status ?? 'todo'] : r.kind === 'event' ? CalendarDays : FileText
+            return (
+              <li key={`${r.kind}-${r.id}`}>
+                <Icon className="ico" />
+                <span>{r.label}</span>
+                <button type="button" className="ibtn ibtn--sm" aria-label={`${r.label}: хасах`} onClick={() => setRefs(rs => rs.filter(x => x !== r))}><X className="ico" /></button>
+              </li>
+            )
+          })}
           {files.map(f => (
             <li key={f.id}>
               {f.type.startsWith('image/') ? <ImageIcon className="ico" /> : <Paperclip className="ico" />}

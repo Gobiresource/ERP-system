@@ -247,9 +247,18 @@ async function up(url) {
     await put([{ c: 'chats', id: 'chx', ops: [[[], { id: 'chx', kind: 'direct', members: [me.id, nominId], by: me.id, created: at, read: { [me.id]: at } }]], pos: 1 }]),
     await put([{ c: 'messages', id: 'msx', ops: [[[], { id: 'msx', chat: 'chx', by: me.id, at, text: 'Системээс мэндчилгээ', refs: [], files: [] }]], pos: 1 }]),
   ];
-  await b.sync(); await b.go('chat-chx');
+  // Its tick for the writer, and the number in the other's menu: also where the menu has only icons (docs/decisions.md, 2027-01-01)
+  await a.sync(); await a.go('chat-chx');
+  const tick = () => a.p.locator('.cmsg.is-mine .cticks').getAttribute('aria-label');
+  const unreadOn = async width => { await b.p.setViewportSize({ width, height: 900 }); await b.wait(200); return (await b.p.locator('a[href="#chat"] .nav__count:visible').allTextContents()).join(); };
+  const sent = await tick();
+  await b.sync();
+  ok(sent === 'Илгээсэн' && [await unreadOn(390), await unreadOn(1000), await unreadOn(1440)].every(n => n === '1 шинэ зурвас'), 'a message not read yet: one tick for who wrote it, a number in the other\'s menu on a phone, a tablet and a computer');
+  await b.go('chat-chx');
   const chatText = await b.main();
   ok(said.every(r => r.refused.length === 0) && chatText.includes('Системээс мэндчилгээ') && chatText.includes('Системийн админ'), 'a message from the hidden system admin reaches the person, from «Системийн админ»');
+  await b.sync(); await a.sync();
+  ok(await tick() === 'Уншсан' && await unreadOn(390) === '' && await unreadOn(1440) === '', 'opened, it has two ticks, and the number is gone');
   await addTask(b, 'Тайлан нэгтгэх');
   await a.sync(); await a.go('tasks');
   ok(!(await a.main()).includes('Тайлан нэгтгэх') && (await a.main()).includes('Гэрээний төсөл бэлтгэх'), 'the other\'s own task stays out of the admin\'s Ажил, though the system admin may see every task');
