@@ -226,7 +226,7 @@ export function seedHr(now: Date, people: Person[]) {
         const due = sp.due?.find(([n]) => n === d)
         const added = day(-sp.y * 365 + Math.floor(r() * 20))
         files.push({
-          type: `${c}-d${d + 1}`, added,
+          type: `${c}-d${d + 1}`, id: `${c}-e${i + 1}-f${d + 1}`, added,
           file: `${['ozgodol', 'anket', 'unemleh', 'zurag', 'diplom', 'ndd', 'eruul-mend', 'yal-shiitgelgui', 'hayag', 'geree', 'ajliin-bair', 'nuutsiin-geree', 'mergejliin-unemleh', 'jolooch'][d]}.pdf`,
           expires: expires ? day(due ? due[1] : 40 + Math.floor(r() * 900)) : undefined,
         })

@@ -115,6 +115,12 @@ export function readable(s: Org & Pick<State, 'people' | 'reports'>, company: Id
 /** Who scores a report: the manager it was sent to, or while it waits, the person's manager now (HR may have changed it) */
 export const mayScore = (s: Org, r: MonthReport, who: Id) => r.manager === who || (r.status === 'sent' && managerOf(s, r.company, r.person) === who)
 
+/**
+ * The lines of a report's plan that are not tasks: not made yet, or not there any more. The server once took none
+ * of the tasks made on scoring, though their lines kept the ids (docs/decisions.md, 2027-01-01).
+ */
+export const untasked = (s: Pick<State, 'tasks'>, r: MonthReport) => r.plan.filter(l => l.text.trim() && !s.tasks.some(t => t.id === l.task))
+
 export type RowState = ReportStatus | 'none' | 'overdue'
 /** Where a person's report for a month stands; not sent after the month ended is "overdue" */
 export function stateOf(r: MonthReport | undefined, month: string): RowState {

@@ -614,7 +614,7 @@ async function main() {
 
 
   console.log('Two browsers, as the app runs them')
-  type T = { id: string; company: string; title: string; status: string; subtasks: { id: string; title: string; done: boolean }[]; doneAt?: string }
+  type T = { id: string; company: string; title: string; status: string; subtasks: { id: string; title: string; done: boolean }[]; comments: { id: string; author: string; text: string; at: string }[]; doneAt?: string }
   const [a, b] = [new App(env), new App(env)]
   await a.login('staff', 'newpass99')
   await b.login('under', 'pass1234')
@@ -643,6 +643,11 @@ async function main() {
   await a.sync(); await b.sync(); await a.sync()
   const [ta, tb2] = [a, b].map(x => (x.state.tasks as T[]).find(t => t.id === 'ta')!)
   ok(ta.title === 'А (засав)' && ta.status === 'done' && JSON.stringify(ta) === JSON.stringify(tb2), 'each keeps their change to the same task, and both end alike')
+  // Both write on it at the same moment
+  const write = (x: App, id: string, author: string) => x.list<T>('tasks', l => l.map(t => (t.id === 'ta' ? { ...t, comments: [...t.comments, { id, author, text: id, at: '' }] } : t)))
+  write(a, 'k1', 'u3'); write(b, 'k2', 'u7')
+  await a.sync(); await b.sync(); await a.sync()
+  ok([a, b].every(x => (x.state.tasks as T[]).find(t => t.id === 'ta')!.comments.map(k => k.id).join() === 'k1,k2' && x.mirror.pending(x.state).length === 0), 'two comments written at once both stay, in both browsers')
   // A change made while the request is on its way
   a.list<T>('tasks', l => l.map(t => (t.id === 'ta' ? { ...t, title: 'Эхний' } : t)))
   await a.sync(() => a.list<T>('tasks', l => l.map(t => (t.id === 'ta' ? { ...t, status: 'review' } : t))))
@@ -781,6 +786,29 @@ async function main() {
     r = await under.edit<{ assignees: string[] }>('tasks', 'g1', t => ({ ...t, assignees: ['u10'] }))
     await outside.pull()
     ok(r.j.refused.length === 0 && !has(under, 'tasks', 'g1') && has(outside, 'tasks', 'g1'), 'and may hand it on: it leaves them and reaches whoever has it now')
+    // Everyone who sees a task writes on it
+    interface Talk { title: string; due: string; assignees: string[]; comments: { id: string; author: string; text: string; at: string }[] }
+    const say = (b: Browser, task: string, id: string, author: string, more: Partial<Talk> = {}) => b.edit<Talk>('tasks', task, t => ({ ...t, ...more, comments: [...t.comments, { id, author, text: id, at: '2027-01-01T00:00:00Z' }] }))
+    const said = (b: Browser, task: string) => b.get<Talk>('tasks', task)!.comments.map(k => `${k.author} ${k.text}`).join()
+    await pulls()
+    const wrote = [await say(outside, 'pt1', 'k1', 'u10'), await say(under, 'pt1', 'k2', 'u7'), await say(director, 'g1', 'k3', 'u20')]
+    await pulls()
+    ok(wrote.every(x => x.j.refused.length === 0) && said(staff, 'pt1') === 'u10 k1,u7 k2' && said(outside, 'g1') === 'u20 k3', "the people of a project, and management, write on a task that is not theirs to change; two at once both stay")
+    ok((await say(outside, 'pt1', 'k4', 'u3')).j.refused.length === 1, 'but only in their own name')
+    ok((await say(outside, 'pt1', 'k4', 'u10', { title: 'Өөр' })).j.refused.length === 1 && said(outside, 'pt1') === 'u10 k1,u7 k2', 'and change nothing else with it')
+    const reword = (b: Browser) => b.edit<Talk>('tasks', 'pt1', t => ({ ...t, comments: t.comments.map(k => ({ ...k, text: 'өөр' })) }))
+    ok((await reword(outside)).j.refused.length === 1 && (await reword(staff)).j.refused.length === 1, "what someone wrote is not rewritten, not even by the project's lead")
+    await outside.push([{ c: 'tasks', id: 'pt1', ops: [[['comments'], []]] }])
+    await staff.pull()
+    ok(said(staff, 'pt1') === 'u10 k1,u7 k2', 'nor taken out')
+    ok((await hr.push([{ c: 'tasks', id: 'pt1', ops: [[['comments'], [{ id: 'k5', author: 'u2', text: 'k5', at: '' }]]] }])).j.refused.length === 1, 'nobody writes on a task they do not see')
+    // Whoever gave a task keeps the say over it: what it is, by when, whose it is, whether it is at all
+    r = await staff.edit<Talk>('tasks', 'g1', t => ({ ...t, title: 'Зассан', due: '2026-12-09', assignees: ['u7'] }))
+    await pulls()
+    ok(r.j.refused.length === 0 && under.get<Talk>('tasks', 'g1')?.title === 'Зассан' && !has(outside, 'tasks', 'g1'), 'whoever gave a task changes it and gives it to someone else')
+    r = await staff.push([{ c: 'tasks', id: 'g1', gone: true }])
+    await pulls()
+    ok(r.j.refused.length === 0 && !has(under, 'tasks', 'g1'), 'and removes it')
     // A task from before its maker was noted
     const seq = Number((await env.DB!.prepare(`SELECT v FROM meta WHERE k = 'seq'`).all<{ v: number }>()).results[0].v) + 1
     const { by: _, ...old1 } = job('old1', 'u7', ['u7'])

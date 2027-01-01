@@ -1,10 +1,12 @@
 // Task details: status, people and dates, subtasks, comments, done / reopen, delete.
 import { useState } from 'react'
-import { Calendar, Clock, Folder, RotateCcw, Trash, User } from 'lucide-react'
+import { Calendar, Clock, Folder, Pencil, RotateCcw, Trash, User } from 'lucide-react'
 import '../styles/screens/tasks.css'
 import type { TaskStatus } from '../lib/types'
 import { actions, pickable, scoped, useApp } from '../lib/store'
+import { setsTask } from '../lib/access'
 import { coName } from '../lib/company'
+import { link } from '../lib/sync'
 import { close, open, toast } from '../lib/ui'
 import { go } from '../lib/router'
 import { UNSEEN, ago, collator, dateDots, daysFromToday, dueLabel, monthDayDots, parse, short } from '../lib/format'
@@ -41,8 +43,10 @@ function Body({ id }: { id: string }) {
   if (!t) return <p className="tp-none">Ажил устгагдсан байна.</p>
 
   const p = sc.project(t.project)
-  /** One of the people responsible: only they change the task (TaskCard.mayChange); the others look and comment */
+  /** One of the people responsible: only they move and finish the task (TaskCard.mayChange) */
   const can = mayChange(t, s.me)
+  /** Whoever gave it: they change what it is and by when */
+  const sets = setsTask(s, s.me, t)
   const who = t.assignees.map(x => sc.person(x)).filter(x => x !== undefined)
   // Its ХХК never changes, so only the people of that one can be responsible
   const people = s.people.filter(x => x.companies.includes(t.company) && pickable(x, t.assignees)).sort((a, b) => collator.compare(a.given, b.given))
@@ -63,7 +67,8 @@ function Body({ id }: { id: string }) {
   const remove = () => {
     const undo = actions.removeTask(t.id)
     closeSheet()
-    toast(`${t.title} устгагдлаа.`, { undo })
+    // The server takes a task back only from whoever made it (server/rules.ts)
+    toast(`${t.title} устгагдлаа.`, !link.on || t.by === s.me ? { undo } : {})
   }
 
   return (
@@ -97,7 +102,7 @@ function Body({ id }: { id: string }) {
                 <span>{short(w)}</span>
               </button>
             )) : <><User className="ico" /><span>Оноогоогүй</span></>}
-            {can && <button type="button" className="btn btn--ghost btn--sm" aria-expanded={pickWho} onClick={() => setPickWho(!pickWho)}>{pickWho ? 'Хураах' : 'Сонгох'}</button>}
+            {(can || sets) && <button type="button" className="btn btn--ghost btn--sm" aria-expanded={pickWho} onClick={() => setPickWho(!pickWho)}>{pickWho ? 'Хураах' : 'Сонгох'}</button>}
           </dd>
         </div>
         <div>
@@ -117,7 +122,7 @@ function Body({ id }: { id: string }) {
           <dd><Clock className="ico" /><span className="tnum">{t.estimate} цаг</span></dd>
         </div>
       </dl>
-      {can && pickWho && <PeoplePick people={people} value={t.assignees} onToggle={toggleWho} />}
+      {(can || sets) && pickWho && <PeoplePick people={people} value={t.assignees} onToggle={toggleWho} />}
 
       <section className="block" aria-labelledby="tp-subs">
         <header><h3 id="tp-subs">Дэд ажил</h3><span className="badge tnum">{subsDone}/{t.subtasks.length}</span></header>
@@ -165,7 +170,7 @@ function Body({ id }: { id: string }) {
         </form>
       </section>
 
-      {!can ? null : confirm ? (
+      {!can && !sets ? null : confirm ? (
         <div className="tp__confirm" role="alertdialog" aria-labelledby="tp-del-q">
           <p id="tp-del-q">Энэ ажлыг устгах уу? Дэд ажил, сэтгэгдэл нь хамт устна.</p>
           <div>
@@ -175,11 +180,12 @@ function Body({ id }: { id: string }) {
         </div>
       ) : (
         <div className="tp__foot">
-          {t.status === 'done' ? (
+          {can && (t.status === 'done' ? (
             <button type="button" className="btn btn--glass" onClick={() => moveToTop(t, 'todo')}><RotateCcw className="ico" />Дахин нээх</button>
           ) : (
             <button type="button" className="btn btn--accent" onClick={() => moveToTop(t, 'done')}>Дуусгах</button>
-          )}
+          ))}
+          {sets && <button type="button" className="btn btn--glass" onClick={() => open({ kind: 'editTask', id: t.id })}><Pencil className="ico" />Засах</button>}
           <button type="button" className="btn btn--ghost tp__del" style={{ color: 'var(--bad-ink)' }} onClick={() => setConfirm(true)}>
             <Trash className="ico" />
             Устгах

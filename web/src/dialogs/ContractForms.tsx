@@ -220,29 +220,40 @@ export function ContractAsk({ id }: { id: Id }) {
   )
 }
 
+const NO_ROLE: Record<ProcessRole, string> = {
+  finance: 'Санхүүгийн захирлыг сонгоно уу.', legal: 'Хуульчийг сонгоно уу.', clerk: 'Бичиг хэргийн ажилтныг сонгоно уу.',
+  director: 'Гүйцэтгэх захирлыг сонгоно уу.', supply: 'Хангамжийн ажилтныг сонгоно уу.',
+}
+
 /** Each company's people for contracts and purchases, `company`'s first. In the user's system only an admin sets them (Тохиргоо → Процессын үүрэг). */
 export function ProcessRoles({ company }: { company: Id }) {
   const s = useApp()
   const peopleOf = (c: Id) => sorted(s.people.filter(p => p.companies.includes(c) && pickable(p, Object.values(rolesOf(s, c)))).map(p => scoped(s).person(p.id)!))
-  // A ХХК added before v33 borrows the first one's people, who may not work in it: each role starts at someone listed, as shown
+  // A role may be with someone who is not listed: gone, out of sight (whoever set the system up), or of the first ХХК,
+  // whose people one added before v33 borrows. It starts empty, and must be given to someone.
   const start = (c: Id) => {
     const r = rolesOf(s, c), list = peopleOf(c)
-    return Object.fromEntries(ALL_ROLES.map(k => [k, list.some(p => p.id === r[k]) ? r[k] : list[0]?.id])) as Record<ProcessRole, Id>
+    return Object.fromEntries(ALL_ROLES.map(k => [k, list.some(p => p.id === r[k]) ? r[k] : ''])) as Record<ProcessRole, Id>
   }
   const [co, setCo] = useState(company)
   const [f, setF] = useState(() => start(company))
+  const [errors, setErrors] = useState<Errors>({})
   const people = peopleOf(co)
   const submit = () => {
+    const e: Errors = Object.fromEntries(ALL_ROLES.filter(r => !f[r]).map(r => [`pr-${r}`, NO_ROLE[r]]))
+    setErrors(e)
+    if (Object.keys(e).length) return false
     actions.setRoles(co, f)
     toast('Процессын үүрэг хадгалагдлаа.')
     return true
   }
   return (
-    <FormSheet title="Процессын үүрэг" sub="Гэрээг хэн хянаж, хэн батлах, худалдан авалтыг хэн хийхийг тохируулна. Энэ тохиргоог зөвхөн админ өөрчилнө." submit="Хадгалах" onSubmit={submit} onClose={close} errors={{}}>
-      <CompanyField id="pr-company" value={co} among={here(s).filter(c => accessOf(s, s.me, c).admin)} onChange={c => { setCo(c); setF(start(c)) }} wide />
+    <FormSheet title="Процессын үүрэг" sub="Гэрээг хэн хянаж, хэн батлах, худалдан авалтыг хэн хийхийг тохируулна. Энэ тохиргоог зөвхөн админ өөрчилнө." submit="Хадгалах" onSubmit={submit} onClose={close} errors={errors}>
+      <CompanyField id="pr-company" value={co} among={here(s).filter(c => accessOf(s, s.me, c).admin)} onChange={c => { setCo(c); setF(start(c)); setErrors({}) }} wide />
       {ALL_ROLES.map(r => (
-        <Field key={r} id={`pr-${r}`} label={ROLE[r]}>
-          <select id={`pr-${r}`} value={f[r]} onChange={e => setF({ ...f, [r]: e.target.value })}>
+        <Field key={r} id={`pr-${r}`} label={ROLE[r]} error={errors[`pr-${r}`]}>
+          <select {...fieldAria(`pr-${r}`, errors[`pr-${r}`])} value={f[r]} onChange={e => { setF({ ...f, [r]: e.target.value }); setErrors(({ [`pr-${r}`]: _, ...rest }) => rest) }}>
+            {!f[r] && <option value="">Сонгоогүй</option>}
             {people.map(p => <option key={p.id} value={p.id}>{short(p)}, {p.role}</option>)}
           </select>
         </Field>

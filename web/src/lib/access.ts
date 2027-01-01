@@ -284,3 +284,10 @@ export function changesTask(s: Pick<State, 'people' | 'projects'>, who: Id, t: T
   if (s.people.find(p => p.id === who)?.account?.sysadmin) return true
   return !!t.project && s.projects.find(p => p.id === t.project)?.lead === who
 }
+
+/**
+ * Whether the person says what the task is and by when: whoever gave it, its project's lead (the owner's choice,
+ * docs/decisions.md, 2027-01-01). Whoever it is given to does it, and moves no one else's day; a task from before its
+ * maker was noted is its people's own.
+ */
+export const setsTask = (s: Pick<State, 'people' | 'projects'>, who: Id, t: Task) => changesTask(s, who, t.by ? { ...t, assignees: [] } : t)

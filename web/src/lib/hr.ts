@@ -60,9 +60,9 @@ export function tenure(from: string, to = today()) {
 }
 
 export type FileState = 'ok' | 'soon' | 'expired' | 'missing'
-/** Where one document of the personal file stands */
+/** Where one document of the personal file stands: not in place while only its name is kept (docs/decisions.md, 2027-01-01) */
 export function fileState(item: FileItem | undefined): { state: FileState; days?: number } {
-  if (!item) return { state: 'missing' }
+  if (!item?.id) return { state: 'missing' }
   if (!item.expires) return { state: 'ok' }
   const days = daysFromToday(item.expires)
   return { state: days < 0 ? 'expired' : days <= ALERT_DAYS ? 'soon' : 'ok', days }

@@ -31,6 +31,7 @@ export function Dialogs() {
     case 'invite': return <Invite employee={dialog.employee} />
     case 'task': return <TaskDrawer key={dialog.id} id={dialog.id} />
     case 'newTask': return <NewTask defaults={dialog.defaults} />
+    case 'editTask': return <NewTask key={dialog.id} id={dialog.id} />
     case 'newProject': return <NewProject />
     case 'projectTeam': return <ProjectTeam key={dialog.id} id={dialog.id} />
     case 'milestone': return <MilestoneForm key={dialog.id ?? 'new'} project={dialog.project} id={dialog.id} />
