@@ -294,8 +294,8 @@ async function up(url) {
   ok(Object.values(rows.employees).length === 2 && Object.values(rows.employees).every(e => e.card === true && e.phone === '') && rows.employees.e1.regNo === '' && rows.employees.e2.regNo === 'УБ95050512', 'the staff member\'s browser is sent nobody\'s registration number but their own, and no phone: only who is where in the structure');
   // Department and position have one place, Хүний нөөц (docs/decisions.md, 2026-12-23)
   await b.sync(); await b.go('team');
-  const card = await b.p.locator('.mcard', { hasText: 'Номин' }).innerText();
-  ok(card.includes('Борлуулалт') && card.includes('Менежер') && (await b.main()).includes('1 хүн, 1 хэлтэс'), 'that is enough for their Баг to show the department and position of the employee record');
+  const card = (await b.p.locator('.org__dept', { hasText: 'Номин' }).innerText()).replace(/\s+/g, ' ');
+  ok(card.startsWith('Борлуулалт 1 ') && card.includes('Менежер') && (await b.main()).includes('1 хүн ажиллаж байна.'), 'that is enough for their Баг to show the department and position of the employee record');
   ok(await b.p.locator('.nav__item', { hasText: 'Хүний нөөц' }).count() === 0 && await a.p.locator('.nav__item', { hasText: 'Хүний нөөц' }).count() === 1, 'and has no Хүний нөөц in its menu, as before');
   const tried = await b.p.evaluate(async id => (await fetch('/api/sync', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ since: 0, scope: '', changes: [{ c: 'people', id, ops: [[['account', 'sysadmin'], true]] }] }) })).json(), staffId);
   ok(tried.refused.length === 1 && !(await b.rows()).people[staffId].account.sysadmin, 'asking the server directly for more rights is refused');
@@ -401,8 +401,30 @@ async function up(url) {
   await both.p.locator('#jn-password').fill('Turshilt2026'); await both.p.locator('#jn-again').fill('Turshilt2026'); await both.p.getByRole('button', { name: 'Нэвтрэх', exact: true }).click(); await both.pass();
   await both.p.waitForSelector('dialog.welcome[open] .welcome__name', { timeout: 20000 }).catch(() => {}); await both.wait(1200); await both.skip();
   ok((await both.p.locator('.brand__name').innerText()).includes('Хоёрдугаар') && Object.keys((await both.rows()).companies).length === 2, 'signed in the first time, they are in both, the main one at the head of the menu');
-  await both.go('team');
-  ok((await both.p.locator('.mcard', { hasText: 'Ганаа' }).innerText()).includes('Уурхай') && (await both.main()).includes('Номин'), 'and Баг has their department, and the people of both');
+  // Номин's leave, signed: their colleagues are sent only when they are away
+  const day = n => new Date(Date.now() + 8 * 3600_000 + n * 864e5).toISOString().slice(0, 10);
+  const leave = { id: 'hqv', company: co, by: nominId, kind: 'leave', status: 'open', step: 0, manager: me.id, from: day(-1), to: day(3), days: 3, note: 'Хувийн шалтгаан', history: [{ what: 'sent', by: nominId, at }] };
+  await b.p.evaluate(async x => { await fetch('/api/sync', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ since: 0, scope: '', changes: [{ c: 'hrRequests', id: x.id, ops: [[[], x]], pos: 0 }] }) }); }, leave);
+  await put([{ c: 'hrRequests', id: 'hqv', ops: [[['order'], 'dcv'], [['step'], 2]] }]);
+  await both.sync(); await both.go('team');
+  const tabs = both.p.locator('.org__tabs button');
+  const names = (await tabs.allInnerTexts()).map(x => x.replace(/\s+/g, ' '));
+  ok(names.length === 2 && names[0].endsWith(`${rows.companies[co2].name} 1 хүн`) && names[1].endsWith(`${rows.companies[co].name} 2 хүн`) && await tabs.nth(0).getAttribute('aria-pressed') === 'true' && (await both.main()).includes('2 компанид 2 хүн ажиллаж байна.'), 'and Баг has both ХХК to pick from, with how many work there, and opens with their main one');
+  await tabs.nth(1).click(); await both.wait(900);
+  const inside = (await both.p.locator('.org__dept').allInnerTexts()).map(x => x.replace(/\s+/g, ' '));
+  ok(inside.length === 2 && inside[0].startsWith('Борлуулалт 1 ') && inside[0].includes('Номин') && inside[0].includes(`${day(3).slice(5).replace('-', '.')} хүртэл амралттай`) && inside[1].startsWith('Уурхай 1 ') && inside[1].includes('Ганаа'), 'the other one pressed, it has its people under their departments, and says until when a colleague is on leave');
+  // Side by side on a computer, one under the other on a phone: each department has a line that ends on its edge
+  const joined = () => both.p.evaluate(() => {
+    const org = document.querySelector('.org'), o = org.getBoundingClientRect();
+    const ends = [...org.querySelectorAll(':scope > svg path')].map(x => x.getPointAtLength(x.getTotalLength())).map(e => [e.x + o.left, e.y + o.top]);
+    const near = (a, b) => Math.abs(a - b) < 2;
+    return [...org.querySelectorAll('.org__depts .org__dept')].map(d => d.getBoundingClientRect())
+      .map(r => (ends.some(([x, y]) => near(y, r.top) && near(x, (r.left + r.right) / 2)) ? 'top' : ends.some(([x, y]) => near(x, r.left) && y > r.top && y < r.top + 50) ? 'side' : 'none')).join();
+  });
+  const wideOnes = await joined(), was = both.p.viewportSize();
+  await both.p.setViewportSize({ width: 390, height: 844 }); await both.wait(900);
+  ok(wideOnes === 'top,top' && await joined() === 'side,side', 'a line leads to every department, on a computer and on a phone');
+  await both.p.setViewportSize(was);
   await both.ctx.close();
 
   // ---- A project's milestones (Үе шат): added, changed and taken away on its page, by anyone on the project
@@ -555,7 +577,7 @@ async function up(url) {
   const lost = a.p.locator('.efile', { hasText: types[0].name });
   ok((await lost.innerText()).includes('«diplom.pdf» файл хадгалагдаагүй байна. Дахин хавсаргана уу.') && await lost.getByRole('button', { name: 'Хавсаргах' }).count() === 1 && await a.p.locator('.emp-tabs').innerText() === counted, 'one attached when only names were kept is asked for again, and does not count as in place');
   // A colleague's focus hours are not known, and not made up
-  await a.go('team'); await a.p.locator('.mcard', { hasText: 'Номин' }).getByRole('button', { name: 'Мэдээлэл харах' }).click(); await a.wait(600);
+  await a.go('team'); await a.p.locator('.mcard', { hasText: 'Номин' }).click(); await a.wait(600);
   ok(!(await a.p.locator('dialog[open]').innerText()).includes('төвлөрсөн'), 'a colleague\'s window gives no focus hours');
   await a.p.keyboard.press('Escape'); await a.wait(500);
   // The process's people: nobody is proposed for a role whose holder is out of the admin's sight
@@ -577,7 +599,7 @@ async function up(url) {
   await b.go('requests'); await b.p.getByRole('button', { name: 'Хүсэлт гаргах' }).first().click(); await b.wait(600);
   await b.p.locator('.rnew__kind', { hasText: 'Бичиг баримт' }).click(); await b.wait(600);
   await b.p.locator('#rq-purpose').fill('Банкны зээл авах'); await b.p.getByRole('button', { name: 'Илгээх', exact: true }).click(); await b.wait(1500);
-  ok(await now(b) === 'Илгээсэн' && (await b.main()).includes('Таны 1 хүсэлт хянагдаж байна.'), 'a request sent is under «Явагдаж буй», with its step in words');
+  ok(await now(b) === 'Илгээсэн' && (await b.main()).includes('Таны 2 хүсэлт хянагдаж байна.'), 'a request sent is under «Явагдаж буй», with its step in words, and counted with the leave from above');
   await a.sync(); await a.go('requests');
   ok((await line(a, 'Миний хийх').innerText()).includes('Хүлээн авах') && await a.p.locator('.nav__item', { hasText: 'Хүсэлт' }).locator('.nav__count').count() === 1, 'whoever keeps the office has it on top, with what to do, and counted in the menu');
   await line(a, 'Миний хийх').click(); await a.wait(600);
