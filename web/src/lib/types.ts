@@ -164,9 +164,12 @@ export interface CalEvent {
   project?: Id
   where?: string
   attendees: Id[]
+  /** Who made it; an entry from before 2027-01-01 does not say */
+  by?: Id
 }
 
-export type NoteKind = 'mention' | 'review' | 'moved' | 'approval' | 'done' | 'invite'
+/** What happened, which picks its icon. returned: sent back to fix; off: called off, declined, or taken from the person. */
+export type NoteKind = 'mention' | 'review' | 'moved' | 'approval' | 'done' | 'invite' | 'task' | 'comment' | 'returned' | 'off'
 
 export interface Notice {
   id: Id
@@ -177,8 +180,10 @@ export interface Notice {
   text: string
   at: string
   read: boolean
+  /** What a click opens (ui/notices.ts): a task, a project or something else; a report's `id` is its page's; `tasks` is Ажил itself, for several at once */
   task?: Id
   project?: Id
+  about?: { what: 'event' | 'hrRequest' | 'request' | 'contract' | 'report' | 'chat' | 'employee'; id: Id } | { what: 'tasks' }
 }
 
 export interface FocusLog {
@@ -287,6 +292,8 @@ export interface Employee {
   hue: Hue
   /** Шууд удирдлага (an employee) when not the head of the department; 'none' for the top, who gives no monthly report */
   manager?: Id | 'none'
+  /** That 'none' is Хүний нөөц's own choice: a record made with someone's access starts without a manager, for them to set (hr.ts alertsOf) */
+  noBoss?: true
   /** On a day the status changed, the status the day began with: a second change that day replaces the first (store.ts) */
   dayStart?: { date: string; status: EmpStatus }
   /**
@@ -601,7 +608,7 @@ interface HrRequestBase {
   status: HrRequestStatus
   /** Index into the kind's steps, of the step it waits at */
   step: number
-  /** The direct manager when it was sent: the manager's step stays theirs if HR changes it meanwhile */
+  /** The direct manager when it was sent, then whoever acted at the manager's step: that may be their manager of today (hrRequests.ts actorsOf) */
   manager?: Id
   history: HrRequestEvent[]
 }

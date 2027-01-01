@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { ArrowUpRight, AtSign, BadgeCheck, CalendarClock, CalendarDays, CircleCheck, Eye, Pause, Play, Plus, Square, UserPlus } from 'lucide-react'
+import { ArrowUpRight, CalendarClock, CalendarDays, Pause, Play, Plus, Square } from 'lucide-react'
 import '../styles/screens/home.css'
-import type { NoteKind, Task } from '../lib/types'
+import type { Task } from '../lib/types'
 import { scoped, useApp } from '../lib/store'
 import { coName } from '../lib/company'
 import { focus, focusLeft, open, useUi } from '../lib/ui'
@@ -14,7 +14,9 @@ import { Seg } from '../ui/Seg'
 import { AvatarStack, Avatar, Prio, ProjectChip, ProjectGlyph, PRESENCE, PSTATUS, eventHue } from '../ui/bits'
 import { Bars } from '../ui/charts'
 import { CompanyTag } from '../ui/Company'
+import { NOTE_ICON, openNotice, subjectOf } from '../ui/notices'
 import { OwnCard } from './OwnData'
+import { TodoCard } from './Todo'
 import { moveTask } from './tasks/TaskCard'
 
 const FOCUS_GOAL = 120 // minutes a day
@@ -70,6 +72,7 @@ export default function Home() {
         }
       />
       <OwnCard />
+      <TodoCard />
       <div className="home">
         <Rings tasks={[doneToday.length, ringTotal]} focusMin={focused.minutes} meetings={[meetingsDone, meetingsToday.length]} />
         <UpNext />
@@ -357,8 +360,6 @@ function HomeProjects() {
   )
 }
 
-const FEED_ICON: Record<NoteKind, typeof AtSign> = { mention: AtSign, review: Eye, approval: BadgeCheck, moved: CalendarClock, done: CircleCheck, invite: UserPlus }
-
 function RightNow() {
   const s = useApp()
   const sc = scoped(s)
@@ -395,20 +396,16 @@ function RightNow() {
         <div className="people">
           {feed.length === 0 && <p className="tp-none">Мэдэгдэл алга.</p>}
           {feed.map(n => {
-            const Icon = FEED_ICON[n.kind]
+            const Icon = NOTE_ICON[n.kind]
             const row = (
               <>
                 <span className="lead"><Icon className="ico" /></span>
                 <span><b style={{ fontWeight: 560, whiteSpace: 'normal' }}>{n.text}</b><small>{ago(n.at)}</small></span>
               </>
             )
-            // A notice with no task or project has nothing to open, so it is plain text
-            if (!n.task && !n.project) return <div key={n.id} className="person">{row}</div>
-            return (
-              <button key={n.id} type="button" className="person" onClick={() => n.task ? open({ kind: 'task', id: n.task }) : n.project && go('projects', n.project)}>
-                {row}
-              </button>
-            )
+            // A notice about nothing that opens (something removed) is plain text
+            if (!subjectOf(n)) return <div key={n.id} className="person">{row}</div>
+            return <button key={n.id} type="button" className="person" onClick={() => openNotice(n)}>{row}</button>
           })}
         </div>
       )}

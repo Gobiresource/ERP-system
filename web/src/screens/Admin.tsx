@@ -229,6 +229,12 @@ function User({ id }: { id: string }) {
       if (actions.setCompanies(id, before)) actions.setAccess(id, Object.fromEntries(before.map(c => [c, rightsOf(p, c)])))
     } })
   }
+  /** Out of one of them: what is on the person there is handed over first */
+  const leave = async (c: string) => {
+    const r = await actions.loads(id, c)
+    if ('on' in r && r.on[c]) open({ kind: 'removeUser', id, company: c })
+    else settle(p.companies.filter(x => x !== c))
+  }
   const joinable = s.companies.filter(c => !p.companies.includes(c.id) && grants(accessOf(s, s.me, c.id))).map(c => c.id)
   const set = (patch: Partial<Access>) => mine && save({ ...mine, ...patch }, 'Эрх хадгалагдлаа.')
   // The phone number the person signs in with, in place of a login of the time before too
@@ -277,7 +283,7 @@ function User({ id }: { id: string }) {
               return (
                 <label key={c.id} className="adm-preset">
                   <input type="checkbox" checked={checked} disabled={!canEdit || (checked && p.companies.length === 1)}
-                    onChange={() => settle(checked ? p.companies.filter(x => x !== c.id) : [...p.companies, c.id])} />
+                    onChange={() => (checked ? leave(c.id) : settle([...p.companies, c.id]))} />
                   <span><b>{c.name}</b><small>{!canEdit ? 'Танд энэ харьяаллыг өөрчлөх эрх алга' : checked ? `${c.id === p.companies[0] && !acc.sysadmin ? 'Үндсэн · ' : ''}${rightsName(rightsOf(p, c.id), acc.sysadmin)}` : 'Нэмэхэд «Ажилтан» эрхтэй болно'}</small></span>
                 </label>
               )

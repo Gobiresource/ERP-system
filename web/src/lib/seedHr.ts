@@ -263,7 +263,7 @@ export function seedHr(now: Date, people: Person[]) {
     const holder = (name: string) => company.find(e => e.status !== 'left' && positions.find(p => p.id === e.position)?.name === name)
     for (const [, code, list] of plan) departments.find(d => d.id === `${c}-${code}`)!.head = holder(code === 'УДР' ? 'Гүйцэтгэх захирал' : list[0][0])?.id
     const top = holder('Ерөнхий захирал')
-    if (top) top.manager = 'none'
+    if (top) Object.assign(top, { manager: 'none', noBoss: true })
     employees.push(...company)
   }
   return { departments, positions, docTypes, employees }

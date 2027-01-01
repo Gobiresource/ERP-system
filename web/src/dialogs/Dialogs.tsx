@@ -37,6 +37,7 @@ export function Dialogs() {
     case 'milestone': return <MilestoneForm key={dialog.id ?? 'new'} project={dialog.project} id={dialog.id} />
     case 'event': return <EventDrawer key={dialog.id} id={dialog.id} />
     case 'newEvent': return <NewEvent defaults={dialog.defaults} />
+    case 'editEvent': return <NewEvent key={dialog.id} id={dialog.id} />
     case 'dept': return <DeptForm id={dialog.id} company={dialog.company} />
     case 'position': return <PositionForm id={dialog.id} dept={dialog.dept} />
     case 'doc': return <DocSheet key={dialog.id} id={dialog.id} />
@@ -64,7 +65,7 @@ export function Dialogs() {
     case 'scanSplit': return <ScanSplit key={dialog.id} id={dialog.id} ai={dialog.ai} />
     case 'password': return <PasswordReset key={dialog.id} id={dialog.id} />
     case 'signinLink': return <SigninLink key={dialog.url} id={dialog.id} url={dialog.url} />
-    case 'removeUser': return <RemoveUser key={dialog.id} id={dialog.id} />
+    case 'removeUser': return <RemoveUser key={dialog.id} id={dialog.id} company={dialog.company} />
     case 'lessonForm': return <LessonForm key={dialog.id ?? 'new'} id={dialog.id} />
     case 'welcome': return <Welcome />
   }

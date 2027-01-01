@@ -1,7 +1,7 @@
 // App state: one object. Components read it with useApp() and change it with the actions below. It is saved in the
 // browser, or, with a server behind the app, shared through it (lib/sync.ts): the actions are the same either way.
 import { useSyncExternalStore } from 'react'
-import type { Access, Account, BoardFile, CalEvent, Chat, Clause, Company, Contract, ContractEvent, ContractStage, Department, Doc, DocRequest, Draft, DraftCard, Employee, FileItem, HrRequest, HrRequestDraft, Id, KpiRules, Lesson, Message, Milestone, MonthReport, Person, Position, Presence, ProcessRole, Project, ReqStatus, ScanItem, Settings, State, Task, TaskStatus } from './types'
+import type { Access, Account, BoardFile, CalEvent, Chat, Clause, Company, Contract, ContractEvent, ContractStage, Department, Doc, DocRequest, Draft, DraftCard, Employee, FileItem, HrRequest, HrRequestDraft, Id, KpiRules, Lesson, Message, Milestone, MonthReport, Notice, Person, Position, Presence, ProcessRole, Project, ReqStatus, ScanItem, Settings, State, Task, TaskStatus } from './types'
 import { blank, seed } from './seed'
 import { DEMO } from './demo'
 import { seedDrafts } from './draft'
@@ -14,9 +14,11 @@ import { companyMark, today } from './format'
 import { docTypesFor } from './seedHr'
 import { seedLessons, teaches } from './training'
 import { STEPS, firstStep, leaveMove, mayAct, mayCancel, mayReturn, orderLines, ORDER_NAME, seedHrRequests, seedPurchases, stepOf, withMove } from './hrRequests'
-import { attach, changed, found, inviteRemote, link, ownRemote, passwordRemote } from './sync'
+import { attach, changed, found, inviteRemote, leaveRemote, link, loadsRemote, ownRemote, passwordRemote } from './sync'
 import { atHome, here } from './company'
 import { nextCode, ownPatch, ownRecords, ownWrong, type OwnData } from './hr'
+import { loadsOf, passOn } from './leaving'
+import { TOLD, keptSince, noticesOf, type Written } from './notices'
 
 /** The system's own data, and apart from it the example data of checks and demonstrations (lib/demo.ts) */
 const KEY = DEMO ? 'erp:v1' : 'erp:data'
@@ -129,8 +131,26 @@ let saveTimer = 0
 /** With a server behind the app (lib/sync.ts) the shared data lives there, and this browser keeps only what is the device's own: how the app looks */
 const PREFS = 'erp:prefs'
 
-function set(fn: (s: State) => State) {
+/** Without a server the store tells those concerned itself (lib/notices.ts); with one, the server does */
+function tellThem(was: State, now: State): State {
+  const written = TOLD.flatMap((c): Written[] => {
+    if (was[c] === now[c]) return []
+    const rows = (s: State) => new Map<Id, unknown>(c === 'roles' ? Object.entries(s.roles) : s[c].map(r => [r.id, r]))
+    const [before, after] = [rows(was), rows(now)]
+    return [
+      ...[...after].filter(([id, r]) => before.get(id) !== r).map(([id, r]) => ({ c, id, old: before.get(id), next: r, back: was.notices.some(n => n.id.startsWith(`off-${id}-`)) })),
+      ...[...before].filter(([id]) => !after.has(id)).map(([id, r]) => ({ c, id, old: r })),
+    ]
+  })
+  if (!written.length) return now
+  const { add, drop } = noticesOf(now, now.me, written)
+  return add.length || drop.length ? { ...now, notices: [...add, ...now.notices.filter(n => !drop.includes(n.id) && n.at > keptSince())] } : now
+}
+
+function set(fn: (s: State) => State, quiet = false) {
+  const was = state
   state = atHome(fn(state))
+  if (!link.on && !quiet) state = tellThem(was, state)
   clearTimeout(saveTimer)
   saveTimer = window.setTimeout(() => {
     try {
@@ -216,7 +236,7 @@ export function scoped(s: State): Scoped {
       tasks: s.tasks.filter(t => mine.includes(t.company)),
       projects: s.projects.filter(p => mine.includes(p.company)),
       events: s.events.filter(e => mine.includes(e.company)).sort((a, b) => a.start.localeCompare(b.start)),
-      notices: s.notices.filter(x => mine.includes(x.company) && x.to === s.me),
+      notices: s.notices.filter(x => mine.includes(x.company) && x.to === s.me && (x.kind !== 'mention' || s.settings.notify.mentions)),
       focusLog: s.focusLog.filter(f => f.who === s.me),
       // Someone removed (Удирдлага → Устгах) is in no list or picker; their name still shows on what they did
       people: all.filter(p => p.companies.some(c => mine.includes(c)) && !p.account?.removed),
@@ -329,11 +349,13 @@ export const actions = {
   addComment: (id: Id, text: string) =>
     patchTask(id, t => ({ ...t, comments: [...t.comments, { id: uid('k'), author: state.me, text, at: new Date().toISOString() }] })),
 
-  addEvent({ company = state.company, ...e }: Omit<CalEvent, 'id' | 'company'> & { company?: Id }) {
-    const ev = { ...e, id: uid('e'), company }
+  addEvent({ company = state.company, ...e }: Omit<CalEvent, 'id' | 'company' | 'by'> & { company?: Id }) {
+    const ev = { ...e, id: uid('e'), company, by: state.me }
     set(s => ({ ...s, events: [...s.events, ev] }))
     return ev
   },
+  updateEvent: (id: Id, patch: Partial<CalEvent>) =>
+    set(s => ({ ...s, events: s.events.map(e => (e.id === id && worksIn(e.company) ? { ...e, ...patch } : e)) })),
   removeEvent(id: Id) {
     const e = state.events.find(x => x.id === id)!
     if (!e || !worksIn(e.company)) return () => {}
@@ -441,15 +463,22 @@ export const actions = {
     return null
   },
   /**
-   * Takes the person off the system (Удирдлага → Устгах): out of every list, never signing in again, their number free
-   * for someone new; their record stays for what they did. Never oneself.
+   * Takes the person off the system (Удирдлага → Устгах), or out of one ХХК of theirs while they work in others: out of
+   * every list, never signing in again, their number free for someone new; their record stays for what they did. What is
+   * on them goes to the people of `to`, one for each ХХК (lib/leaving.ts). Never oneself. Null when done, else why not.
    */
-  removeUser(who: Id): string | null {
-    if (!manages(who)) return 'Танд энэ хэрэглэгчийг устгах эрх алга.'
-    if (who === state.me) return 'Өөрийгөө устгах боломжгүй.'
-    editAccount(who, { removed: new Date().toISOString(), active: false, login: '' })
+  async removeUser(who: Id, company?: Id, to: Record<Id, Id> = {}): Promise<string | null> {
+    if (link.on) return (await leaveRemote(who, company, to))?.error ?? null
+    const r = passOn(state, state.me, who, company, to)
+    if ('error' in r) return r.error
+    set(s => r.passed.reduce<State>((out, { c, id, next }) => {
+      const was = out[c] as { id: Id }[] | Record<Id, unknown>
+      return { ...out, [c]: Array.isArray(was) ? was.map(x => (x.id === id ? next : x)) : { ...was, [id]: next } }
+    }, s))
     return null
   },
+  /** What is on the person, in numbers, in each ХХК they would leave so */
+  loads: async (who: Id, company?: Id) => (link.on ? loadsRemote(who, company) : loadsOf(state, state.me, who, company)),
   /** Undoes removeUser: the account as it `was` */
   restoreUser(who: Id, was: Account): string | null {
     if (!manages(who)) return 'Танд энэ хэрэглэгчийг өөрчлөх эрх алга.'
@@ -474,7 +503,7 @@ export const actions = {
   },
 
   // Each person reads only their own notices
-  markRead: (id: Id) => set(s => ({ ...s, notices: s.notices.map(n => (n.id === id && n.to === s.me ? { ...n, read: true } : n)) })),
+  markRead: (...ids: Id[]) => set(s => ({ ...s, notices: s.notices.map(n => (ids.includes(n.id) && n.to === s.me ? { ...n, read: true } : n)) })),
   markAllRead: () => set(s => ({ ...s, notices: s.notices.map(n => (n.to === s.me && !n.read ? { ...n, read: true } : n)) })),
 
   setSettings: (patch: Partial<Settings>) => set(s => ({ ...s, settings: { ...s.settings, ...patch } })),
@@ -637,7 +666,15 @@ export const actions = {
     if (DEMO && on.length) setTimeout(() => on.forEach(id => actions.readChat(chat, id)), 3000)
     return msg
   },
-  readChat: (chat: Id, who = state.me) => set(s => ({ ...s, chats: s.chats.map(c => (c.id === chat ? { ...c, read: { ...c.read, [who]: new Date().toISOString() } } : c)) })),
+  /** With it, the notices that the person was named in it */
+  readChat: (chat: Id, who = state.me) => set(s => {
+    const named = (n: Notice) => !n.read && n.to === who && n.about?.what === 'chat' && n.about.id === chat
+    return {
+      ...s,
+      chats: s.chats.map(c => (c.id === chat ? { ...c, read: { ...c.read, [who]: new Date().toISOString() } } : c)),
+      notices: s.notices.some(named) ? s.notices.map(n => (named(n) ? { ...n, read: true } : n)) : s.notices,
+    }
+  }),
   /** My reaction to a message; the same emoji again takes it off */
   react: (id: Id, emoji: string) => set(s => ({
     ...s,
@@ -912,7 +949,7 @@ export const actions = {
     if (decides && (!more.pay || !(Number.isInteger(more.minutes) && more.minutes! > 0))) return false
     const at = new Date().toISOString()
     const last = r.step === STEPS[r.kind].length - 1
-    let next = { ...r, step: last ? r.step : r.step + 1, status: last ? 'done' : 'open', history: [...r.history, { what: 'approved', by: who, at, step, note: more.note || undefined }] } as HrRequest
+    let next = { ...r, manager: step === 'manager' ? who : r.manager, step: last ? r.step : r.step + 1, status: last ? 'done' : 'open', history: [...r.history, { what: 'approved', by: who, at, step, note: more.note || undefined }] } as HrRequest
     if (decides) next = { ...next, pay: more.pay, minutes: more.minutes } as HrRequest
     if (next.kind === 'purchase' && step === 'supply' && more.paid !== undefined && Number.isFinite(more.paid) && more.paid >= 0) next = { ...next, paid: more.paid }
     let doc: Doc | undefined
@@ -936,7 +973,7 @@ export const actions = {
     const r = state.hrRequests.find(x => x.id === id)
     if (!r || !mayReturn(state, r, who) || !reason.trim()) return false
     const at = new Date().toISOString()
-    set(s => ({ ...s, hrRequests: s.hrRequests.map(x => (x.id === id ? { ...x, status: 'returned', history: [...x.history, { what: 'returned', by: who, at, step: stepOf(x), note: reason.trim() }] } : x)) }))
+    set(s => ({ ...s, hrRequests: s.hrRequests.map(x => (x.id === id ? { ...x, manager: stepOf(x) === 'manager' ? who : x.manager, status: 'returned', history: [...x.history, { what: 'returned', by: who, at, step: stepOf(x), note: reason.trim() }] } : x)) }))
     return true
   },
   /** The asker calls it off */
@@ -974,7 +1011,7 @@ export const actions = {
   /** Puts back fresh demo data, for the same person, and returns a function that undoes it */
   reset() {
     const before = state
-    set(() => asMe({ ...seed(), settings: state.settings }))
-    return () => set(() => before)
+    set(() => asMe({ ...seed(), settings: state.settings }), true)
+    return () => set(() => before, true)
   },
 }

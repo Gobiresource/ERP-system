@@ -92,3 +92,12 @@
 
 /* Хэрэглэгчийг устгах (dialogs/AdminForms.tsx): what goes and what stays */
 .adm-gone ul { display: grid; gap: 6px; padding-left: 18px; list-style: disc; line-height: 1.5; }
+/* What is on them, and who takes it over */
+.adm-on { gap: 8px; margin-bottom: 8px; }
+.adm-on h3 { font-size: 15px; font-weight: 620; }
+.adm-on ul { display: grid; }
+.adm-on li { display: flex; align-items: center; gap: 10px; min-height: 40px; }
+.adm-on li + li { border-top: 1px solid var(--sep); }
+.adm-on li .ico { flex: none; color: var(--text-2); }
+.adm-on li span { flex: 1; min-width: 0; font-size: 14.5px; }
+.adm-on li b { font-weight: 620; }

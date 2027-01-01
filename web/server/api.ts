@@ -16,6 +16,8 @@
 //                         ХХК of theirs, and their HR record: a new one, or one there already
 // POST /api/password      one's own new password (with the present one), or someone's by whoever manages their account
 // POST /api/own           what someone fills in about themself, on each HR record of theirs
+// POST /api/leave         what is on someone who leaves the system or a ХХК, in numbers; then, with who takes it over,
+//                         their going, by whoever manages their account
 // POST /api/link/new      a sign-in link for someone, by whoever manages their account
 // POST /api/link/who      whose a sign-in link is, while it holds
 // POST /api/link/use      the link's person sets their password with it, and is signed in
@@ -31,8 +33,9 @@ import { handleScan } from './scan.ts'
 import { PHONE_FORMAT, PHONE_TAKEN, accessOf, grants, managesAccount, noLogin, pinOk, teamOf } from '../src/lib/access.ts'
 import { linkOf } from '../src/lib/attendance.ts'
 import { ownPatch, ownRecords, ownWrong, type OwnData } from '../src/lib/hr.ts'
+import { loadsOf, passOn } from '../src/lib/leaving.ts'
 import { diff } from '../src/lib/patch.ts'
-import type { Employee, Id, Person } from '../src/lib/types.ts'
+import type { Contract, Employee, Id, Person, Task } from '../src/lib/types.ts'
 
 export interface ApiEnv extends TimelyEnv { DB?: Db; FILES?: FileStore; OPENROUTER_API_KEY?: string }
 
@@ -296,7 +299,7 @@ async function invite(db: Db, x: Ctx, b: Body) {
   if (h) changes.push({ c: 'employees', id: h.id, ops: [[[], h]], pos: x.s.employees.length + 1 })
   // By link: a password nobody knows, until the person sets their own
   const [salt, hash] = byLink ? [b64(crypto.getRandomValues(new Uint8Array(16))), random()] : [b.salt as string, await kept(b.hash as string)]
-  const refused = await push(db, null, changes, [db.prepare(`INSERT INTO accounts (person, login, salt, hash) VALUES (?, ?, ?, ?)`).bind(p.id, a.login, salt, hash)])
+  const refused = await push(db, null, changes, [db.prepare(`INSERT INTO accounts (person, login, salt, hash) VALUES (?, ?, ?, ?)`).bind(p.id, a.login, salt, hash)], x.me)
   if (refused.some(r => r[2])) return said('Хэрэглэгчийг нэмж чадсангүй. Дахин оролдоно уу.', 409)
   return json(byLink ? { link: await newLink(db, p.id) } : { ok: true })
 }
@@ -308,6 +311,27 @@ async function own(db: Db, x: Ctx, b: Body) {
   const patch = ownPatch(b.data as OwnData)
   const changes = ownRecords(x.s, x.me).map((e): Change => ({ c: 'employees', id: e.id, ops: diff(e, { ...e, ...patch }) })).filter(ch => ch.ops?.length)
   return (await push(db, null, changes)).some(r => r[2]) ? said('Мэдээллийг хадгалж чадсангүй. Дахин оролдоно уу.', 409) : json({ ok: true })
+}
+
+/**
+ * Someone leaves, one ХХК of theirs or the system (src/lib/leaving.ts). Without `to` the answer is what is on them, in
+ * numbers only, as much of it is not the asker's to see; with it, all of that goes to those named and their sign-in
+ * there is closed, in one step.
+ */
+async function leave(db: Db, x: Ctx, b: Body) {
+  const { who, company, to } = b
+  if (!text(who) || !(company === undefined || text(company)) || !(to === undefined || (!!to && typeof to === 'object' && Object.values(to).every(text)))) return said('Хүсэлт буруу байна.', 400)
+  const rows = await all<{ c: string; data: string }>(db, `SELECT c, data FROM rows WHERE c IN ('tasks', 'contracts') AND data IS NOT NULL`)
+  const list = <T>(c: string) => rows.filter(r => r.c === c).map(r => JSON.parse(r.data) as T)
+  const s = { ...x.s, tasks: list<Task>('tasks'), contracts: list<Contract>('contracts') }
+  if (!to) {
+    const r = loadsOf(s, x.me, who, company)
+    return 'error' in r ? said(r.error, 403) : json(r)
+  }
+  const r = passOn(s, x.me, who, company, to as Record<Id, Id>)
+  if ('error' in r) return said(r.error, 403)
+  const changes = r.passed.map(({ c, id, old, next }): Change => ({ c, id, ops: diff(old, next) })).filter(ch => ch.ops?.length)
+  return (await push(db, null, changes, [], x.me)).some(f => f[2]) ? said('Хадгалж чадсангүй. Дахин оролдоно уу.', 409) : json({ ok: true })
 }
 
 async function password(req: Request, db: Db, x: Ctx, sid: string, b: Body) {
@@ -412,6 +436,7 @@ async function route(req: Request, env: ApiEnv, db: Db, url: URL, path: string, 
   if (post && path === 'invite') return invite(db, x, b)
   if (post && path === 'password') return password(req, db, x, session.sid, b)
   if (post && path === 'own') return own(db, x, b)
+  if (post && path === 'leave') return leave(db, x, b)
   if (post && path === 'pin/set') return setPin(req, db, x.me, session.sid, b)
   if (post && path === 'pin/off') {
     await all(db, `DELETE FROM devices WHERE id = ?`, await deviceId(req))

@@ -1,10 +1,10 @@
 // HR overview: headcount, alerts, recent movement and who works here
 import { useLayoutEffect, useRef, useState } from 'react'
-import { ArrowRight, Award, Cake, Car, CircleCheck, FilePen, FileWarning, HeartPulse, Hourglass, IdCard, Users } from 'lucide-react'
+import { ArrowRight, Award, Cake, Car, CircleCheck, FilePen, FileWarning, HeartPulse, Hourglass, IdCard, KeyRound, Network, Users } from 'lucide-react'
 import type { Employee, State } from '../../lib/types'
 import { enter, usePageEnter } from '../../lib/motion'
-import { ALERT_DAYS, EMP_STATUS, MOVE, ageOn, alertsOf, current, dots, fileScore, persons, readRegNo, whenEnds, type Alert } from '../../lib/hr'
-import { hrCompanies, hrView } from '../../lib/access'
+import { ALERT_DAYS, EMP_STATUS, MOVE, ageOn, alertsOf, current, dots, fileScore, isLate, persons, readRegNo, whenEnds, type Alert, type AlertKind } from '../../lib/hr'
+import { accessOf, hrCompanies, hrView } from '../../lib/access'
 import { coName, companiesOf, within as only } from '../../lib/company'
 import { monthDay, short, ymd } from '../../lib/format'
 import { PageHead } from '../../ui/PageHead'
@@ -13,10 +13,10 @@ import { Ring } from '../../ui/charts'
 import { CompanyPick } from '../../ui/Company'
 import { EmpAvatar, HrNav, staffLine, useHr } from '../Hr'
 
-/** What ends, in a picture. A document is known by its name in the ХХК's list; one not named here gets the general icon. */
+/** What ends or is missing, in a picture. A document is known by its name in the ХХК's list; one not named here gets the general icon. */
 const PAPER_ICON: [name: RegExp, icon: typeof IdCard][] = [[/иргэний/i, IdCard], [/эрүүл мэнд/i, HeartPulse], [/жолоо/i, Car], [/мэргэж/i, Award]]
-const alertIcon = (a: Alert) =>
-  a.kind === 'contract' ? FilePen : a.kind === 'probation' ? Hourglass : PAPER_ICON.find(([name]) => name.test(a.what))?.[1] ?? FileWarning
+const ALERT_ICON: Record<Exclude<AlertKind, 'file'>, typeof IdCard> = { contract: FilePen, probation: Hourglass, place: Network, access: KeyRound }
+const alertIcon = (a: Alert) => (a.kind === 'file' ? PAPER_ICON.find(([name]) => name.test(a.what))?.[1] ?? FileWarning : ALERT_ICON[a.kind])
 
 export default function Overview() {
   const { app, s, hr, co, setCo, among } = useHr()
@@ -33,7 +33,7 @@ export default function Overview() {
   const filled = positions.reduce((n, p) => n + Math.min(p.quota, taken.get(p.id) ?? 0), 0)
   const scores = records.map(e => fileScore(e, hr.docTypes))
   const filesPct = Math.round((100 * scores.reduce((n, x) => n + x.done, 0)) / Math.max(1, scores.reduce((n, x) => n + x.total, 0)))
-  const alerts = alertsOf(hr.employees, hr.docTypes)
+  const alerts = alertsOf(s, hr.employees, hr.docTypes)
 
   return (
     <div ref={ref}>
@@ -70,21 +70,21 @@ function Alerts({ s, alerts, wide }: { s: State; alerts: ReturnType<typeof alert
       <div className="card__head">
         <div>
           <h2 className="card__title" id="hra-t">Анхаарах зүйл</h2>
-          <p className="card__sub">Ойрын {ALERT_DAYS} хоногт дуусах, хугацаа хэтэрсэн</p>
+          <p className="card__sub">Дутуу бүртгэл, ойрын {ALERT_DAYS} хоногт дуусах хугацаа</p>
         </div>
       </div>
       {alerts.length === 0 ? (
-        <Empty icon={<CircleCheck className="ico" />} title="Анхаарах зүйл алга" text={`Ойрын ${ALERT_DAYS} хоногт хугацаа нь дуусах гэрээ, баримт байхгүй.`} />
+        <Empty icon={<CircleCheck className="ico" />} title="Анхаарах зүйл алга" text={`Дутуу бүртгэл, ойрын ${ALERT_DAYS} хоногт хугацаа нь дуусах гэрээ, баримт байхгүй.`} />
       ) : (
         <ul className="hr-alerts">
           {shown.map(a => {
             const Icon = alertIcon(a)
             return (
               <li key={`${a.kind}-${a.employee.id}-${a.what}`}>
-                <a className={`hr-alert${a.days < 0 ? ' is-late' : ''}`} href={`#hr-${a.employee.id}`}>
+                <a className={`hr-alert${isLate(a) ? ' is-late' : ''}`} href={`#hr-${a.employee.id}${a.kind === 'place' && accessOf(s, s.me, a.employee.company).hrEdit ? '-edit' : ''}`}>
                   <span className="lead"><Icon className="ico" /></span>
                   <span className="hr-alert__what"><b>{a.what}</b><small>{[short(a.employee), hr.position(a.employee.position)?.name, coName(s, a.employee.company)].filter(Boolean).join(', ')}</small></span>
-                  <span className="hr-when"><b className="tnum">{dots(a.date)}</b><small>{whenEnds(a.days)}</small></span>
+                  {a.ends && <span className="hr-when"><b className="tnum">{dots(a.ends.date)}</b><small>{whenEnds(a.ends.days)}</small></span>}
                 </a>
               </li>
             )

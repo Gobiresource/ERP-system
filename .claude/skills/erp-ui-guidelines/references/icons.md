@@ -28,6 +28,7 @@
 | Хүн, цаг | Нэг хүн `User`, олон хүн `Users`, хэлтэс ба бүтэц `Network`, амралт, чөлөө `TreePalm`, сэтгэгдэл `MessageSquare`, цаг `Clock`, товын цаг `CalendarClock`, эрхгүй буюу хаалттай `Lock` |
 | Үйлдэл | Нэмэх `Plus`, Шинэ зурвас `SquarePen`, Шинэ тов `CalendarPlus`, Хүн нэмэх `UserPlus`, Засах `Pencil`, Хавсаргах `Paperclip`, Устгах `Trash2`, Хаах, хасах `X`, Татах `Download`, Илгээх `Send`, Буцаах `Undo2`, Дахин нээх, дахин хийх `RotateCcw`, Томруулж харах `Maximize2`, Нэвтрэх эрх, нууц үг `KeyRound`, Үүрэг тохируулах `UserCog`, AI-аар хийх `Sparkles` |
 | Хувийн хэргийн баримт (`hr/Overview.tsx`) | Иргэний үнэмлэх `IdCard`, Эрүүл мэнд `HeartPulse`, Жолооны үнэмлэх `Car`, Мэргэжлийн үнэмлэх `Award`, Гэрээ `FilePen`, Туршилтын хугацаа `Hourglass`, бусад `FileWarning` |
+| Мэдэгдэл (`ui/notices.ts`-ийн `NOTE_ICON`) | Дурдсан `AtSign`, батлах, батлагдсан `BadgeCheck`, урьсан, нэмсэн `UserPlus`, цаг нь өөрчлөгдсөн `CalendarClock`, цуцалсан, хассан `CircleX`. Бусад нь дээрх утгаараа |
 | Горим | Цайвар `Sun`, Бараан `Moon` |
 
 - Ижил утгатай ихэр icon-ыг (`Trash` ба `Trash2`, `UserRound` ба `User`, `Clock3` ба `Clock`, `LockKeyhole` ба `Lock`) хольж хэрэглэхгүй: хүснэгтэд байгааг нь авна.

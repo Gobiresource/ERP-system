@@ -1,14 +1,14 @@
 // Top toolbar: search, create, light/dark, notifications (and the company + personal menu on small screens).
 import { useEffect, useLayoutEffect, useRef } from 'react'
-import { AtSign, BadgeCheck, Bell, CalendarClock, CalendarPlus, CircleCheck, Eye, Moon, Plus, Search, SquareCheck, SquarePen, Sun, Target, Timer, UserPlus } from 'lucide-react'
-import type { NoteKind } from '../lib/types'
+import { Bell, CalendarPlus, Moon, Plus, Search, SquareCheck, SquarePen, Sun, Target, Timer } from 'lucide-react'
 import { actions, scoped, useApp } from '../lib/store'
-import { focus, getUi, open, setFinder, setIslandOpen } from '../lib/ui'
-import { go } from '../lib/router'
+import { focus, getUi, open, setFinder, setIslandOpen, useUi } from '../lib/ui'
+import { useRoute } from '../lib/router'
 import { useMode } from '../lib/theme'
 import { ago } from '../lib/format'
 import { Empty } from '../ui/bits'
 import { Menu, MenuItem, Popover, usePopover } from '../ui/Popover'
+import { NOTE_ICON, inFront, openNotice, subjectOf } from '../ui/notices'
 import { Brand } from './Brand'
 import { AccountMenu, setTheme } from './AccountMenu'
 
@@ -88,40 +88,39 @@ function ThemeButton() {
   )
 }
 
-const NOTE_ICON: Record<NoteKind, typeof Bell> = {
-  mention: AtSign, review: Eye, approval: BadgeCheck, moved: CalendarClock, done: CircleCheck, invite: UserPlus,
-}
-
 function Notifications() {
   const s = useApp()
   const { notices } = scoped(s)
+  const { dialog, focus } = useUi()
+  const front = inFront(dialog, useRoute())
   const pop = usePopover()
-  const unread = notices.filter(n => !n.read).length
-  const list = [...notices].sort((a, b) => b.at.localeCompare(a.at))
+  const unread = notices.filter(n => !n.read)
+  // The newest: nobody reads further down than this
+  const list = [...notices].sort((a, b) => b.at.localeCompare(a.at)).slice(0, 50)
+  // What is open on the screen, whichever way the person came to it, needs no telling any more
+  const met = unread.filter(n => front.includes(subjectOf(n))).map(n => n.id).join(' ')
+  useEffect(() => { if (met) actions.markRead(...met.split(' ')) }, [met])
+  // While the focus timer runs the bell keeps quiet, as its start says (lib/ui.ts focus.start)
+  const told = unread.length > 0 && focus.status !== 'running'
 
   return (
     <>
       <button ref={pop.anchor} type="button" className="tbtn" aria-haspopup="dialog" aria-expanded={pop.open} onClick={pop.toggle}
-        aria-label={unread ? `Мэдэгдэл, ${unread} уншаагүй` : 'Мэдэгдэл'}>
+        aria-label={told ? `Мэдэгдэл, ${unread.length} уншаагүй` : 'Мэдэгдэл'}>
         <Bell className="ico" />
-        {unread > 0 && <span className="badge-dot" aria-hidden="true" />}
+        {told && <span className="badge-dot" aria-hidden="true" />}
       </button>
       <Popover state={pop} label="Мэдэгдэл" role="dialog" className="pop--wide">
         <div className="pop__head">
           <h2 className="pop__title">Мэдэгдэл</h2>
-          {unread > 0 && <button type="button" className="btn btn--ghost btn--sm" onClick={actions.markAllRead}>Бүгдийг уншсанд тооцох</button>}
+          {unread.length > 0 && <button type="button" className="btn btn--ghost btn--sm" onClick={actions.markAllRead}>Бүгдийг уншсанд тооцох</button>}
         </div>
         {list.length === 0 && <Empty title="Мэдэгдэл алга" text="Шинэ зүйл гарахад энд харагдана." />}
         {list.map(n => {
           const Icon = NOTE_ICON[n.kind]
           return (
             <button key={n.id} type="button" className={`pop__row${n.read ? '' : ' is-unread'}`}
-              onClick={() => {
-                actions.markRead(n.id)
-                pop.close()
-                if (n.task) open({ kind: 'task', id: n.task })
-                else if (n.project) go('projects', n.project)
-              }}>
+              onClick={() => { pop.close(); openNotice(n) }}>
               <span className="lead"><Icon className="ico" /></span>
               <span>
                 <b>{n.text}</b>

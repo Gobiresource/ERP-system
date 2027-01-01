@@ -333,8 +333,8 @@ function Notifications() {
   const n = s.settings.notify
   const set = (patch: Partial<typeof n>) => actions.setSettings({ notify: { ...n, ...patch } })
   return (
-    <Group id="set-notifications" title="Мэдэгдэл" sub="Систем танд юуг сануулах вэ">
-      <Toggle id="nt-mentions" icon={AtSign} hue="blue" label="Дурдсан үед" hint="Хэн нэгэн таныг дурдахад" checked={n.mentions} onChange={v => set({ mentions: v })} />
+    <Group id="set-notifications" title="Мэдэгдэл" sub="Систем нээлттэй байхад танд юуг сануулах вэ">
+      <Toggle id="nt-mentions" icon={AtSign} hue="blue" label="Дурдсан үед" hint="Бүлгийн зурваст таныг дурдахад" checked={n.mentions} onChange={v => set({ mentions: v })} />
       <Toggle id="nt-due" icon={Hourglass} hue="orange" label="Дуусах өдөр" hint="Ажил дуусах өдрийн өглөө" checked={n.due} onChange={v => set({ due: v })} />
       <Toggle id="nt-meet" icon={CalendarClock} hue="pink" label="Уулзалт" hint="Эхлэхээс 5 минутын өмнө" checked={n.meetings} onChange={v => set({ meetings: v })} />
       <Toggle id="nt-digest" icon={Inbox} hue="teal" label="Өдрийн тойм" hint="Өглөө бүр 9:00 цагт" checked={n.digest} onChange={v => set({ digest: v })} />

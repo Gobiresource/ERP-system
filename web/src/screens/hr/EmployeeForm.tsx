@@ -6,10 +6,10 @@ import type { ContractKind, EmpStatus, Employee, Id } from '../../lib/types'
 import { actions, pickable, useApp } from '../../lib/store'
 import { go } from '../../lib/router'
 import { within } from '../../lib/company'
-import { toast } from '../../lib/ui'
+import { open, toast } from '../../lib/ui'
 import { usePageEnter } from '../../lib/motion'
-import { CONTRACT, EMP_STATUS, EMP_STATUSES, ageOn, current, dots, nextCode, readRegNo } from '../../lib/hr'
-import { accessOf, hrView, phoneDigits, type HrView } from '../../lib/access'
+import { CONTRACT, EMP_STATUS, EMP_STATUSES, ageOn, current, dots, nextCode, readRegNo, userOf } from '../../lib/hr'
+import { accessOf, hrView, managesAccount, phoneDigits, type HrView } from '../../lib/access'
 import { bossOf, empOf } from '../../lib/reports'
 import { collator, short, today, ymd } from '../../lib/format'
 import { PageHead } from '../../ui/PageHead'
@@ -21,7 +21,9 @@ interface Form {
   user: string
   clan: string; family: string; given: string; regNo: string; phone: string; email: string; address: string; education: string; profession: string
   cName: string; cRelation: string; cPhone: string
-  code: string; dept: string; position: string; manager: string; hired: string; probationEnd: string; status: EmpStatus
+  /** An employee; '' for the one the structure gives, 'none' for nobody, 'later' while Хүний нөөц has not chosen */
+  manager: string
+  code: string; dept: string; position: string; hired: string; probationEnd: string; status: EmpStatus
   kind: ContractKind; cNo: string; cStart: string; cEnd: string
 }
 type Key = keyof Form
@@ -70,7 +72,7 @@ export default function EmployeeForm({ id }: { id?: string }) {
       clan: e?.clan ?? '', family: e?.family ?? '', given: e?.given ?? '', regNo: e?.regNo ?? '', phone: e?.phone ?? '', email: e?.email ?? '',
       education: e?.education ?? '', profession: e?.profession ?? '', address: e?.address ?? '',
       cName: e?.contact?.name ?? '', cRelation: e?.contact?.relation ?? '', cPhone: e?.contact?.phone ?? '',
-      ...(e ? { dept: e.dept, position: e.position, manager: e.manager ?? '', code: e.code } : startIn(hr, company.code)),
+      ...(e ? { dept: e.dept, position: e.position, manager: e.manager === 'none' && !e.noBoss ? 'later' : e.manager ?? '', code: e.code } : startIn(hr, company.code)),
       status: e?.status ?? 'active', hired: e?.hired ?? today(), probationEnd: e?.probationEnd ?? '',
       kind: e?.contract.kind ?? 'open', cNo: e?.contract.no ?? '', cStart: e?.contract.start ?? today(), cEnd: e?.contract.end ?? '',
     }
@@ -126,6 +128,8 @@ export default function EmployeeForm({ id }: { id?: string }) {
       // Back in their own department, the employee keeps their own position, which counts as filled by them
       const own = hr.positions.find(p => p.id === editing?.position && p.dept === next.dept)
       next.position = (own ?? free)?.id ?? ''
+      // The first department brings its head as the manager, as for a new employee
+      if (next.dept && next.manager === 'later') next.manager = ''
     }
     setF(next)
     if (errors[`ef-${k}`]) setError(k, check(k, next, true))
@@ -151,6 +155,10 @@ export default function EmployeeForm({ id }: { id?: string }) {
   const err = (k: Key) => errors[`ef-${k}`]
   const aria = (k: Key, hint?: boolean) => ({ ...fieldAria(`ef-${k}`, err(k), hint), onBlur: blur(k) })
 
+  /** Whoever signs in with the record, once it says they have left */
+  const gone = editing && f.status === 'left' && editing.status !== 'left' && editing.user !== s.me && userOf(s, editing) ? editing.user : undefined
+  const closes = !!gone && managesAccount(s, s.me, gone)
+
   const submit = (ev: FormEvent) => {
     ev.preventDefault()
     const e: Errors = {}
@@ -168,14 +176,16 @@ export default function EmployeeForm({ id }: { id?: string }) {
       regNo: readRegNo(f.regNo)?.value ?? '', phone: phoneDigits(f.phone.trim()), email: opt(f.email), address: opt(f.address),
       education: opt(f.education), profession: opt(f.profession),
       contact: f.cName.trim() ? { name: f.cName.trim(), relation: f.cRelation.trim(), phone: phoneDigits(f.cPhone.trim()) } : undefined,
-      dept: f.dept, position: f.position, manager: f.manager || undefined, hired: f.hired, probationEnd: opt(f.probationEnd),
+      dept: f.dept, position: f.position, manager: f.manager === 'later' ? 'none' : f.manager || undefined, noBoss: f.manager === 'none' || undefined, hired: f.hired, probationEnd: opt(f.probationEnd),
       contract: { kind: f.kind, no: f.cNo.trim(), start: f.cStart, end: f.kind === 'open' ? undefined : f.cEnd },
       status: editing ? f.status : f.probationEnd && f.probationEnd >= today() ? 'probation' : 'active',
     }
     if (editing) {
       actions.updateEmployee(editing.id, data)
-      toast('Өөрчлөлт хадгалагдлаа.')
       go('hr', editing.id)
+      // Their sign-in does not end with the record: closed next, and what is on them goes to someone else
+      if (closes) return open({ kind: 'removeUser', id: gone, company: editing.company })
+      toast(gone ? 'Өөрчлөлт хадгалагдлаа. Нэвтрэх эрхийг нь удирдлагын эрхтэй хүн хаана.' : 'Өөрчлөлт хадгалагдлаа.')
     } else {
       const emp = actions.addEmployee(data, co)
       if (!emp) return toast('Танд ажилтан нэмэх эрх алга.', { kind: 'warn' })
@@ -314,8 +324,9 @@ export default function EmployeeForm({ id }: { id?: string }) {
                 {hr.positions.filter(p => p.dept === f.dept).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
               </select>
             </Field>
-            <Field id="ef-manager" label="Шууд удирдлага" hint="Сарын тайланг хүлээн авч үнэлнэ.">
+            <Field id="ef-manager" label="Шууд удирдлага" hint={f.manager === 'later' ? 'Сонгох хүртэл хүсэлтийг нь удирдлага хянахгүй, сарын тайлан өгөхгүй.' : 'Хүсэлтийг нь хянаж, сарын тайланг үнэлнэ.'}>
               <select id="ef-manager" aria-describedby="ef-manager-hint" value={f.manager} onChange={set('manager')}>
+                {began.manager === 'later' && <option value="later">Сонгоогүй</option>}
                 <option value="">{auto ? `${short(auto)}, ${f.dept && hr.dept(f.dept)?.head === auto.id ? 'хэлтсийн дарга' : 'захирал'}` : 'Сонгоогүй'}</option>
                 {bosses.map(x => <option key={x.id} value={x.id}>{short(x)}, {hr.position(x.position)?.name}</option>)}
                 <option value="none">Байхгүй, сарын тайлан өгөхгүй</option>
@@ -325,8 +336,8 @@ export default function EmployeeForm({ id }: { id?: string }) {
               <input {...aria('code')} className="eform__w10" value={f.code} onChange={set('code')} spellCheck={false} />
             </Field>
             {editing && (
-              <Field id="ef-status" label="Төлөв">
-                <select {...aria('status')} value={f.status} onChange={set('status')}>
+              <Field id="ef-status" label="Төлөв" hint={gone && (closes ? 'Хадгалсны дараа нэвтрэх эрхийг нь хааж, ажлыг нь өөр хүнд шилжүүлнэ.' : 'Нэвтрэх эрхийг нь удирдлагын эрхтэй хүн хаана.')}>
+                <select {...aria('status', !!gone)} value={f.status} onChange={set('status')}>
                   {EMP_STATUSES.map(st => <option key={st} value={st}>{EMP_STATUS[st]}</option>)}
                 </select>
               </Field>

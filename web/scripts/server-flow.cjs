@@ -368,13 +368,21 @@ async function up(url) {
   await a.go(`admin-${nominId}`);
   await a.p.reload({ waitUntil: 'networkidle' }); await a.wait(900);
   ok(await coBox.isChecked(), 'the company membership survives a reload');
-  await coBox.uncheck(); await a.wait(1500); await b.sync();
+  // A task waits for them there: whoever takes it over is asked for first (docs/decisions.md, 2027-01-01)
+  await coBox.click(); await a.p.locator('dialog[open] .adm-on').waitFor({ timeout: 10000 });
+  const onThem = await a.p.locator('dialog[open] .adm-on').innerText();
+  await a.p.getByRole('button', { name: 'Эрхийг хаах', exact: true }).click(); await a.wait(1500); await b.sync();
   rows = await b.rows();
   ok(Object.keys(rows.companies).join() === co && !rows.people[nominId].account.access[co2] && !(await b.p.locator('.brand').innerText()).includes('болон') && !Object.values(rows.tasks).some(t => t.title === 'Уурхайн тайлан авах'), 'removing the second company drops its rights and its work from its signed-in user, who stays in the other');
+  ok(/Дуусаагүй ажил\s+1\b/.test(onThem) && Object.values((await a.rows()).tasks).find(t => t.title === 'Уурхайн тайлан авах').assignees.join() === me.id, 'the task they had there is whoever took it over');
+  // Nothing on them there: out at once, with Буцаах
+  await coBox.click(); await a.wait(1500); await a.p.locator('#adm-rights-company').selectOption(co2); await pickRight('Бичиг хэрэг');
+  await coBox.click(); await a.p.getByRole('button', { name: 'Буцаах', exact: true }).waitFor({ timeout: 10000 }); await a.wait(1500);
+  const dropped = !(await a.rows()).people[nominId].companies.includes(co2);
   await a.p.getByRole('button', { name: 'Буцаах', exact: true }).click(); await a.wait(1500);
   rows = await a.rows();
-  ok(rows.people[nominId].companies.includes(co2) && rows.people[nominId].account.access[co2].docsEdit, 'Undo restores the membership and its previous rights');
-  await coBox.uncheck(); await a.wait(1500); await b.sync();
+  ok(dropped && rows.people[nominId].companies.includes(co2) && rows.people[nominId].account.access[co2].docsEdit, 'Undo restores the membership and its previous rights');
+  await coBox.click(); await a.wait(1500); await b.sync();
 
   // ---- Нэвтрэх эрх өгөх to an employee of the second ХХК, who works in the first too (docs/decisions.md, 2026-12-23)
   const second = await put([
@@ -593,6 +601,38 @@ async function up(url) {
   await put([{ c: 'roles', id: co, ops: [[[], { finance: me.id, legal: me.id, clerk: me.id, director: me.id, supply: me.id }]] }, { c: 'people', id: nominId, ops: [[['account', 'access', co, 'admin'], false]] }]);
   await a.sync(); await b.sync();
 
+  // ---- Whoever something waits for is told, and finds it (docs/decisions.md, 2027-01-01): an entry of the calendar, a leave
+  const bell = x => x.p.locator('.toolbar button[aria-label^="Мэдэгдэл"]');
+  await bell(b).click(); await b.p.getByRole('button', { name: 'Бүгдийг уншсанд тооцох' }).click(); await b.p.keyboard.press('Escape'); await b.wait(1500);
+  const quiet = await bell(b).getAttribute('aria-label');
+  await a.go('calendar'); await a.p.locator('.head__actions .btn--accent').click(); await a.wait(500);
+  const form = x => x.p.locator('dialog[open]');
+  await form(a).locator('#ne-title').fill('Долоо хоногийн хурал'); await form(a).locator('#ne-date').fill('2099-01-05'); await form(a).locator('#ne-where').fill('Өрөө 1');
+  await form(a).locator('#ne-attendees label', { hasText: 'Номин' }).click();
+  await form(a).getByRole('button', { name: 'Нэмэх', exact: true }).click(); await a.wait(1500); await b.sync();
+  const rang = await bell(b).getAttribute('aria-label');
+  await bell(b).click();
+  const note = b.p.locator('.pop__row').first(), invited = await note.locator('b').innerText();
+  await note.click(); await b.wait(800);
+  ok(quiet === 'Мэдэгдэл' && rang === 'Мэдэгдэл, 1 уншаагүй' && invited === 'Системийн админ таныг «Долоо хоногийн хурал» товд урилаа: 2099.01.05, 10:00. Байршил: Өрөө 1.' && await form(b).locator('.tp__title').innerText() === 'Долоо хоногийн хурал' && await bell(b).getAttribute('aria-label') === 'Мэдэгдэл', 'whoever is asked to an entry is told under their bell, and it opens there');
+  await form(b).getByRole('button', { name: 'Засах' }).click(); await b.wait(500);
+  await form(b).locator('#ne-time').fill('15:00'); await form(b).getByRole('button', { name: 'Хадгалах' }).click(); await b.wait(1500);
+  const moved = (await form(b).locator('.meta').innerText()).replaceAll('\u2060', '');
+  await b.p.keyboard.press('Escape'); await a.sync();
+  await bell(a).click(); await a.wait(300);
+  ok(moved.includes('15:00–15:30') && (await a.p.locator('.pop__row b').first().innerText()) === 'Б.Номин «Долоо хоногийн хурал» товыг өөрчиллөө: 2099.01.05, 15:00. Байршил: Өрөө 1.', 'they move it, and whoever made it hears');
+  await a.p.keyboard.press('Escape');
+  const menuCount = async () => parseInt((await a.p.locator('a[href="#requests"] .nav__count:visible').allInnerTexts())[0] ?? '0', 10), had = await menuCount();
+  const sentLeave = await b.p.evaluate(async changes => (await fetch('/api/sync', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ since: 0, scope: '', changes }) })).json(), [
+    { c: 'hrRequests', id: 'lv1', ops: [[[], { id: 'lv1', company: co, by: nominId, kind: 'leave', status: 'open', step: 0, manager: me.id, from: '2099-02-02', to: '2099-02-06', days: 5, history: [{ what: 'sent', by: nominId, at }] }]], pos: 1 },
+  ]);
+  await a.sync(); await a.go('home');
+  const waits = a.p.locator('.todo__row', { hasText: '2099.02.02' });
+  ok(sentLeave.refused.length === 0 && (await waits.innerText()).includes('Номин') && await menuCount() === had + 1, 'a leave that waits for someone is on their Нүүр, and counted in their menu');
+  await waits.click(); await a.wait(700);
+  ok((await form(a).innerText()).includes('2099.02.02'), 'and opens from there');
+  await a.p.keyboard.press('Escape'); await a.wait(400);
+
   // ---- The look is the device's own, and stays
   await a.p.locator('.tbtn--theme').click(); await a.wait(400);
   await a.p.reload({ waitUntil: 'networkidle' }); await a.wait(900);
@@ -712,8 +752,9 @@ async function up(url) {
   await d.p.getByRole('button', { name: 'Дахин оролдох' }).click(); await d.wait(1500);
   ok(await d.p.title() === 'Нэвтрэх', 'trying again with the server back: the sign-in page');
 
-  // ---- The admin removes someone (Удирдлага → Устгах, docs/decisions.md, 2026-12-14): Буцаах brings them straight back;
-  // removed, they are signed out and gone from the list, their name stays on what they did, and their number is free
+  // ---- The admin removes someone (Удирдлага → Устгах, docs/decisions.md, 2026-12-14): with nothing on them Буцаах brings
+  // them straight back; with something, whoever takes it over is asked for first (2027-01-01). Removed, they are signed
+  // out and gone from the list, their name stays on what they did, and their number is free
   const f = await open('remover', { permissions: ['clipboard-read', 'clipboard-write'] });
   await f.p.goto(BASE, { waitUntil: 'networkidle' }); await f.wait(600);
   await f.signIn(PHONE.saruul, 'Turshilt2026');
@@ -721,19 +762,26 @@ async function up(url) {
   await g.p.goto(BASE, { waitUntil: 'networkidle' }); await g.wait(600);
   await g.signIn(PHONE.nomin, 'Shine2027y');
   await f.go('admin');
-  const nominRow = () => f.p.locator('.adm-table tbody tr', { hasText: PHONE.nomin });
-  const remove = async () => {
-    await nominRow().getByRole('button', { name: /нэмэлт үйлдэл$/ }).click(); await f.wait(300);
-    await f.p.getByRole('menuitem', { name: 'Устгах' }).click(); await f.wait(600);
-    await f.p.locator('dialog[open]').getByRole('button', { name: 'Устгах', exact: true }).click(); await f.wait(300);
+  const userRow = phone => f.p.locator('.adm-table tbody tr', { hasText: phone });
+  /** Returns what the window says is on them */
+  const remove = async phone => {
+    await userRow(phone).getByRole('button', { name: /нэмэлт үйлдэл$/ }).click(); await f.wait(300);
+    await f.p.getByRole('menuitem', { name: 'Устгах' }).click(); await f.p.locator('dialog[open] .btn--danger:enabled').waitFor({ timeout: 10000 });
+    const on = (await f.p.locator('dialog[open] .adm-on').allInnerTexts()).join();
+    await f.p.locator('dialog[open] .btn--danger').click(); await f.p.locator('.island', { hasText: 'устгагдлаа' }).waitFor({ timeout: 10000 });
+    return on;
   };
-  await remove();
+  const idle = await remove('88110077');
   await f.p.locator('.island__undo').click(); await f.wait(1500);
-  await g.sync();
-  if (await g.p.locator('#login-name').count()) await g.signIn(PHONE.nomin, 'Shine2027y');
-  ok(await nominRow().count() === 1 && await g.p.locator('#page-title').count() === 1, 'removed by mistake, Буцаах brings them straight back: in the list, signing in with their number');
-  await remove(); await f.wait(1500);
-  ok(await nominRow().count() === 0, 'removed: no longer in the list of users');
+  const spare = await open('back');
+  await spare.p.goto(BASE, { waitUntil: 'networkidle' }); await spare.wait(600); await spare.signIn('88110077', 'Turshilt2026');
+  ok(idle === '' && await userRow('88110077').count() === 1 && await spare.p.locator('#page-title').count() === 1, 'removed by mistake, Буцаах brings them straight back: in the list, signing in with their number');
+  await spare.ctx.close();
+  const jobs = Object.values((await f.rows()).tasks).filter(t => t.status !== 'done' && t.assignees.includes(nominId) && t.by !== nominId).map(t => t.id);
+  const loaded = await remove(PHONE.nomin); await f.wait(1500);
+  rows = await f.rows();
+  ok(loaded.includes('Дуусаагүй ажил') && jobs.length > 0 && jobs.every(id => !rows.tasks[id].assignees.includes(nominId) && rows.tasks[id].assignees.length === 1), `what was on them is handed over as they go (${jobs.length} tasks)`);
+  ok(await userRow(PHONE.nomin).count() === 0, 'removed: no longer in the list of users');
   await g.sync();
   const gone = await g.p.locator('.login__ended').waitFor({ timeout: 45000 }).then(() => true, () => false);
   await g.signIn(PHONE.nomin, 'Shine2027y');

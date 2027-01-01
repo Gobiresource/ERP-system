@@ -4,7 +4,7 @@
 import type { Doc, HireRequest, HrRequest, HrRequestKind, HrStep, Id, LeaveRequest, Move, OvertimeRequest, PurchaseItem, PurchaseRequest, State } from './types.ts'
 import { accessOf } from './access.ts'
 import { rolesOf } from './contracts.ts'
-import { empOf, managerOf } from './reports.ts'
+import { empOf, managerOf, signsIn } from './reports.ts'
 import { addDays, parse, short, today, ymd } from './format.ts'
 import { dots } from './hr.ts'
 
@@ -55,9 +55,18 @@ export function pillOf(r: HrRequest): { text: string; tone: 'wait' | 'ok' | 'bad
   return { text: `${PILL_WHO[step]} хянаж буй`, tone: 'wait' }
 }
 
-/** The people who act at a step: one person, or for Хүний нөөц its people (anyone who keeps HR records when it has none) */
-export function actorsOf(s: State, r: Pick<HrRequest, 'company' | 'manager'>, step: HrStep): Id[] {
-  if (step === 'manager') return r.manager ? [r.manager] : []
+/**
+ * The people who act at a step: one person, or for Хүний нөөц its people (anyone who keeps HR records when it has none).
+ * While a request waits at the manager's step, the asker's manager now may act, as well as the one it was sent to: they
+ * may have been changed since, or no longer sign in, and it must not wait for someone who will never see it.
+ */
+export function actorsOf(s: State, r: Pick<HrRequest, 'company' | 'manager'> & Partial<Pick<HrRequest, 'by' | 'status' | 'step'>>, step: HrStep): Id[] {
+  if (step === 'manager') {
+    if (!r.manager) return []
+    if (r.status !== 'open' || r.step || !r.by) return [r.manager]
+    const now = [r.manager, managerOf(s, r.company, r.by)].filter((id, i, all): id is Id => !!id && signsIn(s, id) && all.indexOf(id) === i)
+    return now.length ? now : [rolesOf(s, r.company).director]
+  }
   if (step !== 'hr') {
     const id = rolesOf(s, r.company)?.[step]
     return id ? [id] : []

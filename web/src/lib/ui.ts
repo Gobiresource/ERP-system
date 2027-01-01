@@ -13,6 +13,7 @@ export type Dialog =
   | { kind: 'newTask'; defaults?: Partial<Task> }
   | { kind: 'editTask'; id: Id }
   | { kind: 'newEvent'; defaults?: Partial<CalEvent> }
+  | { kind: 'editEvent'; id: Id }
   | { kind: 'newProject' }
   | { kind: 'projectTeam'; id: Id }
   | { kind: 'milestone'; project: Id; id?: Id }
@@ -46,7 +47,8 @@ export type Dialog =
   | { kind: 'scanSplit'; id: Id; ai: boolean }
   | { kind: 'password'; id: Id }
   | { kind: 'signinLink'; id: Id; url: string }
-  | { kind: 'removeUser'; id: Id }
+  /** `company`: they left that ХХК (Хүний нөөц), and perhaps not the others */
+  | { kind: 'removeUser'; id: Id; company?: Id }
   | { kind: 'lessonForm'; id?: Id }
   | { kind: 'welcome' }
   | null
@@ -188,16 +190,16 @@ let noteId = 0
 let noteTimer = 0
 /**
  * Shows a short message in the island. With undo, it stays 10 s (our rule), and as long as a mouse points at its Буцаах
- * or focus is on it. A tap leaves :hover behind on touch screens, so there it does not count.
+ * or focus is on it. A tap leaves :hover behind on touch screens, so there it does not count. `stay`: another time, in ms.
  */
-export function toast(text: string, opts: { kind?: Note['kind']; undo?: () => void } = {}) {
+export function toast(text: string, opts: { kind?: Note['kind']; undo?: () => void; stay?: number } = {}) {
   clearTimeout(noteTimer)
   set({ note: { id: ++noteId, kind: opts.kind ?? 'ok', text, undo: opts.undo } })
   const hide = () => {
     if (document.querySelector(matchMedia('(hover: hover)').matches ? '.island:hover, .island:focus-within' : '.island:focus-within')) noteTimer = window.setTimeout(hide, 1000)
     else set({ note: null })
   }
-  noteTimer = window.setTimeout(hide, opts.undo ? 10000 : 3200)
+  noteTimer = window.setTimeout(hide, opts.stay ?? (opts.undo ? 10000 : 3200))
 }
 export const clearNote = () => {
   clearTimeout(noteTimer)
