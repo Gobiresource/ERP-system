@@ -1,9 +1,9 @@
 // HR overview: headcount, alerts, recent movement and who works here
 import { useLayoutEffect, useRef, useState } from 'react'
-import { ArrowRight, Cake, CircleCheck, FileClock, FileWarning, Hourglass, UsersRound } from 'lucide-react'
+import { ArrowRight, Award, Cake, Car, CircleCheck, FilePen, FileWarning, HeartPulse, Hourglass, IdCard, UsersRound } from 'lucide-react'
 import type { Employee, State } from '../../lib/types'
 import { enter, usePageEnter } from '../../lib/motion'
-import { ALERT_DAYS, EMP_STATUS, MOVE, ageOn, alertsOf, current, dots, fileScore, persons, readRegNo, whenEnds, type AlertKind } from '../../lib/hr'
+import { ALERT_DAYS, EMP_STATUS, MOVE, ageOn, alertsOf, current, dots, fileScore, persons, readRegNo, whenEnds, type Alert } from '../../lib/hr'
 import { hrCompanies, hrView } from '../../lib/access'
 import { coName, companiesOf, within as only } from '../../lib/company'
 import { monthDay, short, ymd } from '../../lib/format'
@@ -13,7 +13,10 @@ import { Ring } from '../../ui/charts'
 import { CompanyPick } from '../../ui/Company'
 import { EmpAvatar, HrNav, staffLine, useHr } from '../Hr'
 
-const ALERT_ICON: Record<AlertKind, typeof FileClock> = { contract: FileClock, probation: Hourglass, file: FileWarning }
+/** What ends, in a picture. A document is known by its name in the ХХК's list; one not named here gets the general icon. */
+const PAPER_ICON: [name: RegExp, icon: typeof IdCard][] = [[/иргэний/i, IdCard], [/эрүүл мэнд/i, HeartPulse], [/жолоо/i, Car], [/мэргэж/i, Award]]
+const alertIcon = (a: Alert) =>
+  a.kind === 'contract' ? FilePen : a.kind === 'probation' ? Hourglass : PAPER_ICON.find(([name]) => name.test(a.what))?.[1] ?? FileWarning
 
 export default function Overview() {
   const { app, s, hr, co, setCo, among } = useHr()
@@ -75,7 +78,7 @@ function Alerts({ s, alerts, wide }: { s: State; alerts: ReturnType<typeof alert
       ) : (
         <ul className="hr-alerts">
           {shown.map(a => {
-            const Icon = ALERT_ICON[a.kind]
+            const Icon = alertIcon(a)
             return (
               <li key={`${a.kind}-${a.employee.id}-${a.what}`}>
                 <a className={`hr-alert${a.days < 0 ? ' is-late' : ''}`} href={`#hr-${a.employee.id}`}>

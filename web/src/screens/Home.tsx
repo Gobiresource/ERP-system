@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { ArrowUpRight, AtSign, BadgeCheck, CalendarClock, CircleCheck, ListChecks, Pause, Play, Plus, Square, UserPlus } from 'lucide-react'
+import { ArrowUpRight, AtSign, BadgeCheck, CalendarClock, CircleCheck, Eye, Pause, Play, Plus, Square, UserPlus } from 'lucide-react'
 import '../styles/screens/home.css'
 import type { NoteKind, Task } from '../lib/types'
 import { scoped, useApp } from '../lib/store'
@@ -357,7 +357,7 @@ function HomeProjects() {
   )
 }
 
-const FEED_ICON: Record<NoteKind, typeof AtSign> = { mention: AtSign, review: ListChecks, approval: BadgeCheck, moved: CalendarClock, done: CircleCheck, invite: UserPlus }
+const FEED_ICON: Record<NoteKind, typeof AtSign> = { mention: AtSign, review: Eye, approval: BadgeCheck, moved: CalendarClock, done: CircleCheck, invite: UserPlus }
 
 function RightNow() {
   const s = useApp()

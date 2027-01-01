@@ -1,4 +1,4 @@
-import { CalendarDays, ChartColumn, Files, Folder, GraduationCap, House, IdCard, Inbox, MessagesSquare, NotebookPen, Settings, ShieldCheck, SquareCheck, Users } from 'lucide-react'
+import { CalendarDays, ChartColumn, FolderOpen, GraduationCap, House, IdCard, Inbox, MessagesSquare, NotebookPen, Settings, ShieldCheck, SquareCheck, Target, Users } from 'lucide-react'
 import type { Page } from '../lib/router'
 import type { State } from '../lib/types'
 import { accessOf, anyAccess, grants } from '../lib/access'
@@ -10,12 +10,12 @@ export const NAV: { page: Page; label: string; icon: typeof House; key: string }
   { page: 'requests', label: 'Хүсэлт', icon: Inbox, key: 'Q' },
   { page: 'chat', label: 'Зурвас', icon: MessagesSquare, key: 'J' },
   { page: 'calendar', label: 'Календарь', icon: CalendarDays, key: 'C' },
-  { page: 'projects', label: 'Төсөл', icon: Folder, key: 'P' },
+  { page: 'projects', label: 'Төсөл', icon: Target, key: 'P' },
   { page: 'draft', label: 'Ноорог', icon: NotebookPen, key: 'D' },
   { page: 'insights', label: 'Тайлан', icon: ChartColumn, key: 'I' },
   { page: 'team', label: 'Баг', icon: Users, key: 'M' },
   { page: 'hr', label: 'Хүний нөөц', icon: IdCard, key: 'R' },
-  { page: 'docs', label: 'Бичиг хэрэг', icon: Files, key: 'B' },
+  { page: 'docs', label: 'Бичиг хэрэг', icon: FolderOpen, key: 'B' },
   { page: 'training', label: 'Сургалт', icon: GraduationCap, key: 'L' },
   { page: 'admin', label: 'Удирдлага', icon: ShieldCheck, key: 'U' },
   { page: 'preferences', label: 'Тохиргоо', icon: Settings, key: 'S' },

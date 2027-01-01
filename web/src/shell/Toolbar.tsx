@@ -1,6 +1,6 @@
 // Top toolbar: search, create, light/dark, notifications (and the company + personal menu on small screens).
 import { useEffect, useLayoutEffect, useRef } from 'react'
-import { AtSign, BadgeCheck, Bell, CalendarClock, CalendarPlus, CircleCheck, FolderPlus, ListChecks, MessageSquarePlus, Moon, Plus, Search, SquareCheck, Sun, UserPlus } from 'lucide-react'
+import { AtSign, BadgeCheck, Bell, CalendarClock, CalendarPlus, CircleCheck, Eye, Moon, Plus, Search, SquareCheck, SquarePen, Sun, Target, Timer, UserPlus } from 'lucide-react'
 import type { NoteKind } from '../lib/types'
 import { actions, scoped, useApp } from '../lib/store'
 import { focus, getUi, open, setFinder, setIslandOpen } from '../lib/ui'
@@ -69,10 +69,10 @@ function CreateMenu() {
       <Menu state={pop} label="Үүсгэх">
         <MenuItem icon={<SquareCheck className="ico" />} onSelect={pick(() => open({ kind: 'newTask' }))}>Шинэ ажил</MenuItem>
         <MenuItem icon={<CalendarPlus className="ico" />} onSelect={pick(() => open({ kind: 'newEvent' }))}>Шинэ тов</MenuItem>
-        <MenuItem icon={<FolderPlus className="ico" />} onSelect={pick(() => open({ kind: 'newProject' }))}>Шинэ төсөл</MenuItem>
-        <MenuItem icon={<MessageSquarePlus className="ico" />} onSelect={pick(() => open({ kind: 'newChat' }))}>Шинэ зурвас</MenuItem>
+        <MenuItem icon={<Target className="ico" />} onSelect={pick(() => open({ kind: 'newProject' }))}>Шинэ төсөл</MenuItem>
+        <MenuItem icon={<SquarePen className="ico" />} onSelect={pick(() => open({ kind: 'newChat' }))}>Шинэ зурвас</MenuItem>
         <hr />
-        <MenuItem icon={<Moon className="ico" />} onSelect={pick(startFocus)}>{minutes} минут төвлөрөх</MenuItem>
+        <MenuItem icon={<Timer className="ico" />} onSelect={pick(startFocus)}>{minutes} минут төвлөрөх</MenuItem>
       </Menu>
     </>
   )
@@ -89,7 +89,7 @@ function ThemeButton() {
 }
 
 const NOTE_ICON: Record<NoteKind, typeof Bell> = {
-  mention: AtSign, review: ListChecks, approval: BadgeCheck, moved: CalendarClock, done: CircleCheck, invite: UserPlus,
+  mention: AtSign, review: Eye, approval: BadgeCheck, moved: CalendarClock, done: CircleCheck, invite: UserPlus,
 }
 
 function Notifications() {

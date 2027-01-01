@@ -621,13 +621,13 @@ export const actions = {
     set(s => ({ ...s, chats: [...s.chats, chat] }))
     return chat
   },
-  addGroup(g: Pick<Chat, 'name' | 'hue' | 'members'>) {
+  addGroup(g: Pick<Chat, 'name' | 'hue' | 'icon' | 'members'>) {
     const at = new Date().toISOString()
     const chat: Chat = { ...g, id: uid('ch'), kind: 'group', by: state.me, created: at, read: { [state.me]: at } }
     set(s => ({ ...s, chats: [...s.chats, chat] }))
     return chat
   },
-  updateChat: (id: Id, patch: Pick<Chat, 'name' | 'members'>) => set(s => ({ ...s, chats: s.chats.map(c => (c.id === id ? { ...c, ...patch } : c)) })),
+  updateChat: (id: Id, patch: Pick<Chat, 'name' | 'icon' | 'members'>) => set(s => ({ ...s, chats: s.chats.map(c => (c.id === id ? { ...c, ...patch } : c)) })),
   /** Sending also marks the chat read up to now. With the example data only, the people who are on (Идэвхтэй) read it 3 seconds later. */
   sendMessage(chat: Id, m: Pick<Message, 'text' | 'refs' | 'files'>) {
     const at = new Date().toISOString()

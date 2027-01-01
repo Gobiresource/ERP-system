@@ -28,7 +28,10 @@ mark { background: var(--accent-soft); color: inherit; border-radius: 4px; paddi
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .tnum { font-variant-numeric: tabular-nums; }
 .muted { color: var(--text-2); }
-.ico { width: 20px; height: 20px; flex: none; stroke-width: 1.8; }
+/* Icons come in four sizes (erp-ui-guidelines, «Icon»): 16 beside text of 14 px or less, 20 for the rest, 24 alone in a
+   button or the menu, 32 alone in a big place. A rule sets only --ico; the line follows it, 2.1 at 16 and 1.8 from 20 up,
+   so that all look equally heavy. */
+.ico { --ico: 20px; width: var(--ico); height: var(--ico); flex: none; stroke-width: max(1.8px, 6.9px - .3 * var(--ico)); }
 .skip {
   position: fixed; left: 16px; top: -60px; z-index: 200;
   padding: 10px 16px; border-radius: 12px; background: var(--accent); color: #fff; font-weight: 600;
@@ -82,12 +85,11 @@ mark { background: var(--accent-soft); color: inherit; border-radius: 4px; paddi
 
 /* Buttons */
 .btn {
-  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
   height: 42px; padding: 0 18px; border-radius: 999px;
   font-size: 15px; font-weight: 600; white-space: nowrap;
   transition: background .2s, color .2s, box-shadow .2s, filter .2s;
 }
-.btn .ico { width: 18px; height: 18px; stroke-width: 2.1; }
 .btn--accent {
   position: relative; color: #fff; text-shadow: 0 1px 1px rgb(0 0 0 / .18);
   /* The sheen stays above the text so white text keeps 4.5:1 on every accent */
@@ -113,6 +115,7 @@ mark { background: var(--accent-soft); color: inherit; border-radius: 4px; paddi
 .btn--plain:hover { background: var(--fill-2); }
 .btn--danger { background: #d92d3a; color: #fff; } /* light --danger in both modes: on dark's brighter red white text is 3:1 */
 .btn--sm { height: 34px; padding: 0 14px; font-size: 14px; }
+.btn--sm .ico { --ico: 16px; }
 .btn:disabled { opacity: .45; cursor: default; }
 
 .ibtn {
@@ -122,7 +125,7 @@ mark { background: var(--accent-soft); color: inherit; border-radius: 4px; paddi
 }
 .ibtn:hover { background: var(--fill-hover); }
 .ibtn--sm { width: 32px; height: 32px; }
-.ibtn--sm .ico { width: 17px; height: 17px; }
+.ibtn--sm .ico { --ico: 16px; }
 
 /* Segmented control. The moving pill is drawn by src/ui/Seg.tsx. */
 .seg { position: relative; display: inline-flex; flex: none; padding: 3px; border-radius: 999px; background: var(--fill); }
@@ -135,7 +138,7 @@ mark { background: var(--accent-soft); color: inherit; border-radius: 4px; paddi
   transition: color .2s;
 }
 .seg__btn[aria-pressed="true"], .seg__btn[aria-checked="true"] { color: var(--text); }
-.seg__btn .ico { width: 17px; height: 17px; }
+.seg__btn .ico { --ico: 16px; }
 .seg--sm .seg__btn { height: 28px; padding: 0 11px; font-size: 13px; }
 /* Tabs between the pages of one section (src/ui/SubNav.tsx) */
 .subnav { display: flex; margin-bottom: 18px; }
@@ -204,12 +207,11 @@ mark { background: var(--accent-soft); color: inherit; border-radius: 4px; paddi
   background: linear-gradient(150deg, color-mix(in srgb, var(--hue) 62%, #fff), var(--hue) 70%);
   box-shadow: inset 0 1px 0 rgb(255 255 255 / .4), 0 6px 14px -8px var(--hue);
 }
-.picon .ico { stroke-width: 2; }
 .picon--sm { width: 28px; height: 28px; }
-.picon--sm .ico { width: 16px; height: 16px; }
+.picon--sm .ico { --ico: 16px; }
 .picon--md { width: 38px; height: 38px; }
 .picon--lg { width: 56px; height: 56px; border-radius: 18px; }
-.picon--lg .ico { width: 28px; height: 28px; }
+.picon--lg .ico { --ico: 32px; }
 .hue--yellow.picon { color: #3a2800; }
 
 .prio {
@@ -217,7 +219,7 @@ mark { background: var(--accent-soft); color: inherit; border-radius: 4px; paddi
   height: 22px; padding: 0 8px; border-radius: 7px;
   font: 650 12px/1 var(--font); white-space: nowrap;
 }
-.prio .ico { width: 13px; height: 13px; stroke-width: 2.2; }
+.prio .ico { --ico: 16px; }
 .prio--urgent { color: var(--prio-urgent); background: rgb(217 45 58 / .14); }
 .prio--high { color: var(--prio-high); background: rgb(242 113 28 / .16); }
 .prio--medium { color: var(--prio-medium); background: rgb(47 124 246 / .14); }
@@ -341,7 +343,7 @@ mark { background: var(--accent-soft); color: inherit; border-radius: 4px; paddi
 .meta dd { display: flex; align-items: center; gap: 8px; min-width: 0; font-weight: 560; }
 .meta dd:has(> .pstatus) { flex-wrap: wrap; }
 .meta dd span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.meta dd .ico { width: 18px; height: 18px; color: var(--text-2); }
+.meta dd .ico { color: var(--text-2); }
 .block > header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
 .block h3 { font: 650 15px/1.2 var(--font); }
 @media (width <= 420px) { .meta { grid-template-columns: 1fr; } }
@@ -354,7 +356,7 @@ mark { background: var(--accent-soft); color: inherit; border-radius: 4px; paddi
 
 /* Empty state */
 .empty { display: grid; justify-items: center; gap: 6px; padding: 28px 16px; text-align: center; color: var(--text-2); }
-.empty .ico { width: 30px; height: 30px; margin-bottom: 4px; color: var(--text-3); }
+.empty > .ico { --ico: 32px; margin-bottom: 4px; color: var(--text-3); }
 .empty__title { font-weight: 650; color: var(--text); }
 .empty__text { font-size: 14px; text-wrap: pretty; }
 
@@ -390,7 +392,7 @@ mark { background: var(--accent-soft); color: inherit; border-radius: 4px; paddi
 
 /* Whether an outside service is connected (AI for scans, Timely for attendance), above the page's content */
 .sbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 14px; padding: 10px 14px; border-radius: 14px; background: var(--fill); font-size: 13.5px; line-height: 1.45; }
-.sbar > .ico { flex: none; width: 18px; height: 18px; color: var(--text-2); }
+.sbar > .ico { color: var(--text-2); }
 .sbar > span { flex: 1 1 280px; min-width: 0; }
 .sbar.is-on { background: var(--accent-soft); }
 .sbar.is-on > .ico { color: var(--accent-ink); }
