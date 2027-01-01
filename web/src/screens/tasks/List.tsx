@@ -10,7 +10,7 @@ import { Seg } from '../../ui/Seg'
 import { CompanyTag } from '../../ui/Company'
 import { DueTag, mayChange, moveTask } from './TaskCard'
 
-const RANK: Record<Priority, number> = { urgent: 0, high: 1, medium: 2, low: 3 }
+export const RANK: Record<Priority, number> = { urgent: 0, high: 1, medium: 2, low: 3 }
 
 export function List({ tasks, total }: { tasks: Task[]; total: number }) {
   const s = useApp()

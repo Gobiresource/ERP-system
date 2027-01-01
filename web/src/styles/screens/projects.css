@@ -93,24 +93,71 @@
 .ms__item.is-done .ms__body b { color: var(--text-2); }
 .ms__tag { display: inline-flex; align-items: center; height: 22px; margin-top: 5px; padding: 0 9px; border-radius: 999px; background: color-mix(in srgb, var(--hue) 18%, transparent); font: 650 12px/1 var(--font); }
 
-.ptasks { display: grid; gap: 16px; }
-.pgroup__head { display: flex; align-items: center; gap: 8px; min-height: 34px; padding: 0 6px 6px; }
-.pgroup__head h3 { font: 650 14.5px/1.2 var(--font); }
-.pgroup__more { margin-left: auto; }
-.sdot { flex: none; width: 9px; height: 9px; border-radius: 50%; }
-.sdot--todo { background: var(--text-3); }
-.sdot--doing { background: var(--blue); }
-.sdot--review { background: var(--purple); }
-.sdot--done { background: var(--green); }
-.pgroup__list { display: grid; padding: 4px; border-radius: 18px; background: var(--fill); }
-.pgroup__list li + li .prow { box-shadow: 0 -1px 0 var(--sep); }
-.pgroup__none { padding: 2px 6px; font-size: 13.5px; color: var(--text-2); }
-.prow { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; align-items: center; gap: 10px; width: 100%; min-height: 42px; padding: 8px 10px; border-radius: 14px; text-align: left; }
-.prow:hover { background: var(--fill-hover); }
-.prow__title { overflow: hidden; font-size: 14.5px; font-weight: 550; text-overflow: ellipsis; white-space: nowrap; }
-.prow.is-done .prow__title { color: var(--text-2); text-decoration: line-through; text-decoration-thickness: 1.5px; }
-.prow__due { font-size: 13px; white-space: nowrap; color: var(--text-2); }
-.prow__due.is-late { font-weight: 600; color: var(--bad-ink); }
+/* Tasks: the four states with their counts, in the colours of a task's tile (.ctask, chat.css), then a row for each task */
+.pd-tasks { container-type: inline-size; }
+.pd-tasks .card__head { align-items: center; }
+.pstates { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-bottom: 8px; }
+.pstate {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 8px; min-height: 44px; padding: 6px 12px 6px 8px;
+  border-radius: 14px; background: var(--fill); font-size: 13.5px; font-weight: 600; text-align: left; transition: background .2s, box-shadow .2s;
+}
+.pstate[aria-pressed="true"] { background: color-mix(in srgb, var(--hue) 16%, transparent); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--hue) 60%, transparent); }
+@media (hover: hover) { .pstate:not([aria-pressed="true"]):hover { background: var(--fill-2); } }
+.pstate__ico { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 8px; }
+.pstate__name { line-height: 1.2; }
+.pstate b { font-size: 15px; font-weight: 700; }
+.pstate.is-none { color: var(--text-2); }
+.pstates + .tp-none { margin-top: 14px; }
+.pstates__all { display: flex; width: fit-content; margin: 10px auto 0; }
+
+/* The rows reach a little past the card's text, so that the shade under the pointer has room around it */
+.prows { display: grid; margin: 0 -10px -8px; }
+.prow { position: relative; display: grid; grid-template-columns: 40px auto minmax(0, 1fr); align-items: center; gap: 2px 12px; padding: 12px 10px; border-radius: 16px; }
+.prow + .prow::before { content: ""; position: absolute; top: 0; right: 10px; left: 62px; height: 1px; background: var(--sep); }
+.prow__tile { display: grid; place-items: center; grid-row: 1 / 3; width: 40px; height: 40px; border-radius: 13px; transition: background .2s, color .2s; }
+.prow__open { grid-column: 2 / -1; text-align: left; font: 600 15px/1.35 var(--font); text-wrap: pretty; }
+.prow__open span { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+/* The whole row opens the task; what changes its state lies above that */
+.prow__open::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
+.prow__open:focus-visible { outline: none; }
+.prow__open:focus-visible::after { outline: 2.5px solid var(--accent-ink); outline-offset: -2px; border-radius: 16px; }
+.prow__tile.is-mine, button.prow__state { position: relative; z-index: 1; cursor: pointer; }
+.prow.is-done .prow__open { color: var(--text-2); text-decoration: line-through; text-decoration-thickness: 1.5px; }
+.prow__meta { display: flex; align-items: center; gap: 4px 14px; min-height: 28px; font: 560 13px/1 var(--font); color: var(--text-2); white-space: nowrap; }
+/* As wide as the longest state, so that the days stand under one another */
+.prow__state { display: inline-flex; flex: none; align-items: center; gap: 2px; min-width: 92px; height: 28px; }
+button.prow__state { font-weight: 650; color: var(--text); }
+.prow__due, .prow__subs { display: inline-flex; flex: none; align-items: center; gap: 5px; }
+.prow__due.is-late { font-weight: 650; color: var(--bad-ink); }
+.prow__due.is-today { color: var(--accent-ink); }
+:is(.pstate__ico, .prow__meta) .ico { width: 16px; height: 16px; stroke-width: 2.1; }
+.prow__who { display: flex; align-items: center; justify-self: end; gap: 8px; max-width: 100%; }
+.prow__names { overflow: hidden; font: 560 13px/1.4 var(--font); color: var(--text-2); text-overflow: ellipsis; white-space: nowrap; }
+@media (hover: hover) {
+  .prow:hover { background: var(--fill-hover); }
+  .prow:hover::before, .prow:hover + .prow::before { opacity: 0; }
+  .prow__tile.is-mine:hover { background: color-mix(in srgb, var(--hue) 32%, transparent); }
+  button.prow__state:hover { color: var(--accent-ink); }
+}
+/* No room for a state in one line: its name goes under. On a phone they stand two by two, and the people beside the title */
+@container (width < 560px) {
+  .pstate { grid-template-columns: auto 1fr; gap: 6px 8px; padding: 8px 10px 9px 8px; }
+  .pstate__name { grid-row: 2; grid-column: 1 / -1; padding-left: 2px; }
+  .pstate b { justify-self: end; }
+  .prow { grid-template-columns: 40px minmax(0, 1fr) auto; }
+  .prow__meta { flex-wrap: wrap; }
+  .prow__names { display: none; }
+}
+@container (width < 400px) {
+  .pstates { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+  .pstate { grid-template-columns: auto minmax(0, 1fr) auto; gap: 6px; padding: 6px 10px 6px 6px; }
+  .pstate__name { grid-row: auto; grid-column: auto; padding: 0; }
+  .prow__open { grid-column: 2; }
+  .prow__meta { grid-column: 2 / -1; gap: 4px 8px; }
+  .prow__state { min-width: 0; }
+  .prow__who { grid-row: 1; grid-column: 3; align-self: start; }
+  .prow__who .av { width: 24px; height: 24px; }
+}
 .burn__legend { display: flex; gap: 16px; margin: -4px 0 8px; font-size: 13px; font-weight: 600; color: var(--text-2); }
 .burn__legend span { display: inline-flex; align-items: center; gap: 7px; }
 .burn__legend i { width: 14px; height: 0; border-top: 3px solid var(--accent-ink); border-radius: 2px; }
@@ -135,10 +182,6 @@
   .head__actions .pfilter .seg__btn { flex: 1; padding: 0 8px; }
   .pd-head .head__lead { flex-direction: column; align-items: flex-start; gap: 10px; }
   .pd-head .head__icon { display: none; }
-}
-@media (width <= 520px) {
-  .prow { grid-template-columns: minmax(0, 1fr) auto auto; }
-  .prow .prio { display: none; }
 }
 @media (pointer: coarse) {
   .pcard .pstar, .ms__check { width: 44px; height: 44px; }

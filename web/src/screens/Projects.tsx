@@ -1,7 +1,7 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Calendar, CalendarPlus, Check, ChevronLeft, FolderSearch, Plus, Star, UserPlus } from 'lucide-react'
+import { Calendar, CalendarPlus, Check, ChevronDown, ChevronLeft, FolderSearch, ListChecks, Plus, Star, UserPlus } from 'lucide-react'
 import '../styles/screens/projects.css'
-import type { Project, ProjectStatus } from '../lib/types'
+import type { Project, ProjectStatus, Task, TaskStatus } from '../lib/types'
 import { actions, scoped, useApp, type Scoped } from '../lib/store'
 import { coName, within } from '../lib/company'
 import { open } from '../lib/ui'
@@ -11,7 +11,10 @@ import { burnSeries, nextMilestone, projectProgress, timeElapsed } from '../lib/
 import { dateDots, daysFromToday, dueLabel, hm, monthDayDots, parse, short, weekdayShort } from '../lib/format'
 import { PageHead } from '../ui/PageHead'
 import { Seg } from '../ui/Seg'
-import { Avatar, AvatarStack, Empty, KIND_HUE, PRESENCE, PSTATUS, Prio, ProjectGlyph, STATUS, STATUSES } from '../ui/bits'
+import { Avatar, AvatarStack, Empty, KIND_HUE, PRESENCE, PSTATUS, Prio, ProjectGlyph, STATUS, STATUSES, STATUS_ICON } from '../ui/bits'
+import { Menu, MenuItem, usePopover } from '../ui/Popover'
+import { DueTag, mayChange, moveTask } from './tasks/TaskCard'
+import { RANK } from './tasks/List'
 import { LineChart, Ring } from '../ui/charts'
 import { CompanyPick, CompanyTag } from '../ui/Company'
 
@@ -199,9 +202,7 @@ function Detail({ p, sc }: { p: Project; sc: Scoped }) {
   const burn = useMemo(() => burnSeries(p, sc.tasks), [p, sc.tasks])
   const ms = [...p.milestones].sort((a, b) => a.date.localeCompare(b.date))
   const next = nextMilestone(p)
-  const tasks = sc.tasks.filter(t => t.project === p.id)
   const events = sc.events.filter(e => e.project === p.id && daysFromToday(e.start) >= 0).slice(0, 4)
-  const [showDone, setShowDone] = useState(false)
   const company = coName(useApp(), p.company)
 
   return (
@@ -336,54 +337,7 @@ function Detail({ p, sc }: { p: Project; sc: Scoped }) {
             )}
           </section>
 
-          <section className="card glass pd-tasks" aria-labelledby="pt-t" data-enter>
-            <div className="card__head">
-              <div>
-                <h2 className="card__title" id="pt-t">Ажил</h2>
-                <p className="card__sub">{prog.open} дуусаагүй, {prog.done} дууссан</p>
-              </div>
-              <button type="button" className="btn btn--accent btn--sm" onClick={() => open({ kind: 'newTask', defaults: { project: p.id } })}>
-                <Plus className="ico" />
-                Ажил нэмэх
-              </button>
-            </div>
-            <div className="ptasks">
-              {STATUSES.map(st => {
-                const list = tasks.filter(t => t.status === st)
-                const collapsed = st === 'done' && !showDone
-                return (
-                  <div key={st}>
-                    <div className="pgroup__head">
-                      <span className={`sdot sdot--${st}`} aria-hidden="true" />
-                      <h3>{STATUS[st]}</h3>
-                      <span className="badge tnum">{list.length}</span>
-                      {st === 'done' && list.length > 0 && (
-                        <button type="button" className="btn btn--ghost btn--sm pgroup__more" aria-expanded={showDone} onClick={() => setShowDone(!showDone)}>{showDone ? 'Хураах' : 'Дэлгэх'}</button>
-                      )}
-                    </div>
-                    {list.length === 0 ? <p className="pgroup__none">Ажил алга.</p> : !collapsed && (
-                      <ul className="pgroup__list">
-                        {list.map(t => {
-                          const who = t.assignees.map(x => sc.person(x)).filter(x => x !== undefined)
-                          const late = t.status !== 'done' && daysFromToday(t.due) < 0
-                          return (
-                            <li key={t.id}>
-                              <button type="button" className={`prow${t.status === 'done' ? ' is-done' : ''}`} onClick={() => open({ kind: 'task', id: t.id })}>
-                                <span className="prow__title">{t.title}</span>
-                                <Prio prio={t.prio} />
-                                <span className={`prow__due${late ? ' is-late' : ''}`}>{late && <span className="sr-only">Хоцорсон: </span>}{dueLabel(t.due)}</span>
-                                {who.length ? <AvatarStack people={who} max={3} size="xs" /> : <span />}
-                              </button>
-                            </li>
-                          )
-                        })}
-                      </ul>
-                    )}
-                  </div>
-                )
-              })}
-            </div>
-          </section>
+          <ProjectTasks p={p} sc={sc} />
 
           <section className="card glass pd-up" aria-labelledby="up-t" data-enter>
             <div className="card__head"><h2 className="card__title" id="up-t">Ойрын тов</h2></div>
@@ -409,5 +363,94 @@ function Detail({ p, sc }: { p: Project; sc: Scoped }) {
         </div>
       </div>
     </div>
+  )
+}
+
+/** The project's tasks: what is not done yet, the nearest day first. The four states on top count every task; pressed, one shows its own. */
+function ProjectTasks({ p, sc }: { p: Project; sc: Scoped }) {
+  const [only, setOnly] = useState<TaskStatus | null>(null)
+  const tasks = sc.tasks.filter(t => t.project === p.id)
+  const soonest = (a: Task, b: Task) => a.due.localeCompare(b.due) || RANK[a.prio] - RANK[b.prio]
+  const latest = (a: Task, b: Task) => (b.doneAt ?? '').localeCompare(a.doneAt ?? '')
+  const list = tasks.filter(t => (only ? t.status === only : t.status !== 'done')).sort(only === 'done' ? latest : soonest)
+  return (
+    <section className="card glass pd-tasks" aria-labelledby="pt-t" data-enter>
+      <div className="card__head">
+        <h2 className="card__title" id="pt-t">Ажил</h2>
+        <button type="button" className="btn btn--accent btn--sm" onClick={() => open({ kind: 'newTask', defaults: { project: p.id } })}>
+          <Plus className="ico" />
+          Ажил нэмэх
+        </button>
+      </div>
+      {tasks.length === 0 ? <p className="tp-none">Ажил нэмээгүй байна. Төслийн ажлуудыг хариуцагч, дуусах өдөртэй нь нэмнэ үү.</p> : (
+        <>
+          <div className="pstates" role="group" aria-label="Төлвөөр шүүх">
+            {STATUSES.map(st => {
+              const Icon = STATUS_ICON[st]
+              const n = tasks.filter(t => t.status === st).length
+              return (
+                <button key={st} type="button" className={`pstate ctask--${st}${n ? '' : ' is-none'}`} aria-pressed={only === st} onClick={() => setOnly(only === st ? null : st)}>
+                  <span className="pstate__ico ctask" aria-hidden="true"><Icon className="ico" /></span>
+                  <span className="pstate__name">{STATUS[st]}</span>
+                  <b className="tnum">{n}</b>
+                </button>
+              )
+            })}
+          </div>
+          {list.length > 0
+            ? <ul className="prows">{list.map(t => <TaskRow key={t.id} t={t} sc={sc} />)}</ul>
+            : <p className="tp-none">{only ? 'Энэ төлөвт ажил алга.' : 'Дуусаагүй ажил алга.'}</p>}
+          {only && <button type="button" className="btn btn--ghost btn--sm pstates__all" onClick={() => setOnly(null)}>Дуусаагүй бүх ажлыг харах</button>}
+        </>
+      )}
+    </section>
+  )
+}
+
+/** One task: its state's tile, its name, its day and its people. Those it is given to change its state here; the rest see it. */
+function TaskRow({ t, sc }: { t: Task; sc: Scoped }) {
+  const pop = usePopover()
+  const can = mayChange(t, sc.me.id)
+  const Tile = STATUS_ICON[t.status]
+  const who = t.assignees.map(x => sc.person(x)).filter(x => x !== undefined)
+  const change = (st: TaskStatus) => {
+    pop.close()
+    if (st === t.status) return
+    moveTask(t, st)
+    // When the row leaves the list, the keyboard goes on from the state it went to
+    requestAnimationFrame(() => { if (!pop.anchor.current) document.querySelector<HTMLElement>(`.pstate.ctask--${st}`)?.focus() })
+  }
+  return (
+    <li className={`prow${t.status === 'done' ? ' is-done' : ''}`}>
+      <span className={`prow__tile ctask ctask--${t.status}${can ? ' is-mine' : ''}`} aria-hidden="true" onClick={can ? pop.toggle : undefined}><Tile className="ico" /></span>
+      <button type="button" className="prow__open" onClick={() => open({ kind: 'task', id: t.id })}><span>{t.title}</span></button>
+      <div className="prow__meta">
+        {can ? (
+          <>
+            <button ref={pop.anchor} type="button" className="prow__state" aria-haspopup="menu" aria-expanded={pop.open} onClick={pop.toggle}>
+              <span className="sr-only">Төлөв: </span>{STATUS[t.status]}<ChevronDown className="ico" />
+            </button>
+            <Menu state={pop} label="Төлөв өөрчлөх" placement="bottom-start">
+              {STATUSES.map(st => {
+                const Icon = STATUS_ICON[st]
+                return <MenuItem key={st} checked={st === t.status} icon={<Icon className="ico" />} onSelect={() => change(st)}>{STATUS[st]}</MenuItem>
+              })}
+            </Menu>
+          </>
+        ) : <span className="prow__state"><span className="sr-only">Төлөв: </span>{STATUS[t.status]}</span>}
+        <DueTag task={t} className="prow__due" />
+        <Prio prio={t.prio} />
+        {t.subtasks.length > 0 && (
+          <span className="prow__subs"><ListChecks className="ico" /><span className="sr-only">Дэд ажил </span><span className="tnum">{t.subtasks.filter(x => x.done).length}/{t.subtasks.length}</span></span>
+        )}
+      </div>
+      {who.length > 0 && (
+        <div className="prow__who">
+          <span className="sr-only">Хариуцагч: </span>
+          <AvatarStack people={who} max={3} />
+          <span className="prow__names" aria-hidden="true">{who.map(short).join(', ')}</span>
+        </div>
+      )}
+    </li>
   )
 }
