@@ -1,6 +1,6 @@
 // Small shared pieces: labels, avatars, chips, priority, project icons, empty state, a page without the right to see it.
 import type { ReactNode } from 'react'
-import { Boxes, Building, ClipboardList, FileText, Flag, GraduationCap, Handshake, Hourglass, Lock, MonitorSmartphone, Moon, PartyPopper, Receipt, Rocket, Sparkles, Truck, Users, Warehouse } from 'lucide-react'
+import { Boxes, Building, Circle, CircleCheck, ClipboardList, Contrast, Eye, FileText, Flag, GraduationCap, Handshake, Hourglass, Lock, MonitorSmartphone, Moon, PartyPopper, Receipt, Rocket, Sparkles, Truck, Users, Warehouse } from 'lucide-react'
 import type { CalEvent, EventKind, Hue, Person, Presence, Priority, Project, ProjectIcon, ProjectStatus, TaskStatus } from '../lib/types'
 import type { Scoped } from '../lib/store'
 import { initials, short } from '../lib/format'
@@ -11,6 +11,8 @@ import { PageHead } from './PageHead'
 export const PRIO: Record<Priority, string> = { low: 'Бага', medium: 'Дунд', high: 'Өндөр', urgent: 'Яаралтай' }
 export const STATUS: Record<TaskStatus, string> = { todo: 'Хийх', doing: 'Хийж буй', review: 'Хянаж буй', done: 'Дууссан' }
 export const STATUSES: TaskStatus[] = ['todo', 'doing', 'review', 'done']
+/** One task's icon says how far it has come: an empty ring, half full, being looked over, ticked */
+export const STATUS_ICON: Record<TaskStatus, typeof Circle> = { todo: Circle, doing: Contrast, review: Eye, done: CircleCheck }
 export const PRESENCE: Record<Presence, string> = { online: 'Идэвхтэй', focus: 'Төвлөрсөн', meeting: 'Уулзалттай', away: 'Түр эзгүй' }
 export const KIND: Record<EventKind, string> = { meeting: 'Уулзалт', focus: 'Төвлөрөх цаг', review: 'Хяналт', deadline: 'Эцсийн хугацаа', social: 'Багийн арга хэмжээ' }
 export const KIND_HUE: Record<EventKind, Hue> = { meeting: 'indigo', focus: 'purple', review: 'purple', deadline: 'pink', social: 'orange' }

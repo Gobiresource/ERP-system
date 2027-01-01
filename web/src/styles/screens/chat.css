@@ -52,13 +52,12 @@
 .cday { align-self: center; margin: 12px 0 4px; font-size: 12.5px; font-weight: 600; color: var(--text-2); }
 .cday span { padding: 3px 10px; border-radius: 999px; background: var(--fill); }
 
-/* A message: mine on the right in the accent's tint, others' on the left with their face. Under it, its reactions and,
-   when open, what can be done with it. */
+/* A message: mine on the right in the accent's tint, others' on the left with their face. Under it, its reactions. */
 .cmsg { display: grid; justify-items: start; gap: 4px; max-width: min(80%, 560px); }
 .cmsg.is-first { margin-top: 8px; }
 .cmsg.is-mine { align-self: flex-end; justify-items: end; }
 .cmsg__line { position: relative; display: flex; align-items: flex-end; gap: 8px; min-width: 0; max-width: 100%; }
-.cmsg:not(.is-mine) > .creacts, .cmsg:not(.is-mine) > .cacts { margin-left: 36px; }
+.cmsg:not(.is-mine) > .creacts, .cacts:not(.is-mine) { margin-left: 36px; }
 /* A message sent or come while the chat is open rises into place */
 .cmsg.is-fresh { animation: cmsg-in .22s var(--ease) both; }
 @keyframes cmsg-in { from { opacity: 0; transform: translateY(8px); } }
@@ -71,6 +70,12 @@
 .cmsg__name { color: var(--accent-ink); font-weight: 600; }
 .cmsg__name:hover { text-decoration: underline; text-underline-offset: 3px; }
 .cmsg__at { justify-self: end; font-size: 12px; color: var(--text-2); }
+/* My message, here and in the list: one tick sent, two read, in colour once everybody has read it */
+.cticks { display: inline-flex; vertical-align: -3px; }
+.cticks .ico { width: 16px; height: 16px; stroke-width: 2.1; }
+.cticks.is-read { color: var(--accent-ink); }
+.cmsg__at .cticks { margin-left: 4px; }
+.citem__main .cticks { margin-right: 4px; }
 /* A few emoji alone: big, no bubble */
 .cmsg__body.is-big { padding: 0 2px; background: none; box-shadow: none; }
 .cmsg.is-mine .cmsg__body.is-big { background: none; }
@@ -90,26 +95,25 @@
 }
 .creact .tnum { font-size: 12px; font-weight: 650; color: var(--text-2); }
 .creact:focus-visible { outline: 2.5px solid var(--accent-ink); outline-offset: 2px; }
+/* What can be done with a message, in one row under it: up to the list's whole width, the emoji closing up on a phone */
 .cacts {
-  display: flex; flex-wrap: wrap; align-items: center; gap: 2px; max-width: 100%; padding: 4px; border-radius: 22px;
+  display: flex; align-items: center; align-self: flex-start; gap: 2px; max-width: 100%; margin-top: 2px; padding: 4px; border-radius: 22px; scroll-margin-bottom: 10px;
   background: var(--glass-solid); box-shadow: 0 0 0 1px var(--sep), 0 14px 32px -14px rgb(10 20 60 / .35);
 }
+.cacts.is-mine { align-self: flex-end; }
 /* An emoji grows a little under the pointer and gives on a press; no ring stays around it (the user's call, 2026-10-29) */
-.cacts__emoji { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 50%; font-size: 21px; line-height: 1; transition: transform .15s var(--ease); }
+.cacts__emoji { display: grid; place-items: center; width: 38px; min-width: 0; height: 38px; border-radius: 50%; font-size: 21px; line-height: 1; transition: transform .15s var(--ease); }
 @media (hover: hover) { .cacts__emoji:hover { transform: scale(1.22); } }
 .cacts__emoji:active { transform: scale(.9); }
 @media (prefers-reduced-motion: reduce) { .cacts__emoji { transition: none; } }
-.cacts__sep { width: 1px; height: 22px; margin: 0 4px; background: var(--sep); }
-.cacts__icon { display: inline-flex; align-items: center; justify-content: center; min-width: 38px; height: 38px; padding: 0 8px; border-radius: 999px; color: var(--text-2); }
+.cacts__sep { flex: none; width: 1px; height: 22px; margin: 0 4px; background: var(--sep); }
+.cacts__icon { display: inline-flex; flex: none; align-items: center; justify-content: center; min-width: 38px; height: 38px; padding: 0 8px; border-radius: 999px; color: var(--text-2); }
 .cacts__icon .ico { width: 18px; height: 18px; }
 .cacts__icon.is-danger { color: var(--bad-ink); }
 @media (hover: hover) { .cacts__icon:hover { background: var(--fill-hover); } }
 .cacts button:focus-visible { outline: 2.5px solid var(--accent-ink); outline-offset: -2px; }
-/* Under my newest message: sent, or read and by whom */
-.cseen { display: inline-flex; align-self: flex-end; align-items: center; gap: 5px; min-height: 24px; margin-top: 2px; padding: 0 4px; border-radius: 8px; color: var(--text-2); font: 600 12px/1 var(--font); }
-.cseen .ico { width: 15px; height: 15px; }
-.cseen .av-stack { margin-left: 2px; }
-button.cseen:hover { color: var(--text); }
+/* Under my newest message in a group: who has read it */
+.cseen { align-self: flex-end; min-height: 24px; margin-top: 2px; padding: 0 4px; border-radius: 999px; }
 .cseen:focus-visible { outline: 2.5px solid var(--accent-ink); outline-offset: 2px; }
 
 /* What a message points to, and its files */
@@ -185,6 +189,13 @@ button.cref:hover { background: var(--fill-2); }
 @media (hover: hover) { .cpick__row:not([aria-selected="true"]):hover { background: var(--fill-hover); } }
 .cpick__ico { display: grid; place-items: center; flex: none; width: 32px; height: 32px; border-radius: 10px; background: var(--accent-soft); color: var(--accent-ink); }
 .cpick__ico .ico { width: 18px; height: 18px; }
+/* A task's tile, here and in a message's card, in the colour of its status on the board */
+.ctask { background: color-mix(in srgb, var(--hue) 16%, transparent); color: color-mix(in srgb, var(--hue) 72%, #000); }
+[data-mode="dark"] .ctask { background: color-mix(in srgb, var(--hue) 24%, transparent); color: color-mix(in srgb, var(--hue) 70%, #fff); }
+.ctask--todo { --hue: #7b7d8c; }
+.ctask--doing { --hue: var(--blue); }
+.ctask--review { --hue: var(--purple); }
+.ctask--done { --hue: var(--green); }
 .cpick__row .dtile { width: 28px; height: 34px; }
 .cpick__main { display: grid; min-width: 0; }
 .cpick__main b, .cpick__main small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -207,6 +218,11 @@ button.cref:hover { background: var(--fill-2); }
   .ct__head { padding: 10px 12px; }
   .cmsgs { padding: 12px; }
   .cmsg { max-width: 88%; }
+  /* The six emoji, the faces and the bin fit one row down to 320 px, each at least 24 px wide */
+  .cacts { gap: 0; }
+  .cacts__emoji { font-size: min(21px, 5.6vw); }
+  .cacts__sep { margin: 0 3px; }
+  .cacts__icon { min-width: 36px; padding: 0 4px; }
   /* 16 px keeps a phone from zooming in on the box */
   .ccompose__box { font-size: 16px; }
   .ccompose { padding: 8px 10px 10px; }
