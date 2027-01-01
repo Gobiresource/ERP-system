@@ -1,5 +1,5 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Calendar, CalendarPlus, Check, ChevronLeft, FolderSearch, Plus, Star, UserPlus } from 'lucide-react'
+import { CalendarPlus, Check, ChevronLeft, Hourglass, Plus, Star, Target, UserPlus } from 'lucide-react'
 import '../styles/screens/projects.css'
 import type { Project, ProjectStatus } from '../lib/types'
 import { actions, scoped, useApp, type Scoped } from '../lib/store'
@@ -122,7 +122,7 @@ function ProjectList() {
         {order.map(p => <ProjectCard key={p.id} p={p} sc={sc} hidden={filter !== 'all' && p.status !== filter} />)}
       </div>
       {order.every(p => filter !== 'all' && p.status !== filter) && (
-        <div className="card glass"><Empty icon={<FolderSearch className="ico" />} title={filter === 'all' ? 'Төсөл алга' : 'Энэ төлөвт төсөл алга'} /></div>
+        <div className="card glass"><Empty icon={<Target className="ico" />} title={filter === 'all' ? 'Төсөл алга' : 'Энэ төлөвт төсөл алга'} /></div>
       )}
     </div>
   )
@@ -165,7 +165,7 @@ function ProjectCard({ p, sc, hidden }: { p: Project; sc: Scoped; hidden: boolea
       <div className="pcard__foot">
         <AvatarStack people={people} max={4} size="sm" />
         <span className="pcard__count tnum">{prog.done}/{prog.total} ажил</span>
-        <span className="pcard__due"><Calendar className="ico" /><span className="sr-only">Дуусах: </span>{monthDayDots(parse(p.due))}</span>
+        <span className="pcard__due"><Hourglass className="ico" /><span className="sr-only">Дуусах: </span>{monthDayDots(parse(p.due))}</span>
       </div>
     </article>
   )
@@ -178,7 +178,7 @@ function Missing() {
     <div ref={ref}>
       <PageHead title="Төсөл олдсонгүй" />
       <div className="card glass" style={{ maxWidth: 560 }}>
-        <Empty icon={<FolderSearch className="ico" />} title="Ийм төсөл алга" text="Төсөл устсан эсвэл танд харах эрх байхгүй байж магадгүй.">
+        <Empty icon={<Target className="ico" />} title="Ийм төсөл алга" text="Төсөл устсан эсвэл танд харах эрх байхгүй байж магадгүй.">
           <button type="button" className="btn btn--glass" onClick={() => go('projects')}>Бүх төсөл</button>
         </Empty>
       </div>

@@ -4,7 +4,7 @@
 // person by Шууд удирдлага: what a branch director sees (lib/access.ts, docs/decisions.md, 2026-10-31). Admins and
 // Хүний нөөц open this page; Хүний нөөц gives no more than its own rights (grants, 2026-12-24).
 import { useRef, useState } from 'react'
-import { ChevronLeft, Ellipsis, EyeOff, KeyRound, Link2, Power, ShieldCheck, Trash2, UsersRound } from 'lucide-react'
+import { ChevronLeft, Ellipsis, EyeOff, KeyRound, Link2, Power, ShieldCheck, Trash2, Users as UsersIcon } from 'lucide-react'
 import '../styles/screens/admin.css'
 import type { Access, Person, Scope, State } from '../lib/types'
 import { actions, scoped, useApp } from '../lib/store'
@@ -193,7 +193,7 @@ function User({ id }: { id: string }) {
     return (
       <div ref={ref}>
         <PageHead title="Хэрэглэгч олдсонгүй" lead={back} />
-        <section className="card glass"><Empty icon={<UsersRound className="ico" />} title="Ийм хэрэглэгч алга" text="Устгагдсан эсвэл тантай нэг компанид ажиллахаа больсон байж магадгүй." /></section>
+        <section className="card glass"><Empty icon={<UsersIcon className="ico" />} title="Ийм хэрэглэгч алга" text="Устгагдсан эсвэл тантай нэг компанид ажиллахаа больсон байж магадгүй." /></section>
       </div>
     )
   }

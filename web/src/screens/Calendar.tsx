@@ -1,5 +1,5 @@
 import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react'
-import { CalendarPlus, ChevronLeft, ChevronRight, Flag, MapPin, Plus, TreePalm } from 'lucide-react'
+import { CalendarPlus, ChevronLeft, ChevronRight, MapPin, Milestone, Plus, TreePalm } from 'lucide-react'
 import '../styles/screens/calendar.css'
 import type { CalEvent, Hue } from '../lib/types'
 import { scoped, useApp, type Scoped } from '../lib/store'
@@ -182,7 +182,7 @@ function MonthGrid({ from, month, sc, selected, onSelect, onPage }: { from: Date
             <span className="cal-day__top">
               <span className="cal-day__n">{d.getDate()}</span>
               {evs.length > 3 && <span className="cal-more">+{evs.length - 3}</span>}
-              {fl.slice(0, 2).map((f, i) => <span key={i} className={`cal-flag hue--${f.hue}`} title={f.name}><Flag className="ico" /></span>)}
+              {fl.slice(0, 2).map((f, i) => <span key={i} className={`cal-flag hue--${f.hue}`} title={f.name}><Milestone className="ico" /></span>)}
               {aw.length > 0 && <span className="cal-flag hue--orange" title={`Амралттай: ${aw.map(id => sc.person(id)).filter(x => x !== undefined).map(short).join(', ')}`}><TreePalm className="ico" /></span>}
             </span>
             <span className="cal-day__evs" aria-hidden="true">
@@ -232,7 +232,7 @@ function Agenda({ day, sc }: { day: string; sc: Scoped }) {
         ))}
         {milestones.map(({ m, p }) => (
           <div key={m.id} className={`cal-ms hue--${p.hue}`}>
-            <Flag className="ico" />
+            <Milestone className="ico" />
             <span><b>{m.name}</b><small>{p.name}, үе шат</small></span>
           </div>
         ))}

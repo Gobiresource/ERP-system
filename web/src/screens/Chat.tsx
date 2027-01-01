@@ -3,7 +3,7 @@
 // (docs/decisions.md, 2026-10-29). On a phone the list and a chat are two views. The demo has no server: other people's messages are made up.
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
-import { AtSign, CalendarDays, Check, CheckCheck, ChevronLeft, Download, FileText, Image as ImageIcon, Maximize2, MessagesSquare, MoreHorizontal, Paperclip, Plus, Search, Send, Settings, Smile, SquareCheck, SquarePen, Trash2, User, X } from 'lucide-react'
+import { AtSign, CalendarDays, Check, CheckCheck, ChevronLeft, Download, File as FileIcon, FileText, Image as ImageIcon, Maximize2, MessagesSquare, MoreHorizontal, Paperclip, Search, Send, Smile, SquareCheck, SquarePen, Trash2, User, Users, X } from 'lucide-react'
 import '../styles/screens/chat.css'
 import type { BoardFile, Chat, ChatRef, Id, Message, State, Task } from '../lib/types'
 import { actions, pickable, scoped, useApp } from '../lib/store'
@@ -14,7 +14,7 @@ import { docView } from '../lib/access'
 import { UNSEEN, collator, dueLabel, hm, parse, short, today, ymd } from '../lib/format'
 import { getFile, putFile, saveBlob, useFileUrl } from '../lib/files'
 import { cid, fileSize } from '../lib/draft'
-import { Avatar, AvatarStack, Empty, KIND, PRESENCE, PresenceLabel, STATUS, STATUS_ICON } from '../ui/bits'
+import { Avatar, AvatarStack, ChatMark, Empty, KIND, PRESENCE, PresenceLabel, STATUS, STATUS_ICON } from '../ui/bits'
 import { PageHead } from '../ui/PageHead'
 import { DocTile } from './Docs'
 import { isPdfName } from '../dialogs/Viewer'
@@ -30,7 +30,7 @@ export default function ChatPage({ id }: { id?: string }) {
   useLayoutEffect(() => { if (!id && document.body.dataset.navigated) document.getElementById('page-title')?.focus({ preventScroll: true }) }, [id])
   return (
     <div className={`chatpage${id ? ' has-chat' : ''}`}>
-      <PageHead title="Зурвас" actions={<button type="button" className="btn btn--accent" onClick={() => open({ kind: 'newChat' })}><SquarePen className="ico" />Шинэ зурвас</button>} />
+      <PageHead title="Зурвас" />
       <div className="chat">
         <ChatList chats={chats} at={chat?.id} />
         {chat ? <Thread key={chat.id} chat={chat} /> : (
@@ -44,37 +44,43 @@ export default function ChatPage({ id }: { id?: string }) {
   )
 }
 
-/** A group's mark: its colour and the first letters of its name */
-export function ChatMark({ chat }: { chat: Chat }) {
-  const letters = (chat.name ?? '').split(/\s+/).slice(0, 2).map(w => w.charAt(0)).join('').toUpperCase()
-  return <span className={`cmark hue--${chat.hue ?? 'blue'}`} aria-hidden="true">{letters}</span>
-}
-
 function ChatList({ chats, at }: { chats: Chat[]; at?: string }) {
   const s = useApp()
   const [q, setQ] = useState('')
   const t = lower(q.trim())
   const shown = chats.filter(c => !t || lower(chatName(c, s.people, s.me)).includes(t))
+  const start = () => open({ kind: 'newChat' })
   return (
     <section className="chat__list" aria-label="Миний зурвас">
-      <label className="tk-find chat__find">
-        <Search className="ico" />
-        <span className="sr-only">Хүн, бүлэг хайх</span>
-        <input type="search" value={q} onChange={e => setQ(e.target.value)} placeholder="Хүн, бүлэг хайх" />
-      </label>
+      <div className="chat__top">
+        <label className="tk-find">
+          <Search className="ico" />
+          <span className="sr-only">Хүн, бүлэг хайх</span>
+          <input type="search" value={q} onChange={e => setQ(e.target.value)} placeholder="Хүн, бүлэг хайх" />
+        </label>
+        <button type="button" className="csend chat__new" aria-label="Шинэ зурвас" title="Шинэ зурвас" onClick={start}><SquarePen className="ico" /></button>
+      </div>
       {shown.length ? (
         <ul className="clist">{shown.map(c => <ChatItem key={c.id} c={c} on={c.id === at} />)}</ul>
-      ) : <p className="clist__none">{t ? 'Илэрц алга' : 'Зурвас алга'}</p>}
+      ) : t ? <p className="clist__none">Илэрц алга</p> : (
+        <Empty title="Зурвас алга"><button type="button" className="btn btn--glass" onClick={start}><SquarePen className="ico" />Шинэ зурвас</button></Empty>
+      )}
     </section>
   )
 }
 
-/** What the list shows of a message: its words, else what it carries */
-function preview(m: Message, me: Id) {
-  if (m.recalled) return m.by === me ? 'Та зурвасаа устгасан' : 'Зурвас устгагдсан'
+/** The icon of what a message points to (not a person): a task's says how far it has come */
+const refIcon = (r: ChatRef, tasks: Task[]) =>
+  r.kind === 'task' ? STATUS_ICON[tasks.find(t => t.id === r.id)?.status ?? 'todo'] : r.kind === 'event' ? CalendarDays : FileText
+
+/** What the list shows of a message: its words, else what it carries, with its icon */
+function preview(m: Message, s: Pick<State, 'me' | 'tasks'>): ReactNode {
+  if (m.recalled) return m.by === s.me ? 'Та зурвасаа устгасан' : 'Зурвас устгагдсан'
   if (m.text) return m.text
-  if (m.files.length) return m.files[0].type.startsWith('image/') ? 'Зураг' : `Файл: ${m.files[0].name}`
-  return m.refs[0]?.label ?? ''
+  const [f] = m.files, [r] = m.refs
+  if (f) return f.type.startsWith('image/') ? <><ImageIcon className="ico" />Зураг</> : <><Paperclip className="ico" /><span className="sr-only">Файл: </span>{f.name}</>
+  const Icon = r && refIcon(r, s.tasks)
+  return r && <><Icon className="ico" />{r.label}</>
 }
 
 function ChatItem({ c, on }: { c: Chat; on: boolean }) {
@@ -92,7 +98,7 @@ function ChatItem({ c, on }: { c: Chat; on: boolean }) {
           <b>{name}{other && <span className="sr-only">, {PRESENCE[other.presence]}</span>}</b>
           <small>
             {last?.by === s.me && !last.recalled && <><Ticks chat={c} m={last} /><span className="sr-only">Та: </span></>}
-            {last ? preview(last, s.me) : 'Зурвас алга'}
+            {last ? preview(last, s) : 'Зурвас алга'}
           </small>
         </span>
         <span className="citem__side">
@@ -161,13 +167,13 @@ function Thread({ chat }: { chat: Chat }) {
           {other ? <p className="ct__sub"><PresenceLabel presence={other.presence} /><span aria-hidden="true">·</span><span>{other.role}</span></p> : <p>{groupLine(chat, s)}</p>}
         </div>
         {chat.kind === 'group' ? (
-          <button type="button" className="ibtn ibtn--glass" aria-label="Бүлэг засах" title="Бүлэг засах" onClick={() => open({ kind: 'chatGroup', id: chat.id })}><Settings className="ico" /></button>
+          <button type="button" className="ibtn ibtn--glass" aria-label="Бүлэг засах" title="Бүлэг засах" onClick={() => open({ kind: 'chatGroup', id: chat.id })}><Users className="ico" /></button>
         ) : other && (
           <button type="button" className="ibtn ibtn--glass" aria-label={`${short(other)}: мэдээлэл харах`} title="Мэдээлэл харах" onClick={() => open({ kind: 'person', id: other.id })}><User className="ico" /></button>
         )}
       </header>
       <div className="cmsgs" ref={log} role="log" aria-label="Зурвас" tabIndex={0}>
-        {msgs.length === 0 && <p className="cmsgs__none">Зурвас алга. + дарж хавсаргана, @ дарж хүн дурдана.</p>}
+        {msgs.length === 0 && <p className="cmsgs__none">Зурвас алга. <Paperclip className="ico" role="img" aria-label="Цаасны хавчаар" /> дарж хавсаргана, @ дарж хүн дурдана.</p>}
         {msgs.map((m, i) => {
           const prev = msgs[i - 1]
           const day = ymd(new Date(m.at))
@@ -382,15 +388,15 @@ function FileView({ f }: { f: BoardFile }) {
   )
 }
 
-/** What the box's panel shows: people for @ (at: where the @ is in the text), what + can attach, one kind to pick from, or emoji */
+/** What the box's panel shows: people for @ (at: where the @ is in the text), what can be attached, one kind to pick from, or emoji */
 type Panel = { kind: 'people'; q: string; at: number } | { kind: 'attach' } | { kind: 'emoji' } | { kind: 'task' | 'event' | 'doc'; q: string }
 interface Row { key: string; icon: ReactNode; label: string; sub: string; ref: ChatRef }
 const TITLE = { task: 'Ажил', event: 'Тов', doc: 'Бичиг баримт' } as const
 const EMOJI = ['😀', '😁', '😂', '🤣', '😊', '🙂', '😉', '😍', '🥰', '😘', '😎', '🤔', '😮', '😢', '😭', '😡', '😴', '🤝', '👍', '👎', '👏', '🙌', '🙏', '💪', '👌', '✌️', '👀', '❤️', '🔥', '🎉', '✅', '❌', '⭐', '💡', '📌', '📎', '📅', '⏰', '☕', '🚀']
 
 /**
- * The box to write in. @ (typed, or the @ button) lists the chat's people to name. + shows what can be attached, each
- * with its own picture: a picture or a file from this device, or a task, a meeting or a document picked from its list.
+ * The box to write in. @ (typed, or the @ button) lists the chat's people to name. The paperclip shows what can be
+ * attached, each with its own picture: a picture or a file from this device, or a task, a meeting or a document picked from its list.
  */
 function Composer({ chat }: { chat: Chat }) {
   const s = useApp()
@@ -587,7 +593,7 @@ function Composer({ chat }: { chat: Chat }) {
           {panel.kind === 'attach' && (
             <div className="ctiles" role="group" aria-label="Хавсаргах">
               <button type="button" className="ctile" onClick={() => files_('image/*')}><span className="ctile__ico hue--blue"><ImageIcon className="ico" /></span>Зураг</button>
-              <button type="button" className="ctile" onClick={() => files_('')}><span className="ctile__ico hue--purple"><Paperclip className="ico" /></span>Файл</button>
+              <button type="button" className="ctile" onClick={() => files_('')}><span className="ctile__ico hue--purple"><FileIcon className="ico" /></span>Файл</button>
               <button type="button" className="ctile" onClick={() => { setPanel({ kind: 'task', q: '' }); setActive(0) }}><span className="ctile__ico hue--green"><SquareCheck className="ico" /></span>Ажил</button>
               <button type="button" className="ctile" onClick={() => { setPanel({ kind: 'event', q: '' }); setActive(0) }}><span className="ctile__ico hue--orange"><CalendarDays className="ico" /></span>Тов</button>
               <button type="button" className="ctile" onClick={() => { setPanel({ kind: 'doc', q: '' }); setActive(0) }}><span className="ctile__ico hue--teal"><FileText className="ico" /></span>Бичиг баримт</button>
@@ -618,7 +624,7 @@ function Composer({ chat }: { chat: Chat }) {
       {(cards.length > 0 || files.length > 0 || busy) && (
         <ul className="cdraft" aria-label="Хавсаргасан">
           {cards.map(r => {
-            const Icon = r.kind === 'task' ? STATUS_ICON[s.tasks.find(t => t.id === r.id)?.status ?? 'todo'] : r.kind === 'event' ? CalendarDays : FileText
+            const Icon = refIcon(r, s.tasks)
             return (
               <li key={`${r.kind}-${r.id}`}>
                 <Icon className="ico" />
@@ -640,7 +646,7 @@ function Composer({ chat }: { chat: Chat }) {
       <div className="ccompose__row">
         <button type="button" className="ibtn ibtn--glass" aria-label="Хавсаргах" title="Хавсаргах" aria-expanded={attaching}
           onClick={e => (attaching ? close() : show({ kind: 'attach' }, e))}>
-          <Plus className="ico" />
+          <Paperclip className="ico" />
         </button>
         <button type="button" className="ibtn ibtn--glass" aria-label="Хүн дурдах" title="Хүн дурдах" aria-expanded={panel?.kind === 'people'} onClick={mention}>
           <AtSign className="ico" />

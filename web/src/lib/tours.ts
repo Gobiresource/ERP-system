@@ -6,8 +6,8 @@
 // whose element may not be there (no such data, no such right, a phone) is `optional` and is passed over.
 // Every part of the ERP has a tour except Тохиргоо (the user's request, docs/decisions.md, 2026-11-14).
 import {
-  CalendarCheck, CalendarDays, ChartColumn, ClipboardCheck, Compass, FilePen, FileText, Files, Folder, GraduationCap, House, IdCard, Inbox,
-  MessagesSquare, Network, NotebookPen, ScanLine, ShieldCheck, SquareCheck, SquareKanban, Users,
+  CalendarCheck, CalendarDays, ChartColumn, ClipboardCheck, Compass, FilePen, FileText, FolderOpen, GraduationCap, House, IdCard, Inbox,
+  MessagesSquare, Network, NotebookPen, ScanLine, ShieldCheck, SquareCheck, SquareKanban, Target, Users,
 } from 'lucide-react'
 import type { State } from './types'
 import { getState, scoped } from './store'
@@ -148,7 +148,7 @@ export const TOURS: Tour[] = [
     id: 'chat', group: DAILY, icon: MessagesSquare, title: 'Зурвас', sub: 'Хамт олонтойгоо бичиж, ажил, файл хавсаргах.',
     steps: [
       { page: 'chat', at: '.chat__list', title: 'Миний зурвас', text: 'Хувийн болон бүлгийн бүх зурвас энд байна. Шинэ зурвастай нь тоотой харагдана.' },
-      { at: '.head__actions .btn--accent', title: 'Шинэ зурвас', text: 'Нэг хүн сонговол хувийн зурвас, хэд хэдэн хүн сонговол бүлэг үүснэ.' },
+      { at: '.chat__new', title: 'Шинэ зурвас', text: 'Нэг хүн сонговол хувийн зурвас, хэд хэдэн хүн сонговол бүлэг үүснэ.' },
       { page: aChat, at: '.chat__thread', optional: true, title: 'Харилцаа', text: 'Зурвасууд цагийн дарааллаар харагдана. Таны зурвас дээрх ✓ нь илгээсэн, ✓✓ нь уншсан гэсэн үг. Зурвас дээр эможигоор хариу үйлдэл үзүүлж болно.' },
       { at: '.ccompose', optional: true, title: 'Зурвас бичих', text: 'Зурвасаа бичээд «Илгээх» дээр дарна. Enter дарсан ч илгээнэ.' },
       { at: '.ccompose [aria-label="Хавсаргах"]', optional: true, title: 'Хавсаргах', text: 'Зурваст ажил, тов, бичиг баримт, файл хавсаргана. Хавсаргасан зүйл дээр дарахад шууд нээгдэнэ.' },
@@ -170,7 +170,7 @@ export const TOURS: Tour[] = [
     ],
   },
   {
-    id: 'projects', group: PLAN, icon: Folder, title: 'Төсөл', sub: 'Төслийн явц, үе шат, оролцогчид.',
+    id: 'projects', group: PLAN, icon: Target, title: 'Төсөл', sub: 'Төслийн явц, үе шат, оролцогчид.',
     steps: [
       { page: 'projects', at: '.head__stats', title: 'Төслийн үзүүлэлт', text: 'Хэрэгжиж буй болон дууссан төслийн тоо, хугацаандаа яваа хувийг харуулна.' },
       { at: '.pfilter', title: 'Төлвөөр шүүх', text: 'Хэрэгжиж буй, төлөвлөж буй, дууссан төслөөр шүүнэ.' },
@@ -223,7 +223,7 @@ export const TOURS: Tour[] = [
     ],
   },
   {
-    id: 'docs', group: OFFICE, icon: Files, title: 'Бичиг баримт', sub: 'Хавтаснаас баримт олох, бичиг хэргээс хүсэх.',
+    id: 'docs', group: OFFICE, icon: FolderOpen, title: 'Бичиг баримт', sub: 'Хавтаснаас баримт олох, бичиг хэргээс хүсэх.',
     steps: [
       { page: 'docs', at: '.folder', title: 'Хавтас', text: 'ХХК бүр өөрийн хавтастай. Хавтас дээр бичиг баримтын тоо харагдана. Дарж нээнэ.' },
       { at: '.dcats', optional: true, title: 'Ангилал', text: 'Бүх хавтасны бичиг баримтыг төрлөөр нь харуулна: гэрээ, тушаал, журам, маягт гэх мэт. Төрөл дээр дарахад баримтууд нь доор гарна.' },

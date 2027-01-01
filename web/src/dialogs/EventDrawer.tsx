@@ -1,5 +1,5 @@
 // Event details: when, where, project, people; «Засах» for its people, delete with Undo.
-import { CalendarClock, Folder, MapPin, Pencil, Trash } from 'lucide-react'
+import { CalendarClock, MapPin, Pencil, Target, Trash2 } from 'lucide-react'
 import '../styles/screens/calendar.css'
 import '../styles/screens/team.css'
 import { actions, scoped, useApp } from '../lib/store'
@@ -64,7 +64,7 @@ function Body({ id }: { id: string }) {
         <div>
           <dt>Төсөл</dt>
           <dd>
-            <Folder className="ico" />
+            <Target className="ico" />
             {p ? <button type="button" className="ov__lead" onClick={() => { close(); go('projects', p.id) }}><span>{p.name}</span></button> : <span>Төсөлгүй</span>}
           </dd>
         </div>
@@ -84,7 +84,7 @@ function Body({ id }: { id: string }) {
       <div className="tp__foot">
         {changesEvent(s.me, e) && <button type="button" className="btn btn--glass" onClick={() => open({ kind: 'editEvent', id: e.id })}><Pencil className="ico" />Засах</button>}
         <button type="button" className="btn btn--ghost tp__del" style={{ color: 'var(--bad-ink)' }} onClick={remove}>
-          <Trash className="ico" />
+          <Trash2 className="ico" />
           Устгах
         </button>
       </div>

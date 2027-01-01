@@ -2,7 +2,7 @@
 // all). "Миний хийх" holds those waiting for the person, in the words of what they have to do; the others are by whether
 // they are still going. Anyone may start one, and whoever does writes it.
 import { useRef, useState } from 'react'
-import { FilePen, FilePlus2, Inbox, Users } from 'lucide-react'
+import { FilePen, FilePlus2, Inbox, UserCog } from 'lucide-react'
 import '../../styles/screens/contracts.css'
 import type { Contract, Id, Scope } from '../../lib/types'
 import { useApp } from '../../lib/store'
@@ -78,7 +78,7 @@ export default function Contracts() {
           { value: 'open', label: 'Явагдаж буй' },
           { value: 'closed', label: 'Дууссан' },
         ]} />
-        {admin.length > 0 && <button type="button" className="btn btn--glass btn--sm" onClick={() => open({ kind: 'processRoles', company: admin[0] })}><Users className="ico" />Үүрэг тохируулах</button>}
+        {admin.length > 0 && <button type="button" className="btn btn--glass btn--sm" onClick={() => open({ kind: 'processRoles', company: admin[0] })}><UserCog className="ico" />Үүрэг тохируулах</button>}
       </div>
       <section className="card glass ctlist" aria-label={tab === 'todo' ? 'Миний хийх' : tab === 'open' ? 'Явагдаж буй' : 'Дууссан'} data-enter>
         {list.length ? (

@@ -7,8 +7,8 @@
 @media (width <= 1280px) { .adm-table th { white-space: normal; } }
 /* The row's menu; on a phone the user's own page holds the same (Нэвтрэх), a tap away */
 .adm-table .adm-act { width: 40px; padding-block: 0; text-align: right; }
-.adm-pill { display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px; border-radius: 999px; background: var(--fill); font: 620 12.5px/1.5 var(--font); color: var(--text); white-space: nowrap; }
-.adm-pill .ico { width: 13px; height: 13px; }
+.adm-pill { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; background: var(--fill); font: 620 12.5px/1.5 var(--font); color: var(--text); white-space: nowrap; }
+.adm-pill .ico { --ico: 16px; }
 .adm-pill.is-admin { background: var(--accent-soft); color: var(--accent-ink); }
 .adm-pill.is-off { background: color-mix(in srgb, var(--danger) 12%, var(--glass-solid)); color: var(--bad-ink); }
 /* Someone's rights where they differ between the ХХК, each with where */
@@ -25,7 +25,7 @@
 .adm-cos .btn { flex: none; margin-left: auto; }
 /* The system admin's row, which nobody else is sent (server/rules.ts) */
 .adm-hidden { display: flex; align-items: center; gap: 4px; margin-top: 4px; font-size: 12px; font-weight: 500; color: var(--text-2); white-space: nowrap; }
-.adm-hidden .ico { width: 13px; height: 13px; }
+.adm-hidden .ico { --ico: 16px; }
 
 .adm-grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: var(--gap); }
 .adm-rights { grid-column: span 7; }
@@ -98,6 +98,6 @@
 .adm-on ul { display: grid; }
 .adm-on li { display: flex; align-items: center; gap: 10px; min-height: 40px; }
 .adm-on li + li { border-top: 1px solid var(--sep); }
-.adm-on li .ico { flex: none; width: 16px; height: 16px; color: var(--text-2); }
+.adm-on li .ico { flex: none; color: var(--text-2); }
 .adm-on li span { flex: 1; min-width: 0; font-size: 14.5px; }
 .adm-on li b { font-weight: 620; }

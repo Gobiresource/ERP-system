@@ -1,9 +1,9 @@
 // HR overview: headcount, alerts, recent movement and who works here
 import { useLayoutEffect, useRef, useState } from 'react'
-import { ArrowRight, Cake, CircleCheck, FileClock, FileWarning, Hourglass, KeyRound, Network, UsersRound } from 'lucide-react'
+import { ArrowRight, Award, Cake, Car, CircleCheck, FilePen, FileWarning, HeartPulse, Hourglass, IdCard, KeyRound, Network, Users } from 'lucide-react'
 import type { Employee, State } from '../../lib/types'
 import { enter, usePageEnter } from '../../lib/motion'
-import { ALERT_DAYS, EMP_STATUS, MOVE, ageOn, alertsOf, current, dots, fileScore, isLate, persons, readRegNo, whenEnds, type AlertKind } from '../../lib/hr'
+import { ALERT_DAYS, EMP_STATUS, MOVE, ageOn, alertsOf, current, dots, fileScore, isLate, persons, readRegNo, whenEnds, type Alert, type AlertKind } from '../../lib/hr'
 import { accessOf, hrCompanies, hrView } from '../../lib/access'
 import { coName, companiesOf, within as only } from '../../lib/company'
 import { monthDay, short, ymd } from '../../lib/format'
@@ -13,7 +13,10 @@ import { Ring } from '../../ui/charts'
 import { CompanyPick } from '../../ui/Company'
 import { EmpAvatar, HrNav, staffLine, useHr } from '../Hr'
 
-const ALERT_ICON: Record<AlertKind, typeof FileClock> = { contract: FileClock, probation: Hourglass, file: FileWarning, place: Network, access: KeyRound }
+/** What ends or is missing, in a picture. A document is known by its name in the ХХК's list; one not named here gets the general icon. */
+const PAPER_ICON: [name: RegExp, icon: typeof IdCard][] = [[/иргэний/i, IdCard], [/эрүүл мэнд/i, HeartPulse], [/жолоо/i, Car], [/мэргэж/i, Award]]
+const ALERT_ICON: Record<Exclude<AlertKind, 'file'>, typeof IdCard> = { contract: FilePen, probation: Hourglass, place: Network, access: KeyRound }
+const alertIcon = (a: Alert) => (a.kind === 'file' ? PAPER_ICON.find(([name]) => name.test(a.what))?.[1] ?? FileWarning : ALERT_ICON[a.kind])
 
 export default function Overview() {
   const { app, s, hr, co, setCo, among } = useHr()
@@ -75,7 +78,7 @@ function Alerts({ s, alerts, wide }: { s: State; alerts: ReturnType<typeof alert
       ) : (
         <ul className="hr-alerts">
           {shown.map(a => {
-            const Icon = ALERT_ICON[a.kind]
+            const Icon = alertIcon(a)
             return (
               <li key={`${a.kind}-${a.employee.id}-${a.what}`}>
                 <a className={`hr-alert${isLate(a) ? ' is-late' : ''}`} href={`#hr-${a.employee.id}${a.kind === 'place' && accessOf(s, s.me, a.employee.company).hrEdit ? '-edit' : ''}`}>
@@ -166,7 +169,7 @@ function Movement({ s }: { s: State }) {
         </div>
       </div>
       {events.length === 0 ? (
-        <Empty icon={<UsersRound className="ico" />} title="Сүүлийн 12 сард орсон, гарсан хүн алга" />
+        <Empty icon={<Users className="ico" />} title="Сүүлийн 12 сард орсон, гарсан хүн алга" />
       ) : (
         <ul className="hr-people">
           {shown.map(({ e, date, joined, note }) => {

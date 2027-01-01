@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { ArrowUpRight, CalendarClock, Pause, Play, Plus, Square } from 'lucide-react'
+import { ArrowUpRight, CalendarClock, CalendarDays, Pause, Play, Plus, Square } from 'lucide-react'
 import '../styles/screens/home.css'
 import type { Task } from '../lib/types'
 import { scoped, useApp } from '../lib/store'
@@ -66,7 +66,7 @@ export default function Home() {
                 {next.start.startsWith(t) ? `Дараагийн тов: ${hm(parse(next.start))}` : `Дараагийн тов: ${dueLabel(next.start.slice(0, 10))}`}
               </button>
             ) : (
-              <button type="button" className="btn btn--accent" onClick={() => go('calendar')}><CalendarClock className="ico" />Календарь</button>
+              <button type="button" className="btn btn--accent" onClick={() => go('calendar')}><CalendarDays className="ico" />Календарь</button>
             )}
           </>
         }

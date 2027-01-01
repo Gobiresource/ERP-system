@@ -11,11 +11,10 @@
 .login__grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 12px; }
 .login__errors { margin-bottom: 0; }
 .login__icon { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 16px; background: var(--accent-soft); color: var(--accent-ink); }
-.login__icon .ico { width: 24px; height: 24px; }
+.login__icon .ico { --ico: 24px; }
 .login__title { font-size: 28px; font-weight: 650; line-height: 1.2; letter-spacing: -.01em; }
 .login__sub { margin-top: -8px; font-size: 14.5px; line-height: 1.5; color: var(--text-2); }
 .login__error { display: flex; align-items: flex-start; gap: 8px; padding: 10px 12px; border-radius: 12px; background: color-mix(in srgb, var(--danger) 12%, var(--glass-solid)); color: var(--bad-ink); font-size: 14px; font-weight: 560; line-height: 1.45; }
-.login__error .ico, .login__ended .ico { flex: none; width: 18px; height: 18px; margin-top: 1px; }
 /* Why the person is back at the sign-in page (the server ended their sign-in): told plainly, not as an error of theirs */
 .login__ended { display: flex; align-items: flex-start; gap: 8px; padding: 10px 12px; border-radius: 12px; background: var(--accent-soft); color: var(--accent-ink); font-size: 14px; font-weight: 560; line-height: 1.45; }
 .login__pass { position: relative; display: block; }
@@ -35,7 +34,6 @@
 .login__face .av { width: 80px; height: 80px; font-size: 28px; box-shadow: 0 0 0 3px var(--av-ring), var(--shadow-lift); }
 .login__face--big .av { width: 132px; height: 132px; font-size: 46px; }
 .login__cam { position: absolute; right: 0; bottom: 0; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--accent); color: #fff; box-shadow: 0 0 0 3px var(--av-ring); }
-.login__cam .ico { width: 20px; height: 20px; }
 
 /* ui/PinPad.tsx: four dots, and the keys under them */
 .pin { display: grid; justify-items: center; gap: 20px; }
@@ -51,7 +49,7 @@
 .pin__error { font-size: 14px; text-wrap: balance; font-weight: 560; line-height: 1.45; color: var(--bad-ink); }
 .pin__pad { --key: clamp(52px, 8dvh, 72px); display: grid; grid-template-columns: repeat(3, var(--key)); gap: 12px 20px; transition: opacity .2s; }
 .pin__key { display: grid; place-items: center; height: var(--key); border-radius: 50%; background: var(--fill); font-size: 26px; font-weight: 600; font-variant-numeric: tabular-nums; touch-action: manipulation; user-select: none; -webkit-user-select: none; transition: background .2s, transform .15s; }
-.pin__key .ico { width: 24px; height: 24px; }
+.pin__key .ico { --ico: 24px; }
 .pin__key--del { background: none; color: var(--text-2); }
 @media (hover: hover) { .pin__key:hover { background: var(--fill-2); } }
 .pin__key:active { background: var(--accent-soft); transform: scale(.94); }

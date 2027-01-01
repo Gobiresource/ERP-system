@@ -1,13 +1,13 @@
 // A notice on the screen: its icon, what a click on it opens, and whether its subject is in front of the person already.
 // The bell (shell/Toolbar.tsx) and Нүүр's «Үйл ажиллагаа» show the same notices.
-import { AtSign, BadgeCheck, CalendarClock, CircleCheck, CircleX, ListChecks, MessageSquare, SquareCheck, Undo2, UserPlus, type LucideIcon } from 'lucide-react'
+import { AtSign, BadgeCheck, CalendarClock, CircleCheck, CircleX, Eye, MessageSquare, SquareCheck, Undo2, UserPlus, type LucideIcon } from 'lucide-react'
 import type { NoteKind, Notice } from '../lib/types'
 import { actions, getState } from '../lib/store'
 import { open, type Dialog } from '../lib/ui'
 import { go, type Route } from '../lib/router'
 
 export const NOTE_ICON: Record<NoteKind, LucideIcon> = {
-  mention: AtSign, review: ListChecks, approval: BadgeCheck, moved: CalendarClock, done: CircleCheck, invite: UserPlus,
+  mention: AtSign, review: Eye, approval: BadgeCheck, moved: CalendarClock, done: CircleCheck, invite: UserPlus,
   task: SquareCheck, comment: MessageSquare, returned: Undo2, off: CircleX,
 }
 

@@ -1,6 +1,6 @@
 // Top toolbar: search, create, light/dark, notifications (and the company + personal menu on small screens).
 import { useEffect, useLayoutEffect, useRef } from 'react'
-import { Bell, CalendarPlus, FolderPlus, MessageSquarePlus, Moon, Plus, Search, SquareCheck, Sun } from 'lucide-react'
+import { Bell, CalendarPlus, Moon, Plus, Search, SquareCheck, SquarePen, Sun, Target, Timer } from 'lucide-react'
 import { actions, scoped, useApp } from '../lib/store'
 import { focus, getUi, open, setFinder, setIslandOpen, useUi } from '../lib/ui'
 import { useRoute } from '../lib/router'
@@ -69,10 +69,10 @@ function CreateMenu() {
       <Menu state={pop} label="Үүсгэх">
         <MenuItem icon={<SquareCheck className="ico" />} onSelect={pick(() => open({ kind: 'newTask' }))}>Шинэ ажил</MenuItem>
         <MenuItem icon={<CalendarPlus className="ico" />} onSelect={pick(() => open({ kind: 'newEvent' }))}>Шинэ тов</MenuItem>
-        <MenuItem icon={<FolderPlus className="ico" />} onSelect={pick(() => open({ kind: 'newProject' }))}>Шинэ төсөл</MenuItem>
-        <MenuItem icon={<MessageSquarePlus className="ico" />} onSelect={pick(() => open({ kind: 'newChat' }))}>Шинэ зурвас</MenuItem>
+        <MenuItem icon={<Target className="ico" />} onSelect={pick(() => open({ kind: 'newProject' }))}>Шинэ төсөл</MenuItem>
+        <MenuItem icon={<SquarePen className="ico" />} onSelect={pick(() => open({ kind: 'newChat' }))}>Шинэ зурвас</MenuItem>
         <hr />
-        <MenuItem icon={<Moon className="ico" />} onSelect={pick(startFocus)}>{minutes} минут төвлөрөх</MenuItem>
+        <MenuItem icon={<Timer className="ico" />} onSelect={pick(startFocus)}>{minutes} минут төвлөрөх</MenuItem>
       </Menu>
     </>
   )
