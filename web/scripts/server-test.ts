@@ -1098,6 +1098,127 @@ async function main() {
     ok((await known(phone)) === null && (await enter(phone, '1379')).j.forgotten, 'and one asked for')
   }
 
+  console.log('Who is told, and who takes over from someone who leaves (docs/decisions.md, 2027-01-01)')
+  {
+    // A ХХК of its own: a director, Хүний нөөц, a head with two people under them, and someone who works elsewhere too
+    const at = (id: string, given: string, key: string) => ({ ...person(id, given, 'c7', `at-${id}`, key ? preset(key) : NO_ACCESS) })
+    await admin.pull()
+    r = await admin.push([
+      { c: 'companies', id: 'c7', ops: [[[], { id: 'c7', name: 'Гарах ХХК', hue: 'blue', code: 'ГА' }]], pos: 7 },
+      { c: 'people', id: 'u1', ops: [[['companies'], [...admin.get<Person>('people', 'u1')!.companies, 'c7']]] },
+      { c: 'departments', id: 'd7', ops: [[[], { id: 'd7', company: 'c7', name: 'Санхүү', code: 'САН', head: 'e92' }]], pos: 7 },
+      ...([['e90', 'u90', 'Захирал', { manager: 'none' }], ['e91', 'u91', 'Нөөц', { dept: '' }], ['e92', 'u92', 'Дарга', {}], ['e93', 'u93', 'Ажилтан', {}], ['e94', 'u94', 'Залгамж', {}], ['e95', 'u95', 'Хоёр', { dept: '', manager: 'e92' }]] as const)
+        .map(([id, user, given, more], i) => ({ c: 'employees' as const, id, ops: [[[], employee(id, 'c7', user, given, { dept: 'd7', ...more })]] as Op[], pos: 70 + i })),
+    ])
+    ok(r.j.refused.length === 0, 'a new ХХК and its structure')
+    for (const p of [at('u90', 'Захирал', 'director'), at('u91', 'Нөөц', 'hr'), at('u92', 'Дарга', 'head'), at('u93', 'Ажилтан', ''), at('u94', 'Залгамж', '')]) await invite(admin, p)
+    await invite(admin, { ...at('u95', 'Хоёр', ''), companies: ['c1', 'c7'], account: { login: 'at-u95', active: true, access: { c1: NO_ACCESS, c7: NO_ACCESS } } as Person['account'] })
+    const [top, keeper, head, worker, heir, both] = ['u90', 'u91', 'u92', 'u93', 'u94', 'u95'].map(() => new Browser(env))
+    const all = [admin, top, keeper, head, worker, heir, both]
+    for (const [i, b] of all.slice(1).entries()) await b.login(`at-u9${i}`, 'pass1234')
+    await admin.push([{ c: 'roles', id: 'c7', ops: [[[], { finance: 'u92', legal: 'u90', clerk: 'u91', director: 'u90', supply: 'u91' }]] }])
+    const pulls = async () => { for (const b of all) await b.pull() }
+    await pulls()
+    interface Told { to: string; kind: string; text: string; read: boolean; task?: string; about?: { what: string; id?: string } }
+    /** What is new under the person's bell since this was last asked of them */
+    const heard = new Map<Browser, Set<string>>()
+    const news = async (b: Browser) => {
+      await b.pull()
+      const before = heard.get(b) ?? new Set()
+      const now = b.ids('notices')
+      heard.set(b, new Set(now))
+      return now.filter(id => !before.has(id)).map(id => b.get<Told>('notices', id)!)
+    }
+    const texts = async (b: Browser) => (await news(b)).map(n => n.text).sort().join(' | ')
+    for (const b of all) await news(b)
+
+    const job = (id: string, by: string, assignees: string[], more = {}) => ({ id, company: 'c7', title: `Ажил ${id}`, status: 'todo', prio: 'low', assignees, due: '2027-02-01', estimate: 1, subtasks: [], comments: [], createdAt: '2027-01-01T00:00:00Z', by, ...more })
+    await head.put('tasks', job('w1', 'u92', ['u93']))
+    const first = await news(worker)
+    ok(first.length === 1 && first[0].text === 'Т.Дарга танд «Ажил w1» ажлыг оноолоо. Дуусах өдөр: 2027.02.01.' && first[0].kind === 'task' && first[0].task === 'w1' && first[0].to === 'u93' && !first[0].read, 'whoever is given a task is told, by whom and by when')
+    ok(!(await texts(head)) && !(await texts(top)), 'nobody else is, whoever gave it least of all')
+    await worker.edit<{ status: string }>('tasks', 'w1', x => ({ ...x, status: 'review' }))
+    ok((await texts(head)) === 'Т.Ажилтан «Ажил w1» ажлыг танд хянуулахаар илгээлээ.' && !(await texts(worker)), 'sent for review, it is whoever gave it who hears')
+    await head.push([{ c: 'tasks', id: 'w2', ops: [[[], job('w2', 'u92', ['u93'])]], pos: 2 }, { c: 'tasks', id: 'w3', ops: [[[], job('w3', 'u92', ['u93', 'u92'])]], pos: 3 }])
+    ok((await texts(worker)) === 'Т.Дарга танд 2 ажил оноолоо.', 'several at once are told together')
+    await admin.put('tasks', job('w4', 'u1', ['u93']))
+    ok((await texts(worker)) === 'Системийн админ танд «Ажил w4» ажлыг оноолоо. Дуусах өдөр: 2027.02.01.', 'whoever set the system up is not named: nobody else sees them')
+    const w4 = admin.get<Record<string, unknown>>('tasks', 'w4')!
+    await admin.push([{ c: 'tasks', id: 'w4', gone: true }])
+    ok((await texts(worker)) === 'Системийн админ «Ажил w4» ажлыг устгалаа.', 'a task taken away is told too')
+    await admin.put('tasks', w4 as { id: string })
+    await worker.pull()
+    ok(worker.ids('notices').every(id => !worker.get<Told>('notices', id)!.text.includes('устгалаа')), 'and no longer once it is put back')
+    await news(worker)
+    const notice = worker.ids('notices')[0]
+    ok((await head.push([{ c: 'notices', id: notice, ops: [[['read'], true]] }])).j.refused.length === 1 && (await worker.push([{ c: 'notices', id: notice, ops: [[['read'], true]] }])).j.refused.length === 0, 'a notice is read by whom it is for')
+
+    // A leave, as it goes from one to the next
+    const ask = (id: string, by: string, manager: string) => ({ id, company: 'c7', by, kind: 'leave', status: 'open', step: 0, manager, from: '2027-02-01', to: '2027-02-05', days: 5, history: [{ what: 'sent', by, at: '2027-01-01T00:00:00Z' }] })
+    await worker.put('hrRequests', ask('lv1', 'u93', 'u92'))
+    ok((await texts(head)) === 'Т.Ажилтан ээлжийн амралт авах хүсэлт гаргасан. Хянаж батална уу.', 'a leave is told to the manager who decides')
+    interface Ask { status: string; step: number; manager: string; order?: string; history: { what: string; by: string; at: string; step?: string }[] }
+    const pass = (b: Browser, id: string, who: string, step: string, more: Partial<Ask> = {}) => b.edit<Ask>('hrRequests', id, q => ({ ...q, step: q.step + 1, ...more, history: [...q.history, { what: 'approved', by: who, at: '2027-01-01T01:00:00Z', step }] }))
+    r = await pass(head, 'lv1', 'u92', 'manager')
+    ok(r.j.refused.length === 0 && (await texts(top)) === 'Т.Ажилтан ээлжийн амралт авах хүсэлт гаргасан. Тушаалд гарын үсэг зурна уу.' && !(await texts(worker)), 'then to the director')
+    await pass(top, 'lv1', 'u90', 'director', { order: 'dc9' })
+    ok((await texts(worker)) === 'Таны ээлжийн амралт батлагдлаа: 2027.02.01–2027.02.05.' && (await texts(keeper)) === 'Т.Ажилтан ээлжийн амралт авах хүсэлт гаргасан. Timely-д бүртгэнэ үү.', 'signed, whoever asked hears it, and Хүний нөөц what is left to do')
+
+    // What the head leaves behind: two things wait for them, two are theirs to lead, and they work under the director
+    await worker.put('hrRequests', ask('lv2', 'u93', 'u92'))
+    await worker.put('reports', { id: 'mr7', company: 'c7', person: 'u93', month: '2026-12', done: [], issues: '', plan: [], status: 'sent', manager: 'u92', sent: '2026-12-31T00:00:00Z', updated: '' } as never)
+    await head.put('projects', { id: 'pr7', company: 'c7', name: 'Төсөл', goal: '', status: 'active', hue: 'blue', icon: 'rocket', lead: 'u92', members: ['u92', 'u93'], start: '2027-01-01', due: '2027-03-01', milestones: [], pinned: false } as never)
+    await head.put('tasks', job('w5', 'u92', ['u92']))
+    await head.put('contracts', { id: 'ct7', company: 'c7', title: 'Түрээс', party: 'Нөгөө тал', kind: 'work', owner: 'u92', stage: 'draft', agreed: [], asked: [], clauses: [], versions: [], events: [], created: '', updated: '' } as never)
+    await pulls()
+    ok(!heir.get('hrRequests', 'lv2') && !heir.get('reports', 'mr7'), 'what waits for the head is not the others\' to see')
+
+    // Stopped from signing in for a while, nothing waits for them
+    const active = (on: boolean) => admin.edit<Person>('people', 'u92', p => ({ ...p, account: { ...p.account!, active: on } }))
+    await active(false)
+    await pulls()
+    ok(top.get('hrRequests', 'lv2') && top.get('reports', 'mr7'), 'a manager who cannot sign in is passed over: their own manager gets what waits')
+    await active(true)
+    await head.login('at-u92', 'pass1234')
+    await pulls()
+
+    const go = (b: Browser, body: object) => b.call('POST', 'leave', body)
+    ok((await go(worker, { who: 'u92' })).status === 403 && (await go(top, { who: 'u90' })).status === 403 && (await go(keeper, { who: 'u90' })).status === 403 && (await go(top, { who: 'nobody' })).status === 403,
+      'nobody lets go of someone they have no say over, nor of themself')
+    ok((await go(top, {})).status === 400 && (await go(top, { who: 'u92', to: ['u94'] })).status !== 200 && (await go(top, { who: 'u92', to: { c7: 5 } })).status === 400, 'a request that is not one changes nothing')
+    r = await go(keeper, { who: 'u92' })
+    ok(r.status === 200 && JSON.stringify(r.j.on) === JSON.stringify({ c7: { tasks: 3, projects: 1, contracts: 1, departments: 1, staff: 1, roles: ['finance'] } }), 'Хүний нөөц is told how much is on the person, and nothing of what it is: a task kept for themself alone is not counted')
+    ok((await go(keeper, { who: 'u92', to: {} })).j.error === 'Ажлыг нь хүлээж авах хүнийг сонгоно уу.' && (await go(keeper, { who: 'u92', to: { c7: 'u92' } })).status === 403 && (await go(keeper, { who: 'u92', to: { c7: 'u2' } })).status === 403 && (await head.pull()).status === 200,
+      'nobody leaves before someone of the same ХХК takes it over')
+    for (const b of all) await news(b)
+    r = await go(keeper, { who: 'u92', to: { c7: 'u94' } })
+    await pulls()
+    const task = (id: string) => admin.get<{ by: string; assignees: string[] }>('tasks', id)!
+    ok(r.status === 200 && (await head.pull()).status === 401 && (await head.login('at-u92', 'pass1234')).status === 401 && admin.get<Person>('people', 'u92')?.account?.removed, 'gone: signed out at once, and not let in again')
+    ok(task('w1').by === 'u94' && task('w1').assignees.join() === 'u93' && task('w3').assignees.join() === 'u93,u94' && task('w5').by === 'u92' && !heir.get('tasks', 'w5'), 'the tasks they gave and the ones they had are the other\'s; what they kept for themself stays theirs')
+    ok(admin.get<{ lead: string; members: string[] }>('projects', 'pr7')?.lead === 'u94' && admin.get<{ members: string[] }>('projects', 'pr7')?.members.join() === 'u93,u94' && admin.get<{ owner: string }>('contracts', 'ct7')?.owner === 'u94', 'the project and the contract too')
+    ok(admin.get<{ head: string }>('departments', 'd7')?.head === 'e94' && admin.get<Employee>('employees', 'e95')?.manager === 'e94' && !admin.get<Employee>('employees', 'e94')?.manager, 'they head the department and the people under the one who left, and work under the director')
+    ok(admin.get<Record<string, string>>('roles', 'c7')?.finance === 'u90', "who decides in the processes is not Хүний нөөц's to say: that goes to the director")
+    ok(heir.get('hrRequests', 'lv2') && heir.get('reports', 'mr7'), 'the leave and the report that waited now wait for them')
+    const told = await news(heir)
+    ok(told.length === 6 && ['төслийн ахлахаар', 'хэлтсийн даргаар томиллоо: Санхүү', 'ажилтан хариуцууллаа: О.Хоёр', '«Түрээс» гэрээг хариуцууллаа', '«Ажил w3» ажлыг оноолоо', '2 ажлын хяналтыг шилжүүллээ'].every(x => told.some(n => n.text.includes(x))), `they are told of each: ${told.map(n => n.text).join(' | ')}`)
+    ok((await texts(top)) === 'Т.Нөөц танд процессын үүрэг оноолоо: Санхүүгийн захирал.', 'and the director of the role')
+    r = await pass(heir, 'lv2', 'u94', 'manager', { manager: 'u94' })
+    ok(r.j.refused.length === 0 && (await texts(top)).includes('Тушаалд гарын үсэг зурна уу.'), 'they approve the leave, and it goes on')
+    r = await heir.push([{ c: 'reports', id: 'mr7', ops: [[['status'], 'scored'], [['scores'], [{ id: 'k1', name: '', weight: 1, points: 4 }]], [['manager'], 'u94']] }])
+    ok(r.j.refused.length === 0 && (await texts(worker)).includes('Т.Залгамж таны 12-р сарын тайланг үнэллээ.'), 'and score the report')
+
+    // Out of one ХХК, working on in the other
+    ok((await go(keeper, { who: 'u95', company: 'c7' })).status === 403, 'Хүний нөөц of one ХХК does not let go someone who works in another too')
+    r = await go(admin, { who: 'u95', company: 'c7' })
+    ok(r.status === 200 && Object.keys(r.j.on).length === 0, 'nothing is on them')
+    r = await go(admin, { who: 'u95', company: 'c7', to: {} })
+    await admin.pull()
+    const left = admin.get<Person>('people', 'u95')!
+    ok(r.status === 200 && left.companies.join() === 'c1' && Object.keys(left.account!.access).join() === 'c1' && left.account!.active && (await both.pull()).status === 200 && !both.get('companies', 'c7') && !both.ids('people').includes('u93'), 'they leave it and its people, and go on signing in')
+    ok((await go(admin, { who: 'u95', company: 'c7' })).j.error === 'Энэ хэрэглэгч аль хэдийн хасагдсан байна.', 'once only')
+  }
+
   console.log(`\n${passed} passed, ${failed} failed`)
   process.exit(failed ? 1 : 0)
 }
