@@ -13,7 +13,7 @@ import { open } from '../../lib/ui'
 import { go } from '../../lib/router'
 import { usePageEnter } from '../../lib/motion'
 import { downloadCsv } from '../../lib/insights'
-import { STATE_PILL, dueName, findReport, isLate, kpiOf, managerOf, monthKey, monthName, ofMonth, prevMonth, readable, recordOf, reportTodo, seesAll, stateOf, total, writers, type RowState } from '../../lib/reports'
+import { STATE_PILL, dueName, findReport, isLate, kpiOf, managerOf, monthKey, monthName, ofMonth, prevMonth, readable, recordOf, reportTodo, scorerOf, seesAll, stateOf, total, writers, type RowState } from '../../lib/reports'
 import { collator, dateDots, short, today } from '../../lib/format'
 import { accessOf } from '../../lib/access'
 import { PageHead } from '../../ui/PageHead'
@@ -80,7 +80,7 @@ export default function Reports() {
     const head = [...(several ? ['Компани'] : []), 'Код', 'Ажилтан', 'Хэлтэс', 'Албан тушаал', 'Шууд удирдлага', 'Төлөв', 'Илгээсэн огноо', 'Хоцорч илгээсэн', ...crits.map(c => `${c.name} (${c.weight}%)`), 'Оноо', 'Үнэлгээ', 'Урамшуулал, %', 'Санал, зөвлөмж']
     downloadCsv(`sariin-tailan-${month}-${today()}.csv`, [head, ...reps.map(({ company, person, r }) => {
       const e = recordOf(s, company, person)
-      const m = s.people.find(p => p.id === (r?.manager ?? managerOf(s, company, person)))
+      const m = s.people.find(p => p.id === scorerOf(s, company, person, r))
       return [
         ...(several ? [coName(s, company) ?? ''] : []), e?.code ?? '', name(s, person), s.departments.find(d => d.id === e?.dept)?.name ?? '', s.positions.find(x => x.id === e?.position)?.name ?? '', m ? short(m) : '',
         STATE_PILL[stateOf(r, month)], r?.sent ? dateDots(new Date(r.sent)) : '', r && isLate(r) ? 'Тийм' : '',
@@ -196,7 +196,7 @@ function Row({ of, r, byPeople, all }: { of: Of; r?: MonthReport; byPeople: bool
   const { company, person, month } = of
   const p = s.people.find(x => x.id === person)
   const e = recordOf(s, company, person)
-  const m = s.people.find(x => x.id === (r?.manager ?? managerOf(s, company, person)))
+  const m = s.people.find(x => x.id === scorerOf(s, company, person, r))
   const st = stateOf(r, month)
   const sub = [byPeople && s.positions.find(x => x.id === e?.position)?.name, coName(s, company)].filter(Boolean).join(', ')
   return (

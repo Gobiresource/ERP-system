@@ -248,12 +248,11 @@ export async function push(db: Db, me: Id | null, changes: Change[], more: Stmt[
   const refused: Refused[] = []
   const written: Written[] = []
   const org = (ch: Change) => (ORG as readonly string[]).includes(ch.c)
-  for (const part of [changes.filter(org), changes.filter(ch => !org(ch))]) {
+  for (const part of me === null ? [changes] : [changes.filter(org), changes.filter(ch => !org(ch))]) {
     if (!part.length) continue
     const x = me === null ? null : ctxFor(await worldOf(db), me)
     if (me !== null && !x) return changes.map(ch => [ch.c, ch.id, 'Таны бүртгэл идэвхгүй байна.'] as Refused)
     await round(db, x, part, refused, more, me === null, written)
-    if (me === null && refused.length) break
     more = []
   }
   if (by !== null) await tellThem(db, by, written)

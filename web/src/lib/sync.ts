@@ -6,6 +6,7 @@ import { useSyncExternalStore } from 'react'
 import { hashOf, newSalt } from './access'
 import { DEMO } from './demo'
 import type { OwnData } from './hr'
+import type { Load } from './leaving'
 import { Mirror, type Answer, type Change } from './merge'
 import type { Employee, Id, Person, State } from './types'
 
@@ -277,6 +278,18 @@ export async function inviteRemote(person: Person, password?: string, employee?:
 /** What someone fills in about themself (screens/OwnData.tsx): once kept, it is in the data here */
 export async function ownRemote(data: OwnData) {
   const no = await ask('own', { data })
+  if (!no) {
+    dirty = true
+    await sync()
+  }
+  return no
+}
+
+/** What is on someone who leaves, one ХХК of theirs or the system (server/api.ts, leave; lib/leaving.ts) */
+export const loadsRemote = (who: Id, company?: Id) => call<{ on: Record<Id, Load> }>('leave', { who, company })
+/** They go, and it all goes to those named for each ХХК: once done, so it is in the data here */
+export async function leaveRemote(who: Id, company: Id | undefined, to: Record<Id, Id>) {
+  const no = await ask('leave', { who, company, to })
   if (!no) {
     dirty = true
     await sync()

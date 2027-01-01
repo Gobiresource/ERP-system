@@ -6,10 +6,10 @@ import type { ContractKind, EmpStatus, Employee, Id } from '../../lib/types'
 import { actions, pickable, useApp } from '../../lib/store'
 import { go } from '../../lib/router'
 import { within } from '../../lib/company'
-import { toast } from '../../lib/ui'
+import { open, toast } from '../../lib/ui'
 import { usePageEnter } from '../../lib/motion'
 import { CONTRACT, EMP_STATUS, EMP_STATUSES, ageOn, current, dots, nextCode, readRegNo } from '../../lib/hr'
-import { accessOf, hrView, phoneDigits, type HrView } from '../../lib/access'
+import { accessOf, hrView, managesAccount, noLogin, phoneDigits, type HrView } from '../../lib/access'
 import { bossOf, empOf } from '../../lib/reports'
 import { collator, short, today, ymd } from '../../lib/format'
 import { PageHead } from '../../ui/PageHead'
@@ -151,6 +151,9 @@ export default function EmployeeForm({ id }: { id?: string }) {
   const err = (k: Key) => errors[`ef-${k}`]
   const aria = (k: Key, hint?: boolean) => ({ ...fieldAria(`ef-${k}`, err(k), hint), onBlur: blur(k) })
 
+  /** Whoever signs in with the record, once it says they have left */
+  const gone = editing && f.status === 'left' && editing.status !== 'left' && editing.user !== s.me && !noLogin(s, editing) ? editing.user : undefined
+
   const submit = (ev: FormEvent) => {
     ev.preventDefault()
     const e: Errors = {}
@@ -174,8 +177,10 @@ export default function EmployeeForm({ id }: { id?: string }) {
     }
     if (editing) {
       actions.updateEmployee(editing.id, data)
-      toast('Өөрчлөлт хадгалагдлаа.')
       go('hr', editing.id)
+      // Their sign-in does not end with the record: closed next, and what is on them goes to someone else
+      if (gone && managesAccount(s, s.me, gone)) return open({ kind: 'removeUser', id: gone, company: editing.company })
+      toast(gone ? 'Өөрчлөлт хадгалагдлаа. Нэвтрэх эрхийг нь удирдлагын эрхтэй хүн хаана.' : 'Өөрчлөлт хадгалагдлаа.')
     } else {
       const emp = actions.addEmployee(data, co)
       if (!emp) return toast('Танд ажилтан нэмэх эрх алга.', { kind: 'warn' })
@@ -325,8 +330,8 @@ export default function EmployeeForm({ id }: { id?: string }) {
               <input {...aria('code')} className="eform__w10" value={f.code} onChange={set('code')} spellCheck={false} />
             </Field>
             {editing && (
-              <Field id="ef-status" label="Төлөв">
-                <select {...aria('status')} value={f.status} onChange={set('status')}>
+              <Field id="ef-status" label="Төлөв" hint={gone && 'Хадгалсны дараа нэвтрэх эрхийг нь хааж, ажлыг нь өөр хүнд шилжүүлнэ.'}>
+                <select {...aria('status', !!gone)} value={f.status} onChange={set('status')}>
                   {EMP_STATUSES.map(st => <option key={st} value={st}>{EMP_STATUS[st]}</option>)}
                 </select>
               </Field>

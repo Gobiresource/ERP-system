@@ -62,6 +62,7 @@ export const findReport = (s: Pick<State, 'reports'>, company: Id, person: Id, m
 export const isLate = (r: MonthReport) => !!r.sent && ymd(new Date(r.sent)) > dueOf(r.month)
 
 type Org = Pick<State, 'employees' | 'departments' | 'roles'>
+type Staff = Org & Pick<State, 'people'>
 /** A person's HR record in a ХХК while they work there */
 export const empOf = (s: Pick<State, 'employees'>, company: Id, person: Id) => s.employees.find(e => e.company === company && e.user === person && current(e))
 /** The same, or the record of someone who left: their reports keep the code, department and position */
@@ -77,19 +78,32 @@ export function bossOf(s: Org, e: Employee): Employee | 'none' | undefined {
   return m && m.id !== e.id ? m : undefined
 }
 
-/** Who scores a person's report, their direct manager, as an ERP user (the director when the manager has no account). Undefined at the top. */
-export function managerOf(s: Org, company: Id, person: Id): Id | undefined {
+/** Whether the person may sign in. One not in sight is whoever set the system up (server/rules.ts): they do. */
+export const signsIn = (s: Pick<State, 'people'>, who: Id) => s.people.find(p => p.id === who)?.account?.active ?? true
+
+/**
+ * Who scores a person's report and approves their requests: their direct manager, as an ERP user (the director when the
+ * manager has no account). A manager who can no longer sign in is passed over for their own, so that nothing waits for
+ * someone who will never see it. Undefined at the top.
+ */
+export function managerOf(s: Staff, company: Id, person: Id): Id | undefined {
   const e = empOf(s, company, person)
-  const b = e && bossOf(s, e)
+  let b = e && bossOf(s, e)
   if (!e || b === 'none') return undefined
-  const m = b?.user ?? rolesOf(s, company).director
+  for (const past = [e.id]; b && b !== 'none' && b.user && !signsIn(s, b.user); ) {
+    past.push(b.id)
+    b = bossOf(s, b)
+    // Two who manage each other lead nowhere: the director
+    if (b && b !== 'none' && past.includes(b.id)) b = undefined
+  }
+  const m = (b && b !== 'none' ? b.user : undefined) ?? rolesOf(s, company).director
   return m !== person ? m : undefined
 }
 
 /** The people of a ХХК who write a monthly report: ERP users at work (not on leave) with someone to score it, hired by the month's end */
-export function writers(s: Org, company: Id, month: string): Id[] {
+export function writers(s: Staff, company: Id, month: string): Id[] {
   return s.employees
-    .filter(e => e.company === company && e.user && (e.status === 'active' || e.status === 'probation') && e.hired <= dueOf(month) && managerOf(s, company, e.user))
+    .filter(e => e.company === company && e.user && (e.status === 'active' || e.status === 'probation') && signsIn(s, e.user) && e.hired <= dueOf(month) && managerOf(s, company, e.user))
     .map(e => e.user!)
 }
 
@@ -97,7 +111,7 @@ export function writers(s: Org, company: Id, month: string): Id[] {
  * The director, whoever sets the system up and whoever may see every HR record (Удирдлага) read every report of the ХХК.
  * Having no manager gives no right: HR may leave anyone out of the reports.
  */
-export function seesAll(s: Org & Pick<State, 'people'>, company: Id, who: Id) {
+export function seesAll(s: Staff, company: Id, who: Id) {
   const a = s.people.find(p => p.id === who)?.account
   return who === rolesOf(s, company).director || !!a?.sysadmin || a?.access[company]?.hr === 'all'
 }
@@ -106,14 +120,18 @@ export function seesAll(s: Org & Pick<State, 'people'>, company: Id, who: Id) {
  * Whose reports of a month a person may read: their own, their people's and the ones sent to them, or everyone's. Whoever
  * sent one that month stays, though they may be on leave or gone now.
  */
-export function readable(s: Org & Pick<State, 'people' | 'reports'>, company: Id, who: Id, month: string): Id[] {
+export function readable(s: Staff & Pick<State, 'reports'>, company: Id, who: Id, month: string): Id[] {
   const sent = s.reports.filter(r => r.company === company && r.month === month && r.status !== 'draft')
   const all = [...new Set([...writers(s, company, month), ...sent.map(r => r.person)])]
   return seesAll(s, company, who) ? all : all.filter(p => p === who || managerOf(s, company, p) === who || sent.some(r => r.person === p && r.manager === who))
 }
 
 /** Who scores a report: the manager it was sent to, or while it waits, the person's manager now (HR may have changed it) */
-export const mayScore = (s: Org, r: MonthReport, who: Id) => r.manager === who || (r.status === 'sent' && managerOf(s, r.company, r.person) === who)
+export const mayScore = (s: Staff, r: MonthReport, who: Id) => r.manager === who || (r.status === 'sent' && managerOf(s, r.company, r.person) === who)
+
+/** Who scores the report, or did, to name them: the one it was sent to, or the person's manager now while nobody has it who can sign in */
+export const scorerOf = (s: Staff, company: Id, person: Id, r?: MonthReport) =>
+  (r?.manager && (r.status !== 'sent' || signsIn(s, r.manager)) ? r.manager : managerOf(s, company, person))
 
 /**
  * The lines of a report's plan that are not tasks: not made yet, or not there any more. The server once took none
@@ -133,7 +151,7 @@ export const STATE_PILL: Record<RowState, string> = {
 }
 
 /** What a person has to do with monthly reports in a ХХК now: their own to write or fix, and the ones sent to them to score */
-export function reportTodo(s: Org & Pick<State, 'reports'>, company: Id, who: Id, cur: string) {
+export function reportTodo(s: Staff & Pick<State, 'reports'>, company: Id, who: Id, cur: string) {
   const out: { person: Id; month: string; what: string }[] = []
   for (const m of [prevMonth(cur), cur]) {
     if (!writers(s, company, m).includes(who)) continue

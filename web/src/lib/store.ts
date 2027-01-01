@@ -14,9 +14,10 @@ import { companyMark, today } from './format'
 import { docTypesFor } from './seedHr'
 import { seedLessons, teaches } from './training'
 import { STEPS, firstStep, leaveMove, mayAct, mayCancel, mayReturn, orderLines, ORDER_NAME, seedHrRequests, seedPurchases, stepOf, withMove } from './hrRequests'
-import { attach, changed, found, inviteRemote, link, ownRemote, passwordRemote } from './sync'
+import { attach, changed, found, inviteRemote, leaveRemote, link, loadsRemote, ownRemote, passwordRemote } from './sync'
 import { atHome, here } from './company'
 import { nextCode, ownPatch, ownRecords, ownWrong, type OwnData } from './hr'
+import { loadsOf, passOn } from './leaving'
 import { TOLD, keptSince, noticesOf, type Written } from './notices'
 
 /** The system's own data, and apart from it the example data of checks and demonstrations (lib/demo.ts) */
@@ -460,15 +461,22 @@ export const actions = {
     return null
   },
   /**
-   * Takes the person off the system (Удирдлага → Устгах): out of every list, never signing in again, their number free
-   * for someone new; their record stays for what they did. Never oneself.
+   * Takes the person off the system (Удирдлага → Устгах), or out of one ХХК of theirs while they work in others: out of
+   * every list, never signing in again, their number free for someone new; their record stays for what they did. What is
+   * on them goes to the people of `to`, one for each ХХК (lib/leaving.ts). Never oneself. Null when done, else why not.
    */
-  removeUser(who: Id): string | null {
-    if (!manages(who)) return 'Танд энэ хэрэглэгчийг устгах эрх алга.'
-    if (who === state.me) return 'Өөрийгөө устгах боломжгүй.'
-    editAccount(who, { removed: new Date().toISOString(), active: false, login: '' })
+  async removeUser(who: Id, company?: Id, to: Record<Id, Id> = {}): Promise<string | null> {
+    if (link.on) return (await leaveRemote(who, company, to))?.error ?? null
+    const r = passOn(state, state.me, who, company, to)
+    if ('error' in r) return r.error
+    set(s => r.passed.reduce<State>((out, { c, id, next }) => {
+      const was = out[c] as { id: Id }[] | Record<Id, unknown>
+      return { ...out, [c]: Array.isArray(was) ? was.map(x => (x.id === id ? next : x)) : { ...was, [id]: next } }
+    }, s))
     return null
   },
+  /** What is on the person, in numbers, in each ХХК they would leave so */
+  loads: async (who: Id, company?: Id) => (link.on ? loadsRemote(who, company) : loadsOf(state, state.me, who, company)),
   /** Undoes removeUser: the account as it `was` */
   restoreUser(who: Id, was: Account): string | null {
     if (!manages(who)) return 'Танд энэ хэрэглэгчийг өөрчлөх эрх алга.'
@@ -939,7 +947,7 @@ export const actions = {
     if (decides && (!more.pay || !(Number.isInteger(more.minutes) && more.minutes! > 0))) return false
     const at = new Date().toISOString()
     const last = r.step === STEPS[r.kind].length - 1
-    let next = { ...r, step: last ? r.step : r.step + 1, status: last ? 'done' : 'open', history: [...r.history, { what: 'approved', by: who, at, step, note: more.note || undefined }] } as HrRequest
+    let next = { ...r, manager: step === 'manager' ? who : r.manager, step: last ? r.step : r.step + 1, status: last ? 'done' : 'open', history: [...r.history, { what: 'approved', by: who, at, step, note: more.note || undefined }] } as HrRequest
     if (decides) next = { ...next, pay: more.pay, minutes: more.minutes } as HrRequest
     if (next.kind === 'purchase' && step === 'supply' && more.paid !== undefined && Number.isFinite(more.paid) && more.paid >= 0) next = { ...next, paid: more.paid }
     let doc: Doc | undefined
@@ -963,7 +971,7 @@ export const actions = {
     const r = state.hrRequests.find(x => x.id === id)
     if (!r || !mayReturn(state, r, who) || !reason.trim()) return false
     const at = new Date().toISOString()
-    set(s => ({ ...s, hrRequests: s.hrRequests.map(x => (x.id === id ? { ...x, status: 'returned', history: [...x.history, { what: 'returned', by: who, at, step: stepOf(x), note: reason.trim() }] } : x)) }))
+    set(s => ({ ...s, hrRequests: s.hrRequests.map(x => (x.id === id ? { ...x, manager: stepOf(x) === 'manager' ? who : x.manager, status: 'returned', history: [...x.history, { what: 'returned', by: who, at, step: stepOf(x), note: reason.trim() }] } : x)) }))
     return true
   },
   /** The asker calls it off */

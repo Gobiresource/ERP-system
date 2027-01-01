@@ -603,7 +603,7 @@ interface HrRequestBase {
   status: HrRequestStatus
   /** Index into the kind's steps, of the step it waits at */
   step: number
-  /** The direct manager when it was sent: the manager's step stays theirs if HR changes it meanwhile */
+  /** The direct manager when it was sent, then whoever acted at the manager's step: that may be their manager of today (hrRequests.ts actorsOf) */
   manager?: Id
   history: HrRequestEvent[]
 }

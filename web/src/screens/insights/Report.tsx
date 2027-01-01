@@ -10,7 +10,7 @@ import { here } from '../../lib/company'
 import { open, toast } from '../../lib/ui'
 import { usePageEnter } from '../../lib/motion'
 import { cid } from '../../lib/draft'
-import { POINTS, bandOf, blankReport, dueName, factsOf, findReport, fromSystem, isLate, kpiOf, managerOf, mayScore, nextMonth, ofMonth, prevMonth, recordOf, seesAll, stateOf, total, untasked, writers } from '../../lib/reports'
+import { POINTS, bandOf, blankReport, dueName, factsOf, findReport, fromSystem, isLate, kpiOf, managerOf, mayScore, nextMonth, ofMonth, prevMonth, recordOf, scorerOf, seesAll, stateOf, total, untasked, writers } from '../../lib/reports'
 import { ago, monthTitle, parse, short } from '../../lib/format'
 import { accessOf } from '../../lib/access'
 import { PageHead } from '../../ui/PageHead'
@@ -34,8 +34,7 @@ export default function ReportPage({ id }: { id: string }) {
   const company = given ?? here(s).find(c => findReport(s, c, person, month) || writers(s, c, month).includes(person)) ?? s.company
   const p = here(s).includes(company) ? s.people.find(x => x.id === person) : undefined
   const r = findReport(s, company, person, month)
-  const manager = r?.manager ?? managerOf(s, company, person)
-  const allowed = who === person || who === manager || who === managerOf(s, company, person) || seesAll(s, company, who)
+  const allowed = who === person || who === r?.manager || who === managerOf(s, company, person) || seesAll(s, company, who)
   const admin = accessOf(s, s.me, s.company).admin
   if (!p || !allowed) {
     return (
@@ -235,7 +234,7 @@ function Lines({ name, lines, error, onChange, extra = [] }: { name: string; lin
 function Status({ company, person, month, r, who, writing, send }: { company: Id; person: Id; month: string; r?: MonthReport; who: Id; writing: boolean; send: () => void }) {
   const s = useApp()
   const st = stateOf(r, month)
-  const manager = r?.manager ?? managerOf(s, company, person)
+  const manager = scorerOf(s, company, person, r)
   const steps = [
     { label: 'Бөглөх', sub: `${shortName(s.people, person)}, хугацаа ${dueName(month)}`, past: st === 'sent' || st === 'scored', now: !r || r.status === 'draft' || r.status === 'returned' },
     { label: 'Үнэлэх', sub: `${shortName(s.people, manager)}, шууд удирдлага`, past: st === 'scored', now: st === 'sent' },

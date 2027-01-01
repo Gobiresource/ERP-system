@@ -46,7 +46,8 @@ export type Dialog =
   | { kind: 'scanSplit'; id: Id; ai: boolean }
   | { kind: 'password'; id: Id }
   | { kind: 'signinLink'; id: Id; url: string }
-  | { kind: 'removeUser'; id: Id }
+  /** `company`: they left that ХХК (Хүний нөөц), and perhaps not the others */
+  | { kind: 'removeUser'; id: Id; company?: Id }
   | { kind: 'lessonForm'; id?: Id }
   | { kind: 'welcome' }
   | null
