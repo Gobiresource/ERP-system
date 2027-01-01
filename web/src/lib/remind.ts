@@ -32,6 +32,7 @@ export function remind() {
   if (focus.status === 'running') return
   const due = sc.tasks.filter(t => t.assignees.includes(s.me) && t.status !== 'done' && t.due === day)
   const left = events.filter(e => ahead(e.start) > 0).length
-  if (on.digest && new Date().getHours() >= 9 && fresh('digest') && (due.length || left)) return tell(`Өнөөдөр ${left} тов, дуусгах ${due.length} ажил байна.`, 'digest', 'due')
+  const both = [left && `${left} тов`, due.length && `дуусгах ${due.length} ажил`].filter(Boolean).join(', ')
+  if (on.digest && new Date().getHours() >= 9 && fresh('digest') && both) return tell(`Өнөөдөр ${both} байна.`, 'digest', 'due')
   if (on.due && fresh('due') && due.length) tell(due.length === 1 ? `Өнөөдөр «${due[0].title}» ажил дуусна.` : `Өнөөдөр дуусгах ${due.length} ажил байна.`, 'due')
 }

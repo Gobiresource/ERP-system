@@ -162,7 +162,7 @@ export interface CalEvent {
   project?: Id
   where?: string
   attendees: Id[]
-  /** Who made it; an entry from before version 71 does not say */
+  /** Who made it; an entry from before 2027-01-01 does not say */
   by?: Id
 }
 
