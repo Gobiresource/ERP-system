@@ -3,7 +3,7 @@
 // whose people see every one of the ХХК among those that came. What waits for the person is on top, with a button that says
 // what to do; the rest say in words where they are (2027-01-01). An admin may try each step as someone else, as in Гэрээ.
 import { useRef, useState, type ReactNode } from 'react'
-import { BadgeCheck, CalendarCheck, Check, Clock, Eye, FileText, Inbox, LayoutGrid, PackageCheck, Paperclip, Pencil, Plus, Send, ShoppingCart, Signature, TreePalm, Undo2, User, UserCog, UserPlus, X } from 'lucide-react'
+import { BadgeCheck, CalendarCheck, Check, Clock, Eye, FileText, Inbox, List, PackageCheck, Paperclip, Pencil, Plus, Send, ShoppingCart, Signature, TreePalm, Undo2, User, UserCog, UserPlus, X } from 'lucide-react'
 import '../styles/screens/docs.css'
 import '../styles/screens/contracts.css'
 import type { DocRequest, HrRequest, HrRequestKind, Id, Person, State } from '../lib/types'
@@ -213,7 +213,7 @@ export default function Requests() {
           )}
           {kinds.length > 1 && (
             <Seg small className="rkinds" label="Хүсэлтийн төрөл" value={on} onChange={setKind} options={[
-              { value: 'all', icon: <LayoutGrid className="ico" />, label: <span className="rkinds__t">Бүгд</span> },
+              { value: 'all', icon: <List className="ico" />, label: <span className="rkinds__t">Бүгд</span> },
               ...kinds.map(([k, text]) => { const Mark = KIND_ICON[k]; return { value: k, icon: <Mark className="ico" />, label: <span className="rkinds__t">{text}</span> } }),
             ]} />
           )}

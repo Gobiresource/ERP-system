@@ -1,7 +1,7 @@
 // Бичиг хэрэг windows: look at a document, add or change one (HR and the office), ask the office for one, and one request
 // with what the office does with it.
 import { useRef, useState, type ChangeEvent } from 'react'
-import { Check, Download, FileDown, ImagePlus, Paperclip, Printer, Sparkles, SquarePen, X } from 'lucide-react'
+import { Check, Download, FileDown, FileText, ImagePlus, Paperclip, Pencil, Printer, X } from 'lucide-react'
 import '../styles/screens/docs.css'
 import type { BoardFile, Company, DocKind, DocRequest, Hue } from '../lib/types'
 import { actions, pickable, scoped, useApp } from '../lib/store'
@@ -48,7 +48,7 @@ export function DocSheet({ id }: { id: string }) {
       <>
         {/* A demo document has no file until it is drawn, as a PDF */}
         {(!d.file || isPdfName(d.file)) && <EditPdf from={`doc-${d.id}`} />}
-        {view.edit(d.company) && <Tool icon={SquarePen} label="Мэдээлэл засах" onClick={() => open({ kind: 'docEdit', id: d.id })} />}
+        {view.edit(d.company) && <Tool icon={Pencil} label="Мэдээлэл засах" onClick={() => open({ kind: 'docEdit', id: d.id })} />}
         <Tool icon={Download} label="Татах" onClick={() => downloadDoc(d)} />
       </>
     } />
@@ -356,7 +356,7 @@ function RequestBody({ id, office: asked }: { id: string; office?: boolean }) {
                 {r.status === 'working' && !r.paper && (
                   <>
                     <button type="button" className="btn btn--accent" disabled={busy} onClick={() => attach.current?.click()}><Paperclip className="ico" />Файл хавсаргаж илгээх</button>
-                    {DEMO && <button type="button" className="btn btn--glass" disabled={busy} onClick={() => send(() => requestPdf(r), `${r.what}.pdf`)}><Sparkles className="ico" />Жишээ файлаар илгээх</button>}
+                    {DEMO && <button type="button" className="btn btn--glass" disabled={busy} onClick={() => send(() => requestPdf(r), `${r.what}.pdf`)}><FileText className="ico" />Жишээ файлаар илгээх</button>}
                     <input ref={attach} type="file" hidden onChange={attachFile} />
                   </>
                 )}

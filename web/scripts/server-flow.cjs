@@ -259,6 +259,15 @@ async function up(url) {
   ok(said.every(r => r.refused.length === 0) && chatText.includes('Системээс мэндчилгээ') && chatText.includes('Системийн админ'), 'a message from the hidden system admin reaches the person, from «Системийн админ»');
   await b.sync(); await a.sync();
   ok(await tick() === 'Уншсан' && await unreadOn(390) === '' && await unreadOn(1440) === '', 'opened, it has two ticks, and the number is gone');
+  // A group made before groups had an icon, then one picked for it (docs/decisions.md, 2027-01-01)
+  await put([{ c: 'chats', id: 'chg', ops: [[[], { id: 'chg', kind: 'group', name: 'Хамт олон', hue: 'green', members: [me.id, nominId], by: me.id, created: at, read: {} }]], pos: 2 }]);
+  const mark = x => x.p.locator('.citem', { hasText: 'Хамт олон' }).locator('.cmark svg').getAttribute('class');
+  await b.sync(); await b.go('chat-chg');
+  const plain = await mark(b);
+  await b.p.getByRole('button', { name: 'Бүлэг засах' }).click(); await b.wait(500);
+  await b.p.locator('.cmarks label[title="Тээвэр"]').click(); await b.p.getByRole('button', { name: 'Хадгалах', exact: true }).click(); await b.wait(900);
+  await b.sync(); await a.sync(); await a.go('chat');
+  ok(plain.includes('lucide-users') && (await mark(a)).includes('lucide-truck'), 'a group without an icon shows people; the icon a member picks for it reaches the others');
   await addTask(b, 'Тайлан нэгтгэх');
   await a.sync(); await a.go('tasks');
   ok(!(await a.main()).includes('Тайлан нэгтгэх') && (await a.main()).includes('Гэрээний төсөл бэлтгэх'), 'the other\'s own task stays out of the admin\'s Ажил, though the system admin may see every task');

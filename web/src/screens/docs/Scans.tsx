@@ -3,7 +3,7 @@
 // title, number, date, other side and sum. What AI is sure of shows as one line, to file all at once; the rest open to
 // check and fix. The inbox spans the ХХК: a pile of old papers is mixed, and sorting it is the point (docs/decisions.md, 2026-10-30).
 import { useEffect, useRef, useState, type DragEvent } from 'react'
-import { CircleAlert, Clock3, FileText, FolderInput, FolderOpen, LoaderCircle, Merge, Pencil, RotateCcw, Scissors, Sparkles, Upload, X } from 'lucide-react'
+import { CircleAlert, Clock, FileText, FolderInput, FolderOpen, LoaderCircle, Merge, Pencil, RotateCcw, Scissors, Sparkles, Upload, X } from 'lucide-react'
 import '../../styles/screens/scans.css'
 import type { ScanFields, ScanItem, State } from '../../lib/types'
 import { actions, useApp } from '../../lib/store'
@@ -168,7 +168,7 @@ const CONFIDENCE = { high: 'Танигдсан', medium: 'Шалгах шаар�
 /** Where a scan stands, in a word */
 function StateChip({ it }: { it: ScanItem }) {
   const [cls, Icon, text] =
-    it.state === 'waiting' ? ['', Clock3, 'Дараалалд'] as const
+    it.state === 'waiting' ? ['', Clock, 'Дараалалд'] as const
       : it.state === 'splitting' ? ['is-busy', LoaderCircle, 'Баримтуудыг ялгаж байна…'] as const
         : it.state === 'reading' ? ['is-busy', LoaderCircle, 'AI уншиж байна…'] as const
           : it.state === 'failed' ? ['is-bad', CircleAlert, 'Уншиж чадсангүй'] as const
