@@ -51,18 +51,19 @@ export function enterPage(root: HTMLElement) {
   return () => anims.forEach(a => a.cancel())
 }
 
-/** Counts a number up from 0. The element keeps its final text from React. */
+/** Counts a number up from 0. The element keeps its final text from React, also one that React changes meanwhile. */
 export function countUp(el: HTMLElement) {
   if (reduced()) return
-  const final = el.textContent ?? ''
-  const target = parseFloat(el.dataset.count ?? '')
+  const [count = '', final = ''] = [el.dataset.count, el.textContent ?? '']
+  const target = parseFloat(count)
   if (!Number.isFinite(target)) return
-  const decimals = (el.dataset.count!.split('.')[1] ?? '').length
+  const decimals = (count.split('.')[1] ?? '').length
   const o = { v: 0 }
+  const write = (text: string) => { if (el.dataset.count === count) el.textContent = text }
   gsap.to(o, {
     v: target, duration: 1.1, ease: 'power2.out',
-    onUpdate: () => { el.textContent = o.v.toFixed(decimals).replace(/\B(?=(\d{3})+(?!\d))/g, ',') },
-    onComplete: () => { el.textContent = final },
+    onUpdate: () => write(o.v.toFixed(decimals).replace(/\B(?=(\d{3})+(?!\d))/g, ',')),
+    onComplete: () => write(final),
   })
 }
 
