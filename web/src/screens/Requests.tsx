@@ -3,7 +3,7 @@
 // whose people see every one of the ХХК among those that came. What waits for the person is on top, with a button that says
 // what to do; the rest say in words where they are (2027-01-01). An admin may try each step as someone else, as in Гэрээ.
 import { useRef, useState, type ReactNode } from 'react'
-import { BadgeCheck, CalendarCheck, Check, Clock, Eye, FileText, Hourglass, Inbox, LayoutGrid, PackageCheck, Paperclip, PenLine, Plus, Send, ShoppingCart, Signature, TreePalm, Undo2, UserCog, UserPlus, UserRound, X } from 'lucide-react'
+import { BadgeCheck, CalendarCheck, Check, Clock, Eye, FileText, Inbox, LayoutGrid, PackageCheck, Paperclip, Pencil, Plus, Send, ShoppingCart, Signature, TreePalm, Undo2, User, UserCog, UserPlus, X } from 'lucide-react'
 import '../styles/screens/docs.css'
 import '../styles/screens/contracts.css'
 import type { DocRequest, HrRequest, HrRequestKind, Id, Person, State } from '../lib/types'
@@ -91,12 +91,12 @@ function factsOf(s: State, r: HrRequest): Fact[] {
 }
 
 const TONE: Record<ReturnType<typeof pillOf>['tone'], [string, Icon]> = {
-  look: ['', Eye], buy: ['', ShoppingCart], wait: ['', Hourglass], ok: [' rpill--ready', Check], bad: [' rpill--declined', Undo2], off: ['', X],
+  look: ['', Eye], buy: ['', ShoppingCart], early: ['', BadgeCheck], log: ['', CalendarCheck], ok: [' rpill--ready', Check], bad: [' rpill--declined', Undo2], off: ['', X],
 }
 /** Where it stands; what there is to do is said by its button. `short` for the person's own turn among the steps. */
 export function HrPill({ r, who, short: brief }: { r: HrRequest; who: Id; short?: boolean }) {
   const s = useApp()
-  if (mayAct(s, r, who)) return <span className="rpill rpill--todo"><UserRound className="ico" />{brief ? 'Та' : 'Танаас хүлээж буй'}</span>
+  if (mayAct(s, r, who)) return <span className="rpill rpill--todo"><User className="ico" />{brief ? 'Та' : 'Танаас хүлээж буй'}</span>
   const p = pillOf(r)
   const [tone, Mark] = TONE[p.tone]
   return <span className={`rpill${tone}`}><Mark className="ico" />{p.text}</span>
@@ -111,7 +111,7 @@ function HrWay({ r, who }: { r: HrRequest; who: Id }) {
 
 /** What the person has to do, in the words and icon of its button */
 function todoOf(s: State, r: HrRequest, who: Id): [string, Icon] | undefined {
-  if (r.status === 'returned' && r.by === who) return ['Засаад илгээх', PenLine]
+  if (r.status === 'returned' && r.by === who) return ['Засаад илгээх', Pencil]
   if (!mayAct(s, r, who)) return undefined
   const step = stepOf(r)
   return [doOf(r), step === 'supply' ? ShoppingCart : r.kind === 'leave' && step === 'director' ? Signature : r.kind === 'leave' && step === 'hr' ? CalendarCheck : BadgeCheck]

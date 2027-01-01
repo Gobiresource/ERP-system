@@ -47,14 +47,14 @@ export const ORDER_NAME = 'Ээлжийн амралт олгох тухай'
 export const early = (r: HrRequest) => r.kind === 'overtime' && stepOf(r) === 'finance' && r.date > today()
 
 /** Where a request stands, said to everyone but the one whose turn it is. `tone` picks the pill's colour and icon. */
-export function pillOf(r: HrRequest): { text: string; tone: 'look' | 'buy' | 'wait' | 'ok' | 'bad' | 'off' } {
+export function pillOf(r: HrRequest): { text: string; tone: 'look' | 'buy' | 'early' | 'log' | 'ok' | 'bad' | 'off' } {
   if (r.status === 'returned') return { text: 'Буцаасан', tone: 'bad' }
   if (r.status === 'canceled') return { text: 'Цуцлагдсан', tone: 'off' }
   if (r.status === 'done') return { text: r.kind === 'overtime' ? (r.pay === 'rest' ? 'Нөхөн амралт' : 'Илүү цагийн хөлс') : r.kind === 'purchase' ? 'Худалдан авсан' : 'Батлагдсан', tone: 'ok' }
   const step = stepOf(r)
   if (step === 'supply') return { text: 'Худалдан авч буй', tone: 'buy' }
-  if (early(r)) return { text: 'Шууд удирдлага баталсан', tone: 'wait' }
-  if (r.kind === 'leave' && step === 'hr') return { text: 'Хүний нөөц бүртгэж буй', tone: 'wait' }
+  if (early(r)) return { text: 'Шууд удирдлага баталсан', tone: 'early' }
+  if (r.kind === 'leave' && step === 'hr') return { text: 'Хүний нөөц бүртгэж буй', tone: 'log' }
   return { text: `${STEP_SHORT[step]} хянаж буй`, tone: 'look' }
 }
 
