@@ -1,7 +1,7 @@
 // App state: one object. Components read it with useApp() and change it with the actions below. It is saved in the
 // browser, or, with a server behind the app, shared through it (lib/sync.ts): the actions are the same either way.
 import { useSyncExternalStore } from 'react'
-import type { Access, Account, BoardFile, CalEvent, Chat, Clause, Company, Contract, ContractEvent, ContractStage, Department, Doc, DocRequest, Draft, DraftCard, Employee, FileItem, HrRequest, HrRequestDraft, Id, KpiRules, Lesson, Message, Milestone, MonthReport, Person, Position, Presence, ProcessRole, Project, ReqStatus, ScanItem, Settings, State, Task, TaskStatus } from './types'
+import type { Access, Account, BoardFile, CalEvent, Chat, Clause, Company, Contract, ContractEvent, ContractStage, Department, Doc, DocRequest, Draft, DraftCard, Employee, FileItem, HrRequest, HrRequestDraft, Id, KpiRules, Lesson, Message, Milestone, MonthReport, Notice, Person, Position, Presence, ProcessRole, Project, ReqStatus, ScanItem, Settings, State, Task, TaskStatus } from './types'
 import { blank, seed } from './seed'
 import { DEMO } from './demo'
 import { seedDrafts } from './draft'
@@ -17,6 +17,7 @@ import { STEPS, firstStep, leaveMove, mayAct, mayCancel, mayReturn, orderLines, 
 import { attach, changed, found, inviteRemote, link, ownRemote, passwordRemote } from './sync'
 import { atHome, here } from './company'
 import { nextCode, ownPatch, ownRecords, ownWrong, type OwnData } from './hr'
+import { TOLD, keptSince, noticesOf, type Written } from './notices'
 
 /** The system's own data, and apart from it the example data of checks and demonstrations (lib/demo.ts) */
 const KEY = DEMO ? 'erp:v1' : 'erp:data'
@@ -129,8 +130,26 @@ let saveTimer = 0
 /** With a server behind the app (lib/sync.ts) the shared data lives there, and this browser keeps only what is the device's own: how the app looks */
 const PREFS = 'erp:prefs'
 
-function set(fn: (s: State) => State) {
+/** Without a server the store tells those concerned itself (lib/notices.ts); with one, the server does */
+function tellThem(was: State, now: State): State {
+  const written = TOLD.flatMap((c): Written[] => {
+    if (was[c] === now[c]) return []
+    const before = new Map<Id, unknown>(was[c].map(r => [r.id, r]))
+    const after = new Set<Id>(now[c].map(r => r.id))
+    return [
+      ...now[c].filter(r => before.get(r.id) !== r).map(r => ({ c, id: r.id, old: before.get(r.id), next: r, back: was.notices.some(n => n.id.startsWith(`off-${r.id}-`)) })),
+      ...was[c].filter(r => !after.has(r.id)).map(r => ({ c, id: r.id, old: r })),
+    ]
+  })
+  if (!written.length) return now
+  const { add, drop } = noticesOf(now, now.me, written)
+  return add.length || drop.length ? { ...now, notices: [...add, ...now.notices.filter(n => !drop.includes(n.id) && n.at > keptSince())] } : now
+}
+
+function set(fn: (s: State) => State, quiet = false) {
+  const was = state
   state = atHome(fn(state))
+  if (!link.on && !quiet) state = tellThem(was, state)
   clearTimeout(saveTimer)
   saveTimer = window.setTimeout(() => {
     try {
@@ -216,7 +235,7 @@ export function scoped(s: State): Scoped {
       tasks: s.tasks.filter(t => mine.includes(t.company)),
       projects: s.projects.filter(p => mine.includes(p.company)),
       events: s.events.filter(e => mine.includes(e.company)).sort((a, b) => a.start.localeCompare(b.start)),
-      notices: s.notices.filter(x => mine.includes(x.company) && x.to === s.me),
+      notices: s.notices.filter(x => mine.includes(x.company) && x.to === s.me && (x.kind !== 'mention' || s.settings.notify.mentions)),
       focusLog: s.focusLog.filter(f => f.who === s.me),
       // Someone removed (Удирдлага → Устгах) is in no list or picker; their name still shows on what they did
       people: all.filter(p => p.companies.some(c => mine.includes(c)) && !p.account?.removed),
@@ -474,7 +493,7 @@ export const actions = {
   },
 
   // Each person reads only their own notices
-  markRead: (id: Id) => set(s => ({ ...s, notices: s.notices.map(n => (n.id === id && n.to === s.me ? { ...n, read: true } : n)) })),
+  markRead: (...ids: Id[]) => set(s => ({ ...s, notices: s.notices.map(n => (ids.includes(n.id) && n.to === s.me ? { ...n, read: true } : n)) })),
   markAllRead: () => set(s => ({ ...s, notices: s.notices.map(n => (n.to === s.me && !n.read ? { ...n, read: true } : n)) })),
 
   setSettings: (patch: Partial<Settings>) => set(s => ({ ...s, settings: { ...s.settings, ...patch } })),
@@ -637,7 +656,15 @@ export const actions = {
     if (DEMO && on.length) setTimeout(() => on.forEach(id => actions.readChat(chat, id)), 3000)
     return msg
   },
-  readChat: (chat: Id, who = state.me) => set(s => ({ ...s, chats: s.chats.map(c => (c.id === chat ? { ...c, read: { ...c.read, [who]: new Date().toISOString() } } : c)) })),
+  /** With it, the notices that the person was named in it */
+  readChat: (chat: Id, who = state.me) => set(s => {
+    const named = (n: Notice) => !n.read && n.to === who && n.about?.what === 'chat' && n.about.id === chat
+    return {
+      ...s,
+      chats: s.chats.map(c => (c.id === chat ? { ...c, read: { ...c.read, [who]: new Date().toISOString() } } : c)),
+      notices: s.notices.some(named) ? s.notices.map(n => (named(n) ? { ...n, read: true } : n)) : s.notices,
+    }
+  }),
   /** My reaction to a message; the same emoji again takes it off */
   react: (id: Id, emoji: string) => set(s => ({
     ...s,
@@ -974,7 +1001,7 @@ export const actions = {
   /** Puts back fresh demo data, for the same person, and returns a function that undoes it */
   reset() {
     const before = state
-    set(() => asMe({ ...seed(), settings: state.settings }))
-    return () => set(() => before)
+    set(() => asMe({ ...seed(), settings: state.settings }), true)
+    return () => set(() => before, true)
   },
 }

@@ -4,9 +4,10 @@
 import { all, type Db, type Row, type Stmt } from './db.ts'
 import { NO, ORG, cols, ctxOf, may, scopeOf, see, type Ctx, type Org } from './rules.ts'
 import { PHONE_TAKEN } from '../src/lib/access.ts'
+import { TOLD, keptSince, noticesOf, type Written } from '../src/lib/notices.ts'
 import { apply, safe, type Op } from '../src/lib/patch.ts'
 import { TABLES, idOf, isList, isTable, type Table } from '../src/lib/tables.ts'
-import type { Chat, Id, Person } from '../src/lib/types.ts'
+import type { Chat, Id, Person, State } from '../src/lib/types.ts'
 
 type OrgTable = (typeof ORG)[number]
 /**
@@ -148,15 +149,17 @@ interface Entry { c: Table; id: Id; co: string; k: string; pos: number; data: st
  * Takes one round of changes in, all at once. Each is made on the record as it is now, so a change to one part of a
  * record keeps someone else's change to another part; a record that changed between reading and writing is tried again.
  * `x` null takes everything (the system's own steps: its founding, a new person). `more` are statements to run with the
- * changes or not at all; with `whole`, one refusal stops them all. The changes refused go into `refused`, each with why.
+ * changes or not at all; with `whole`, one refusal stops them all. The changes refused go into `refused`, each with why;
+ * those made go into `written`, each record as it was and as it is.
  */
-async function round(db: Db, x: Ctx | null, changes: Change[], refused: Refused[], more: Stmt[], whole: boolean) {
+async function round(db: Db, x: Ctx | null, changes: Change[], refused: Refused[], more: Stmt[], whole: boolean, written: Written[] = []) {
   let todo = changes
   for (let attempt = 0; todo.length && attempt < 3; attempt++) {
     const keys = JSON.stringify(todo.map(ch => [ch.c, ch.id]))
     const found = await all<Row>(db, `SELECT r.c, r.id, r.co, r.k, r.pos, r.data, r.seq FROM json_each(?) AS j JOIN rows AS r ON r.c = j.value->>0 AND r.id = j.value->>1`, keys)
     const rows = new Map(found.map(r => [`${r.c} ${r.id}`, r]))
     const entries: Entry[] = []
+    const tried: Written[] = []
     const stmts: Stmt[] = attempt ? [] : [...more]
     const before = refused.length
     for (const ch of todo) {
@@ -187,6 +190,7 @@ async function round(db: Db, x: Ctx | null, changes: Change[], refused: Refused[
       // A removed record keeps its columns, so that whoever could see it hears it is gone
       const { co, k } = next === undefined ? row! : cols(ch.c, ch.id, next)
       entries.push({ c: ch.c, id: ch.id, co, k, pos: isList(ch.c) ? (ch.pos ?? row?.pos ?? 0) : 0, data, was: row?.seq ?? 0 })
+      tried.push({ c: ch.c, id: ch.id, old, next, back: !!row && !row.data })
     }
     if (!entries.length || (whole && refused.slice(before).some(r => r[2]))) return
     // The rows go in as JSON lists, each small enough for the database to take as one value
@@ -219,6 +223,7 @@ async function round(db: Db, x: Ctx | null, changes: Change[], refused: Refused[
     }
     const mine = Number((out[0].results[0] as { v: number }).v)
     const done = new Set((out[out.length - 1].results as Row[]).filter(r => r.seq === mine).map(r => `${r.c} ${r.id}`))
+    written.push(...tried.filter(w => done.has(`${w.c} ${w.id}`)))
     todo = todo.filter(ch => entries.some(e => e.c === ch.c && e.id === ch.id) && !done.has(`${ch.c} ${ch.id}`))
   }
   for (const ch of todo) refused.push([ch.c, ch.id, BUSY])
@@ -236,19 +241,32 @@ export function changesOf(v: unknown): Change[] | null {
 /**
  * Takes changes in: first those to the organisation, then, by the organisation as it then is, the rest. So a new chat
  * and its first message, or a new ХХК and its first records, may come together. `me` null is the system itself, which
- * the rules do not bind; its changes are made whole or not at all, together with the statements in `more`. Returns
- * what was refused.
+ * the rules do not bind; its changes are made whole or not at all, together with the statements in `more`. Whoever the
+ * changes concern is told that `by` made them. Returns what was refused.
  */
-export async function push(db: Db, me: Id | null, changes: Change[], more: Stmt[] = []): Promise<Refused[]> {
+export async function push(db: Db, me: Id | null, changes: Change[], more: Stmt[] = [], by = me): Promise<Refused[]> {
   const refused: Refused[] = []
+  const written: Written[] = []
   const org = (ch: Change) => (ORG as readonly string[]).includes(ch.c)
   for (const part of [changes.filter(org), changes.filter(ch => !org(ch))]) {
     if (!part.length) continue
     const x = me === null ? null : ctxFor(await worldOf(db), me)
     if (me !== null && !x) return changes.map(ch => [ch.c, ch.id, 'Таны бүртгэл идэвхгүй байна.'] as Refused)
-    await round(db, x, part, refused, more, me === null)
+    await round(db, x, part, refused, more, me === null, written)
     if (me === null && refused.length) break
     more = []
   }
+  if (by !== null) await tellThem(db, by, written)
   return refused
+}
+
+/** Puts the notices of these changes under the bells of those they concern (src/lib/notices.ts), and clears the old ones away */
+async function tellThem(db: Db, by: Id, written: Written[]) {
+  if (!written.some(w => (TOLD as readonly string[]).includes(w.c))) return
+  try {
+    const { add, drop } = noticesOf({ ...(await worldOf(db)).org, me: by } as unknown as State, by, written, true)
+    if (!add.length && !drop.length) return
+    const old = db.prepare(`UPDATE rows SET data = NULL, seq = (SELECT v FROM meta WHERE k = 'seq') WHERE c = 'notices' AND data->>'at' < ?`).bind(keptSince())
+    await round(db, null, [...add.map((n): Change => ({ c: 'notices', id: n.id, ops: [[[], n]] })), ...drop.map((id): Change => ({ c: 'notices', id, gone: true }))], [], [old], false)
+  } catch { /* the change itself is made: a notice that could not be must not undo it */ }
 }

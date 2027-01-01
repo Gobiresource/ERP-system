@@ -107,6 +107,33 @@
   .mytask__meta:has(.cotag) .pchip { grid-column: 1 / -1; max-width: 100%; }
 }
 
+/* Таны шийдэх: above the rest, only while something waits */
+.todo { margin-bottom: var(--gap); }
+.todo__n { margin-left: 4px; padding: 2px 9px; border-radius: 999px; background: var(--accent); color: #fff; font: 650 13px/1.4 var(--font); }
+.todo__list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr)); gap: 2px var(--gap); }
+.todo__row {
+  display: grid; grid-template: "lead title what go" auto "lead sub tag go" auto / auto minmax(0, 1fr) auto auto; align-items: center; gap: 2px 12px;
+  width: 100%; padding: 8px 6px; border-radius: 16px; text-align: left;
+}
+.todo__row:hover { background: var(--fill-hover); }
+.todo__row > :first-child { grid-area: lead; }
+.todo__text { display: contents; }
+.todo__text :is(b, small) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.todo__text b { grid-area: title; font-size: 14.5px; font-weight: 600; }
+.todo__text small { grid-area: sub; font-size: 13px; color: var(--text-2); }
+.todo__row:not(:has(.cotag)) small { grid-column-end: tag; }
+.todo__row > .cotag { grid-area: tag; justify-self: end; }
+.todo__what { grid-area: what; justify-self: end; padding: 3px 10px; border-radius: 999px; background: var(--accent-soft); color: var(--accent-ink); font: 650 12.5px/1.3 var(--font); white-space: nowrap; }
+.todo__what.is-late { background: color-mix(in srgb, var(--danger) 14%, transparent); color: var(--bad-ink); }
+.todo__go { grid-area: go; color: var(--text-3); }
+.todo__more { margin-top: 6px; }
+/* Phones: what it is keeps the whole line, whose it is goes under it */
+@media (width <= 600px) {
+  .todo__row { grid-template: "lead title what" auto "lead sub sub" auto "lead tag tag" auto / auto minmax(0, 1fr) auto; }
+  .todo__row > .cotag { justify-self: start; }
+  .todo__go { display: none; }
+}
+
 /* This week */
 .week__sum { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; margin: -4px 0 14px; font-size: 14px; color: var(--text-2); }
 .week__sum b { font: 700 28px/1 var(--font); letter-spacing: -.02em; color: var(--text); }

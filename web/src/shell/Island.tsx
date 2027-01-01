@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } fr
 import { Check, ChevronUp, Info, Moon, Pause, Play, Plus, Square, TriangleAlert } from 'lucide-react'
 import { getState } from '../lib/store'
 import { clearNote, focus, focusLeft, setIslandOpen, tickFocus, useUi } from '../lib/ui'
+import { remind } from '../lib/remind'
 import { gsap, reduced } from '../lib/motion'
 import { clock } from '../lib/format'
 
@@ -53,6 +54,13 @@ export function Island() {
     const id = window.setInterval(() => { tickFocus(); setTick(t => t + 1) }, 1000)
     return () => clearInterval(id)
   }, [f.status])
+
+  useEffect(() => {
+    const first = window.setTimeout(remind, 4000)
+    const id = window.setInterval(remind, 30_000)
+    document.addEventListener('visibilitychange', remind)
+    return () => { clearTimeout(first); clearInterval(id); document.removeEventListener('visibilitychange', remind) }
+  }, [])
 
   const mode: Mode = ui.note ? 'note' : f.status === 'idle' ? 'hidden' : ui.islandOpen ? 'full' : 'compact'
   const docked = mode === 'compact' && (wide || phone || tablet)

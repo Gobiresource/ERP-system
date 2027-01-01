@@ -162,9 +162,12 @@ export interface CalEvent {
   project?: Id
   where?: string
   attendees: Id[]
+  /** Who made it; an entry from before version 71 does not say */
+  by?: Id
 }
 
-export type NoteKind = 'mention' | 'review' | 'moved' | 'approval' | 'done' | 'invite'
+/** What happened, which picks its icon. returned: sent back to fix; off: called off, declined, or taken from the person. */
+export type NoteKind = 'mention' | 'review' | 'moved' | 'approval' | 'done' | 'invite' | 'task' | 'comment' | 'returned' | 'off'
 
 export interface Notice {
   id: Id
@@ -175,8 +178,10 @@ export interface Notice {
   text: string
   at: string
   read: boolean
+  /** What a click opens (ui/notices.ts): a task, a project or something else; a report's `id` is its page's; `tasks` is Ажил itself, for several at once */
   task?: Id
   project?: Id
+  about?: { what: 'event' | 'hrRequest' | 'request' | 'contract' | 'report' | 'chat'; id: Id } | { what: 'tasks' }
 }
 
 export interface FocusLog {
