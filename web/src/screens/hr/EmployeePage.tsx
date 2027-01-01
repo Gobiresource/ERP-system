@@ -1,7 +1,7 @@
 // One employee: general details, employment history and the personal file
 import { useRef, useState } from 'react'
-import { CalendarCheck, ChevronLeft, CircleDashed, FileCheck2, FileClock, FileX2, KeyRound, Pencil, Stamp, TriangleAlert, Upload, UserRound, X } from 'lucide-react'
-import type { DocType, Employee } from '../../lib/types'
+import { CalendarCheck, ChevronLeft, CircleDashed, Download, FileCheck2, FileClock, FileX2, KeyRound, Pencil, Stamp, TriangleAlert, Upload, UserRound, X } from 'lucide-react'
+import type { DocType, Employee, Id } from '../../lib/types'
 import { actions, useApp } from '../../lib/store'
 import { open, toast } from '../../lib/ui'
 import { usePageEnter } from '../../lib/motion'
@@ -10,6 +10,9 @@ import { accessOf, docView, grants, hrView, noLogin } from '../../lib/access'
 import { coName } from '../../lib/company'
 import { addDays, daysFromToday, short, today, ymd } from '../../lib/format'
 import { bossOf } from '../../lib/reports'
+import { cid } from '../../lib/draft'
+import { fileMissing, getFile, putFile, saveBlob } from '../../lib/files'
+import { Tool, Viewer } from '../../dialogs/Viewer'
 import { PageHead } from '../../ui/PageHead'
 import { Seg } from '../../ui/Seg'
 import { Empty, NoAccess } from '../../ui/bits'
@@ -209,6 +212,8 @@ function PersonalFile({ e, types, edit }: { e: Employee; types: DocType[]; edit:
   const orders = e.moves.flatMap(m => s.docs.filter(d => d.id === m.doc && docView(s).doc(d)).map(d => ({ m, d })))
   const input = useRef<HTMLInputElement>(null)
   const [pending, setPending] = useState<DocType | null>(null)
+  /** The file being looked at */
+  const [view, setView] = useState<{ id: Id; name: string; sub: string } | null>(null)
   const f = fileScore(e, types)
   const sorted = [...types.filter(t => t.required), ...types.filter(t => !t.required)]
 
@@ -216,13 +221,20 @@ function PersonalFile({ e, types, edit }: { e: Employee; types: DocType[]; edit:
     setPending(t)
     input.current?.click()
   }
-  const chosen = (file?: File) => {
+  const chosen = async (file?: File) => {
     if (!file || !pending) return
     if (input.current) input.current.value = ''
     // The picker can still be switched to any file
     if (file.size > 20 * 2 ** 20 || !/\.(pdf|jpe?g|png)$/i.test(file.name)) return toast('20 MB хүртэлх PDF, JPG эсвэл PNG файл сонгоно уу.', { kind: 'warn' })
+    // The file first: a record never names one that is not kept. Each has an id of its own, a replacement too.
+    const id = `f${cid()}`
+    try {
+      await putFile(id, file)
+    } catch {
+      return toast('Энэ хөтөч дээр файл хадгалах боломжгүй байна.', { kind: 'warn' })
+    }
     const old = e.files.find(x => x.type === pending.id)
-    actions.setFile(e.id, { type: pending.id, file: file.name, added: today(), expires: pending.expires ? (old?.expires && daysFromToday(old.expires) > ALERT_DAYS ? old.expires : ymd(addDays(new Date(), 365))) : undefined })
+    actions.setFile(e.id, { type: pending.id, id, file: file.name, added: today(), expires: pending.expires ? (old?.expires && daysFromToday(old.expires) > ALERT_DAYS ? old.expires : ymd(addDays(new Date(), 365))) : undefined })
     toast('Файл нэмэгдлээ.')
   }
 
@@ -247,7 +259,8 @@ function PersonalFile({ e, types, edit }: { e: Employee; types: DocType[]; edit:
               <span className="efile__main">
                 <b>{t.name}{!t.required && <small> (заавал биш)</small>}</b>
                 <small>
-                  {!item ? 'Бүрдээгүй'
+                  {!item || (!item.id && !edit) ? 'Бүрдээгүй'
+                    : !item.id ? `«${item.file}» файл хадгалагдаагүй байна. Дахин хавсаргана уу.`
                     : st.state === 'ok' ? `${item.file}, ${dots(item.added)}`
                     : whenEnds(st.days!)}
                 </small>
@@ -258,11 +271,14 @@ function PersonalFile({ e, types, edit }: { e: Employee; types: DocType[]; edit:
                   <input type="date" value={item.expires ?? ''} disabled={!edit} onChange={ev => ev.target.value && actions.setFile(e.id, { ...item, expires: ev.target.value })} />
                 </label>
               )}
-              {edit && <span className="efile__acts">
-                <button type="button" className="btn btn--glass btn--sm" onClick={() => pick(t)}>
-                  <Upload className="ico" />{item ? 'Солих' : 'Хавсаргах'}<span className="sr-only">: {t.name}</span>
-                </button>
-                {item ? (
+              {(edit || item?.id) && <span className="efile__acts">
+                {item?.id && <button type="button" className="btn btn--glass btn--sm" onClick={() => setView({ id: item.id!, name: item.file, sub: `${short(e)}, ${t.name}` })}>Харах<span className="sr-only">: {t.name}</span></button>}
+                {edit && (
+                  <button type="button" className="btn btn--glass btn--sm" onClick={() => pick(t)}>
+                    <Upload className="ico" />{item?.id ? 'Солих' : 'Хавсаргах'}<span className="sr-only">: {t.name}</span>
+                  </button>
+                )}
+                {!edit ? null : item ? (
                   <button type="button" className="ibtn ibtn--sm" aria-label={`${t.name}: хасах`}
                     onClick={() => toast(`${t.name} хасагдлаа.`, { undo: actions.removeFile(e.id, t.id) })}>
                     <X className="ico" />
@@ -286,6 +302,10 @@ function PersonalFile({ e, types, edit }: { e: Employee; types: DocType[]; edit:
             ))}
           </ul>
         </>
+      )}
+      {view && (
+        <Viewer name={view.name} sub={view.sub} load={() => getFile(view.id)} onClose={() => setView(null)}
+          tools={<Tool icon={Download} label="Татах" onClick={() => getFile(view.id).then(b => (b ? saveBlob(view.name, b) : toast(fileMissing(), { kind: 'warn' })))} />} />
       )}
     </section>
   )

@@ -8,7 +8,7 @@ import { seedDrafts } from './draft'
 import { seedDocs } from './docs'
 import { seedChats } from './chat'
 import { REVIEW, STAGE, canEdit, clausesFor, deciders, reviewsOf, rolesOf, seedContracts } from './contracts'
-import { bandOf, dueOf, empOf, findReport, kpiOf, managerOf, mayScore, nextMonth, seedReports, seesAll, total } from './reports'
+import { bandOf, dueOf, empOf, findReport, kpiOf, managerOf, mayScore, nextMonth, seedReports, seesAll, total, untasked } from './reports'
 import { NO_ACCESS, PHONE_TAKEN, PRESETS, accessOf, demoAccounts, grants, hashOf, loginKey, managesAccount, managesCompanies, newSalt, withDocRights } from './access'
 import { companyMark, today } from './format'
 import { docTypesFor } from './seedHr'
@@ -789,7 +789,8 @@ export const actions = {
   },
   /**
    * The manager scores a sent report, or changes the score: points 1–5 for each criterion. A report keeps the criteria it
-   * was first scored on. With `tasks`, each plan line becomes the writer's task, due at the end of next month.
+   * was first scored on. With `tasks`, each plan line that is not one yet becomes the writer's task, given by the
+   * manager and due at the end of next month.
    */
   scoreReport(id: Id, who: Id, points: Record<Id, number>, comment: string, tasks: boolean) {
     const r = state.reports.find(x => x.id === id)
@@ -797,10 +798,11 @@ export const actions = {
     const scores = (r.scores ?? kpiOf(state, r.company).criteria).map(c => ({ ...c, points: points[c.id] }))
     if (scores.some(c => !(c.points >= 1 && c.points <= 5))) return false
     const at = new Date().toISOString()
-    const plan = r.plan.map(l => (tasks && !l.task && l.text.trim() ? { ...l, task: uid('t') } : l))
-    const made: Task[] = plan.filter((l, i) => l.task && !r.plan[i].task).map(l => ({
+    const open = tasks ? untasked(state, r) : []
+    const plan = r.plan.map(l => (open.includes(l) ? { ...l, task: uid('t') } : l))
+    const made: Task[] = plan.filter((l, i) => l !== r.plan[i]).map(l => ({
       id: l.task!, company: r.company, title: l.text.trim(), status: 'todo', prio: 'medium', assignees: [r.person],
-      due: dueOf(nextMonth(r.month)), estimate: 4, subtasks: [], comments: [], createdAt: at,
+      due: dueOf(nextMonth(r.month)), estimate: 4, subtasks: [], comments: [], createdAt: at, by: who,
     }))
     const scored: MonthReport = { ...r, manager: who, plan, status: 'scored', scores, band: bandOf(kpiOf(state, r.company).bands, total(scores)), comment: comment || undefined, scored: at, updated: at }
     set(s => ({ ...s, tasks: [...made, ...s.tasks], reports: s.reports.map(x => (x.id === id ? scored : x)) }))
