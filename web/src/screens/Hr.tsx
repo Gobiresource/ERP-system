@@ -4,9 +4,11 @@
 // picked on the page.
 import { useState } from 'react'
 import '../styles/screens/hr.css'
-import type { EmpStatus, Employee, State } from '../lib/types'
-import { useApp } from '../lib/store'
+import type { EmpStatus, Employee, Person, State } from '../lib/types'
+import { hrRecord, useApp } from '../lib/store'
 import { EMP_STATUS } from '../lib/hr'
+import { leaveNow } from '../lib/hrRequests'
+import { monthDayDots, parse } from '../lib/format'
 import { accessOf, anyAccess, hrCompanies, hrView } from '../lib/access'
 import { coName, here, within } from '../lib/company'
 import { Avatar, NoAccess } from '../ui/bits'
@@ -68,4 +70,15 @@ export function EmpAvatar({ e, size = 'sm' }: { e: Employee; size?: 'xs' | 'sm' 
 
 export function EmpStatusPill({ status }: { status: EmpStatus }) {
   return <span className={`pstatus estatus--${status}`}><i aria-hidden="true" />{EMP_STATUS[status]}</span>
+}
+/**
+ * For colleagues: that someone is not at work, by their signed leave, with its last day, or by their record. What kind
+ * of long leave it is stays with Хүний нөөц.
+ */
+export function AwayPill({ s, p }: { s: State; p: Person }) {
+  const status = hrRecord(s, p)?.status
+  const leave = leaveNow(s, p.id)
+  if (status === 'left') return <EmpStatusPill status="left" />
+  if (leave) return <span className="pstatus estatus--leave"><i aria-hidden="true" />{monthDayDots(parse(leave.to))} хүртэл амралттай</span>
+  return status === 'leave' || status === 'childcare' ? <EmpStatusPill status="leave" /> : null
 }

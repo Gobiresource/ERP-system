@@ -285,8 +285,8 @@ async function up(url) {
   ok(Object.values(rows.employees).length === 2 && Object.values(rows.employees).every(e => e.card === true && e.phone === '') && rows.employees.e1.regNo === '' && rows.employees.e2.regNo === 'УБ95050512', 'the staff member\'s browser is sent nobody\'s registration number but their own, and no phone: only who is where in the structure');
   // Department and position have one place, Хүний нөөц (docs/decisions.md, 2026-12-23)
   await b.sync(); await b.go('team');
-  const card = await b.p.locator('.mcard', { hasText: 'Номин' }).innerText();
-  ok(card.includes('Борлуулалт') && card.includes('Менежер') && (await b.main()).includes('1 хүн, 1 хэлтэс'), 'that is enough for their Баг to show the department and position of the employee record');
+  const card = (await b.p.locator('.team__dept', { hasText: 'Номин' }).innerText()).replace(/\s+/g, ' ');
+  ok(card.startsWith('Борлуулалт 1 ') && card.includes('Менежер') && (await b.main()).includes('1 хүн ажиллаж байна.'), 'that is enough for their Баг to show the department and position of the employee record');
   ok(await b.p.locator('.nav__item', { hasText: 'Хүний нөөц' }).count() === 0 && await a.p.locator('.nav__item', { hasText: 'Хүний нөөц' }).count() === 1, 'and has no Хүний нөөц in its menu, as before');
   const tried = await b.p.evaluate(async id => (await fetch('/api/sync', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ since: 0, scope: '', changes: [{ c: 'people', id, ops: [[['account', 'sysadmin'], true]] }] }) })).json(), staffId);
   ok(tried.refused.length === 1 && !(await b.rows()).people[staffId].account.sysadmin, 'asking the server directly for more rights is refused');
@@ -392,8 +392,15 @@ async function up(url) {
   await both.p.locator('#jn-password').fill('Turshilt2026'); await both.p.locator('#jn-again').fill('Turshilt2026'); await both.p.getByRole('button', { name: 'Нэвтрэх', exact: true }).click(); await both.pass();
   await both.p.waitForSelector('dialog.welcome[open] .welcome__name', { timeout: 20000 }).catch(() => {}); await both.wait(1200); await both.skip();
   ok((await both.p.locator('.brand__name').innerText()).includes('Хоёрдугаар') && Object.keys((await both.rows()).companies).length === 2, 'signed in the first time, they are in both, the main one at the head of the menu');
-  await both.go('team');
-  ok((await both.p.locator('.mcard', { hasText: 'Ганаа' }).innerText()).includes('Уурхай') && (await both.main()).includes('Номин'), 'and Баг has their department, and the people of both');
+  // Номин's leave, signed: their colleagues are sent only when they are away
+  const day = n => new Date(Date.now() + 8 * 3600_000 + n * 864e5).toISOString().slice(0, 10);
+  const leave = { id: 'hqv', company: co, by: nominId, kind: 'leave', status: 'open', step: 0, manager: me.id, from: day(-1), to: day(3), days: 3, note: 'Хувийн шалтгаан', history: [{ what: 'sent', by: nominId, at }] };
+  await b.p.evaluate(async x => { await fetch('/api/sync', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ since: 0, scope: '', changes: [{ c: 'hrRequests', id: x.id, ops: [[[], x]], pos: 0 }] }) }); }, leave);
+  await put([{ c: 'hrRequests', id: 'hqv', ops: [[['order'], 'dcv'], [['step'], 2]] }]);
+  await both.sync(); await both.go('team');
+  const parts = await both.p.locator('.team').evaluateAll(l => l.map(x => `${x.querySelector('h2').innerText}: ${[...x.querySelectorAll('.team__name, .mcard')].map(y => y.innerText).join(', ')}`.replace(/\s+/g, ' ')));
+  ok(parts.length === 2 && parts[0].startsWith('Хоёр компанид ажилладаг: Уурхай 1, ') && parts[0].includes('Ганаа') && parts[1].startsWith(`${rows.companies[co].name}: Борлуулалт 1, `) && parts[1].includes('Номин'), 'and Баг has whoever works in both ХХК once, first, then the people of each, all under their departments');
+  ok(parts[1].includes(`${day(3).slice(5).replace('-', '.')} хүртэл амралттай`), 'and says until when a colleague is on leave');
   await both.ctx.close();
 
   // ---- A project's milestones (Үе шат): added, changed and taken away on its page, by anyone on the project
@@ -546,7 +553,7 @@ async function up(url) {
   const lost = a.p.locator('.efile', { hasText: types[0].name });
   ok((await lost.innerText()).includes('«diplom.pdf» файл хадгалагдаагүй байна. Дахин хавсаргана уу.') && await lost.getByRole('button', { name: 'Хавсаргах' }).count() === 1 && await a.p.locator('.emp-tabs').innerText() === counted, 'one attached when only names were kept is asked for again, and does not count as in place');
   // A colleague's focus hours are not known, and not made up
-  await a.go('team'); await a.p.locator('.mcard', { hasText: 'Номин' }).getByRole('button', { name: 'Мэдээлэл харах' }).click(); await a.wait(600);
+  await a.go('team'); await a.p.locator('.mcard', { hasText: 'Номин' }).click(); await a.wait(600);
   ok(!(await a.p.locator('dialog[open]').innerText()).includes('төвлөрсөн'), 'a colleague\'s window gives no focus hours');
   await a.p.keyboard.press('Escape'); await a.wait(500);
   // The process's people: nobody is proposed for a role whose holder is out of the admin's sight
