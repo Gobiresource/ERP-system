@@ -125,9 +125,9 @@ export function useLens(track: RefObject<HTMLElement | null>, lens: RefObject<HT
     }
     place(l.dataset.ready === '1')
     l.dataset.ready = '1'
-    // Snap into place when the layout changes size, e.g. when a window that holds it opens
+    // Snap into place when the layout changes size, e.g. when a window that holds it opens, or an item beside it goes
     const ro = new ResizeObserver(() => { if (!gsap.isTweening(l)) place(false) })
-    ro.observe(t)
+    for (const el of [t, ...t.children]) if (el !== l) ro.observe(el)
     return () => ro.disconnect()
   }, [key, selector, track, lens])
 }
