@@ -294,7 +294,7 @@ async function up(url) {
   ok(Object.values(rows.employees).length === 2 && Object.values(rows.employees).every(e => e.card === true && e.phone === '') && rows.employees.e1.regNo === '' && rows.employees.e2.regNo === 'УБ95050512', 'the staff member\'s browser is sent nobody\'s registration number but their own, and no phone: only who is where in the structure');
   // Department and position have one place, Хүний нөөц (docs/decisions.md, 2026-12-23)
   await b.sync(); await b.go('team');
-  const card = (await b.p.locator('.team__dept', { hasText: 'Номин' }).innerText()).replace(/\s+/g, ' ');
+  const card = (await b.p.locator('.org__dept', { hasText: 'Номин' }).innerText()).replace(/\s+/g, ' ');
   ok(card.startsWith('Борлуулалт 1 ') && card.includes('Менежер') && (await b.main()).includes('1 хүн ажиллаж байна.'), 'that is enough for their Баг to show the department and position of the employee record');
   ok(await b.p.locator('.nav__item', { hasText: 'Хүний нөөц' }).count() === 0 && await a.p.locator('.nav__item', { hasText: 'Хүний нөөц' }).count() === 1, 'and has no Хүний нөөц in its menu, as before');
   const tried = await b.p.evaluate(async id => (await fetch('/api/sync', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ since: 0, scope: '', changes: [{ c: 'people', id, ops: [[['account', 'sysadmin'], true]] }] }) })).json(), staffId);
@@ -407,9 +407,24 @@ async function up(url) {
   await b.p.evaluate(async x => { await fetch('/api/sync', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ since: 0, scope: '', changes: [{ c: 'hrRequests', id: x.id, ops: [[[], x]], pos: 0 }] }) }); }, leave);
   await put([{ c: 'hrRequests', id: 'hqv', ops: [[['order'], 'dcv'], [['step'], 2]] }]);
   await both.sync(); await both.go('team');
-  const parts = await both.p.locator('.team').evaluateAll(l => l.map(x => `${x.querySelector('h2').innerText}: ${[...x.querySelectorAll('.team__name, .mcard')].map(y => y.innerText).join(', ')}`.replace(/\s+/g, ' ')));
-  ok(parts.length === 2 && parts[0].startsWith('Хоёр компанид ажилладаг: Уурхай 1, ') && parts[0].includes('Ганаа') && parts[1].startsWith(`${rows.companies[co].name}: Борлуулалт 1, `) && parts[1].includes('Номин'), 'and Баг has whoever works in both ХХК once, first, then the people of each, all under their departments');
-  ok(parts[1].includes(`${day(3).slice(5).replace('-', '.')} хүртэл амралттай`), 'and says until when a colleague is on leave');
+  const tabs = both.p.locator('.org__tabs button');
+  const names = (await tabs.allInnerTexts()).map(x => x.replace(/\s+/g, ' '));
+  ok(names.length === 2 && names[0].endsWith(`${rows.companies[co2].name} 1 хүн`) && names[1].endsWith(`${rows.companies[co].name} 2 хүн`) && await tabs.nth(0).getAttribute('aria-pressed') === 'true' && (await both.main()).includes('2 компанид 2 хүн ажиллаж байна.'), 'and Баг has both ХХК to pick from, with how many work there, and opens with their main one');
+  await tabs.nth(1).click(); await both.wait(900);
+  const inside = (await both.p.locator('.org__dept').allInnerTexts()).map(x => x.replace(/\s+/g, ' '));
+  ok(inside.length === 2 && inside[0].startsWith('Борлуулалт 1 ') && inside[0].includes('Номин') && inside[0].includes(`${day(3).slice(5).replace('-', '.')} хүртэл амралттай`) && inside[1].startsWith('Уурхай 1 ') && inside[1].includes('Ганаа'), 'the other one pressed, it has its people under their departments, and says until when a colleague is on leave');
+  // Side by side on a computer, one under the other on a phone: each department has a line that ends on its edge
+  const joined = () => both.p.evaluate(() => {
+    const org = document.querySelector('.org'), o = org.getBoundingClientRect();
+    const ends = [...org.querySelectorAll(':scope > svg path')].map(x => x.getPointAtLength(x.getTotalLength())).map(e => [e.x + o.left, e.y + o.top]);
+    const near = (a, b) => Math.abs(a - b) < 2;
+    return [...org.querySelectorAll('.org__depts .org__dept')].map(d => d.getBoundingClientRect())
+      .map(r => (ends.some(([x, y]) => near(y, r.top) && near(x, (r.left + r.right) / 2)) ? 'top' : ends.some(([x, y]) => near(x, r.left) && y > r.top && y < r.top + 50) ? 'side' : 'none')).join();
+  });
+  const wideOnes = await joined(), was = both.p.viewportSize();
+  await both.p.setViewportSize({ width: 390, height: 844 }); await both.wait(900);
+  ok(wideOnes === 'top,top' && await joined() === 'side,side', 'a line leads to every department, on a computer and on a phone');
+  await both.p.setViewportSize(was);
   await both.ctx.close();
 
   // ---- A project's milestones (Үе шат): added, changed and taken away on its page, by anyone on the project

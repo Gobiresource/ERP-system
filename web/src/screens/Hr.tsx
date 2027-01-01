@@ -72,13 +72,15 @@ export function EmpStatusPill({ status }: { status: EmpStatus }) {
   return <span className={`pstatus estatus--${status}`}><i aria-hidden="true" />{EMP_STATUS[status]}</span>
 }
 /**
- * For colleagues: that someone is not at work, by their signed leave, with its last day, or by their record. What kind
- * of long leave it is stays with Хүний нөөц.
+ * For colleagues: that someone is not at work, by their signed leave («01.05 хүртэл», its last day) or by their record
+ * («Чөлөөтэй»). What kind of long leave it is stays with Хүний нөөц.
  */
-export function AwayPill({ s, p }: { s: State; p: Person }) {
-  const status = hrRecord(s, p)?.status
+export function awayNow(s: State, p: Person): string | undefined {
   const leave = leaveNow(s, p.id)
-  if (status === 'left') return <EmpStatusPill status="left" />
-  if (leave) return <span className="pstatus estatus--leave"><i aria-hidden="true" />{monthDayDots(parse(leave.to))} хүртэл амралттай</span>
-  return status === 'leave' || status === 'childcare' ? <EmpStatusPill status="leave" /> : null
+  const status = hrRecord(s, p)?.status
+  return leave ? `${monthDayDots(parse(leave.to))} хүртэл` : status === 'leave' || status === 'childcare' ? EMP_STATUS.leave : undefined
+}
+export function AwayPill({ s, p }: { s: State; p: Person }) {
+  const away = awayNow(s, p)
+  return away ? <span className="pstatus estatus--leave"><i aria-hidden="true" />{away}{leaveNow(s, p.id) && ' амралттай'}</span> : null
 }
