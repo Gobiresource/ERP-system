@@ -87,8 +87,8 @@ export const duration = (m: number) => (m < 60 ? `${m} мин` : `${Math.round((
 /** 25:00 */
 export const clock = (sec: number) => `${pad(Math.floor(Math.max(0, sec) / 60))}:${pad(Math.floor(Math.max(0, sec) % 60))}`
 
-/** Б.Болд */
-export const short = (p: { given: string; family: string }) => `${p.family.charAt(0)}.${p.given}`
+/** Б.Болд; Болд while the record has no Эцэг/эхийн нэр */
+export const short = (p: { given: string; family: string }) => (p.family ? `${p.family.charAt(0)}.` : '') + p.given
 /**
  * Whoever a record names whom this browser is not sent: with a server, in practice the system admin, whom nobody else
  * sees (docs/decisions.md, 2026-11-16)

@@ -25,7 +25,7 @@
 | Хэсэг (`shell/nav.ts`) | Нүүр `House`, Ажил `SquareCheck`, Хүсэлт `Inbox`, Зурвас `MessagesSquare`, Календарь `CalendarDays`, Төсөл `Target`, Ноорог `NotebookPen`, Тайлан `ChartColumn`, Баг `Users`, Хүний нөөц `IdCard`, Бичиг хэрэг `FolderOpen`, Сургалт `GraduationCap`, Удирдлага `ShieldCheck`, Тохиргоо `Settings` |
 | Ажлын төлөв (`ui/bits.tsx`-ийн `STATUS_ICON`) | Хийх `Circle`, Хийж буй `Contrast`, Хянаж буй `Eye`, Дууссан `CircleCheck` |
 | Ажил, төсөл, тов | Яаралтай `Flag`, Дуусах өдөр `Hourglass`, Дэд ажил `ListChecks`, Үе шат `Milestone`, Хяналт `Eye`, Төвлөрөх цаг `Timer`, Уулзалт `Users`, Багийн арга хэмжээ `PartyPopper` |
-| Хүн, цаг | Нэг хүн `User`, олон хүн `Users`, сэтгэгдэл `MessageSquare`, цаг `Clock`, товын цаг `CalendarClock`, эрхгүй буюу хаалттай `Lock` |
+| Хүн, цаг | Нэг хүн `User`, олон хүн `Users`, хэлтэс ба бүтэц `Network`, амралт, чөлөө `TreePalm`, сэтгэгдэл `MessageSquare`, цаг `Clock`, товын цаг `CalendarClock`, эрхгүй буюу хаалттай `Lock` |
 | Үйлдэл | Нэмэх `Plus`, Шинэ зурвас `SquarePen`, Шинэ тов `CalendarPlus`, Хүн нэмэх `UserPlus`, Засах `Pencil`, Хавсаргах `Paperclip`, Устгах `Trash2`, Хаах, хасах `X`, Татах `Download`, Илгээх `Send`, Буцаах `Undo2`, Дахин нээх, дахин хийх `RotateCcw`, Томруулж харах `Maximize2`, Нэвтрэх эрх, нууц үг `KeyRound`, Үүрэг тохируулах `UserCog`, AI-аар хийх `Sparkles` |
 | Хувийн хэргийн баримт (`hr/Overview.tsx`) | Иргэний үнэмлэх `IdCard`, Эрүүл мэнд `HeartPulse`, Жолооны үнэмлэх `Car`, Мэргэжлийн үнэмлэх `Award`, Гэрээ `FilePen`, Туршилтын хугацаа `Hourglass`, бусад `FileWarning` |
 | Горим | Цайвар `Sun`, Бараан `Moon` |
