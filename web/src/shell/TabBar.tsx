@@ -8,9 +8,11 @@ import { useLens } from '../lib/motion'
 import { go } from '../lib/router'
 import { Menu, MenuItem, usePopover } from '../ui/Popover'
 import { navFor } from './nav'
+import { Count, useCounts } from './counts'
 
 export function TabBar() {
   const nav = navFor(useApp())
+  const counts = useCounts()
   const MAIN = nav.slice(0, 4)
   const MORE = nav.slice(4)
   const route = useRoute()
@@ -28,13 +30,15 @@ export function TabBar() {
           {MAIN.map(n => (
             <a key={n.page} href={`#${n.page}`} className="tab" aria-current={route.page === n.page ? 'page' : undefined} data-on={route.page === n.page || undefined}>
               <n.icon className="ico" />
-              <span>{n.label}</span>
+              <span className="tab__text">{n.label}</span>
+              <Count page={n.page} n={counts[n.page]} />
             </a>
           ))}
           <button ref={pop.anchor} type="button" className="tab" aria-haspopup="menu" aria-expanded={pop.open} onClick={pop.toggle} data-on={inMore || undefined}
             aria-current={inMore ? 'page' : undefined}>
             <LayoutGrid className="ico" />
-            <span>Бусад</span>
+            <span className="tab__text">Бусад</span>
+            <Count n={MORE.reduce((sum, n) => sum + (counts[n.page] ?? 0), 0)} />
           </button>
         </div>
       </div>
@@ -43,7 +47,7 @@ export function TabBar() {
       </button>
       <Menu state={pop} label="Бусад хуудас" placement="top-end">
         {MORE.map(n => (
-          <MenuItem key={n.page} icon={<n.icon className="ico" />} onSelect={() => { pop.close(); go(n.page) }}>{n.label}</MenuItem>
+          <MenuItem key={n.page} icon={<n.icon className="ico" />} onSelect={() => { pop.close(); go(n.page) }}>{n.label}<Count page={n.page} n={counts[n.page]} /></MenuItem>
         ))}
       </Menu>
     </nav>
