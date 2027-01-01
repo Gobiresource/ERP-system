@@ -11,7 +11,7 @@ import { OWN_DATA } from '../src/lib/hr.ts'
 import { actorsOf, involves } from '../src/lib/hrRequests.ts'
 import { managerOf, seesAll } from '../src/lib/reports.ts'
 import { teaches } from '../src/lib/training.ts'
-import type { Op } from '../src/lib/patch.ts'
+import { diff, type Op } from '../src/lib/patch.ts'
 import type { Table } from '../src/lib/tables.ts'
 
 /**
@@ -236,8 +236,13 @@ export function may(x: Ctx, c: Table, id: Id, old: unknown, next: unknown, ops: 
       const inIt = (project?: Id) => !project || x.sys || inProject(x.rec<Project>('projects', project), x.me)
       // A new task is its maker's, and goes into a project only by someone in it
       if (!o) return t && t.by === x.me && member(x, t.company) && inIt(t.project) ? null : NO
-      // Changed or removed by whoever made it, is given it, or leads its project: given away too, so not checked after
-      if (!member(x, o.company) || !changesTask(x.s, x.me, o)) return NO
+      // Everyone who sees a task writes on it, in their own name; what is written stays (docs/decisions.md, 2027-01-01)
+      const said = !t || (o.comments.every((k, i) => !!t.comments[i] && !diff(k, t.comments[i]).length) && t.comments.slice(o.comments.length).every(k => k.author === x.me))
+      if (!member(x, o.company) || !said) return NO
+      if (t && ops.length && ops.every(([path]) => path.join() === 'comments')) return null
+      // The rest is changed, and a task removed, by whoever made it, is given it, or leads its project: given away too, so
+      // not checked after
+      if (!changesTask(x.s, x.me, o)) return NO
       return !t || (t.by === o.by && t.company === o.company && (t.project === o.project || inIt(t.project))) ? null : NO
     }
     case 'notices':

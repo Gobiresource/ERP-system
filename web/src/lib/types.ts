@@ -250,10 +250,12 @@ export interface DocType {
   expires: boolean
 }
 
-/** A document in an employee's personal file. The demo keeps only the file name. */
+/** A document in an employee's personal file */
 export interface FileItem {
   type: Id
   file: string
+  /** The file in the file store (lib/files.ts). Older ones have none: only their name was kept (docs/decisions.md, 2027-01-01). */
+  id?: Id
   added: string // YYYY-MM-DD
   expires?: string
 }

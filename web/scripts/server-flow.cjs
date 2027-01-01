@@ -480,6 +480,97 @@ async function up(url) {
   ok(await anon.p.evaluate(async id => (await fetch(`/api/files/${id}`)).status, doc.file.id) === 401, 'nobody who is not signed in gets the file, even with its id');
   await anon.ctx.close();
 
+  // ---- What was found by using the system as its employees, managers and Хүний нөөц do (docs/decisions.md, 2027-01-01)
+  const month = at.slice(0, 7), before = new Date(Date.UTC(+month.slice(0, 4), +month.slice(5) - 2, 1)).toISOString().slice(0, 7);
+  const job = (id, title, more) => ({ c: 'tasks', id, ops: [[[], { id, company: co, title, status: 'todo', prio: 'medium', assignees: [me.id], due: '2027-02-01', estimate: 2, subtasks: [], comments: [], createdAt: at, by: me.id, ...more }]], pos: 0 });
+  await put([job('pt', 'Зургийн даалгавар', { project: pid }), job('gt', 'Тооцоо нэгтгэх', { assignees: [nominId] })]);
+  await a.sync(); await b.sync();
+  // Written on by whoever sees it
+  await b.go(route); await b.p.getByText('Зургийн даалгавар').first().click(); await b.wait(700);
+  ok(await b.p.locator('#tp-new-comment').count() === 1 && await b.p.locator('.tp__foot').count() === 0, 'a colleague\'s task in their project opens to read and write on, with nothing to change or remove');
+  await b.p.locator('#tp-new-comment').fill('Материал ирсэн.'); await b.p.locator('#tp-new-comment').press('Enter'); await b.wait(1500);
+  ok((await a.rows()).tasks.pt.comments[0]?.author === nominId && (await b.p.locator('.tp-comment').innerText()).includes('Материал ирсэн.') && await b.p.locator('.island', { hasText: 'эрх алга' }).count() === 0, 'what they write on it stays, and reaches the others');
+  await b.p.keyboard.press('Escape'); await b.wait(500);
+  // Changed, given on and removed by whoever gave it; done by whoever it is given to
+  const card1 = (x, title) => x.p.locator('.tk-card', { hasText: title }).locator('.tk-card__open');
+  await b.go('tasks'); await card1(b, 'Тооцоо нэгтгэх').click(); await b.wait(700);
+  ok((await b.p.locator('.tp__foot button').allInnerTexts()).map(x => x.trim()).join() === 'Дуусгах,Устгах', 'whoever a task is given to finishes it; its name and day are not theirs to change');
+  await b.p.keyboard.press('Escape'); await b.wait(500);
+  await a.go('tasks'); await card1(a, 'Тооцоо нэгтгэх').click(); await a.wait(700);
+  ok((await a.p.locator('.tp__foot button').allInnerTexts()).map(x => x.trim()).join() === 'Засах,Устгах' && (await a.p.locator('.tp__state').innerText()).includes('Төлвийг зөвхөн хариуцагч өөрчилнө.'), 'whoever gave it may change and remove it, and leaves its state to them');
+  await a.p.getByRole('button', { name: 'Засах', exact: true }).click(); await a.wait(600);
+  const asked = await a.p.locator('dialog[open] [id^="nt-"]').evaluateAll(l => l.map(x => x.id).join());
+  await a.p.locator('#nt-title').fill(''); await a.p.getByRole('button', { name: 'Хадгалах', exact: true }).click(); await a.wait(300);
+  ok(asked === 'nt-title,nt-prio,nt-due,nt-estimate' && (await a.p.locator('.mform__errors li').allInnerTexts()).join('|') === 'Ажлын нэрийг бичнэ үү.', '«Ажил засах» has its name, importance, day and hours, and keeps no task without a name');
+  await a.p.locator('#nt-title').fill('Тооцоо нэгтгэж илгээх'); await a.p.locator('#nt-due').fill('2027-02-10'); await a.p.getByRole('button', { name: 'Хадгалах', exact: true }).click(); await a.wait(1500);
+  let given = (await b.rows()).tasks.gt;
+  ok(given.title === 'Тооцоо нэгтгэж илгээх' && given.due === '2027-02-10' && given.status === 'todo' && (await a.p.locator('.tp__title').innerText()) === 'Тооцоо нэгтгэж илгээх', 'saved, it is back at the task, and the one doing it has it as changed');
+  await a.p.getByRole('button', { name: 'Сонгох', exact: true }).click(); await a.wait(300);
+  await a.p.locator('dialog[open] .people-pick label', { hasText: 'Саруул' }).click(); await a.p.locator('dialog[open] .people-pick label', { hasText: 'Номин' }).click(); await a.wait(1500);
+  ok((await a.rows()).tasks.gt.assignees.join() === me.id && !(await b.rows()).tasks.gt, 'given to someone else, it leaves whoever had it');
+  await a.p.locator('.tp__del').click(); await a.p.locator('.tp__confirm').getByRole('button', { name: 'Устгах' }).click(); await a.wait(1200);
+  const removed = !(await a.rows()).tasks.gt;
+  await a.p.locator('.island__undo').click(); await a.wait(1500);
+  ok(removed && (await a.rows()).tasks.gt?.title === 'Тооцоо нэгтгэж илгээх', 'removed, and back with Буцаах');
+  // A report scored: its plan becomes the writer's tasks, which the server once took none of
+  const report = (id, m, more) => ({ c: 'reports', id, ops: [[[], { id, company: co, person: nominId, month: m, done: [{ id: 'l1', text: 'Тооллого хийсэн' }], issues: '', manager: me.id, sent: at, updated: at, ...more }]], pos: 1 });
+  const KPI = [['k1', 30], ['k2', 25], ['k3', 20], ['k4', 15], ['k5', 10]].map(([id, weight]) => ({ id, name: id, hint: '', weight, points: 4 }));
+  const reported = await b.p.evaluate(async changes => (await fetch('/api/sync', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ since: 0, scope: '', changes }) })).json(), [
+    report('mr1', month, { status: 'sent', plan: [{ id: 'p1', text: 'Үнийн санал авах' }, { id: 'p2', text: 'Гэрээ сунгах' }] }),
+    report('mr2', before, { status: 'scored', scores: KPI, band: { min: 75, name: 'Сайн', bonus: 80 }, scored: at, plan: [{ id: 'p3', text: 'Агуулах цэгцлэх', task: 'never-kept' }] }),
+  ]);
+  await a.sync(); await a.go(`insights-report-${nominId}-${month}-${co}`);
+  for (const c of await a.p.locator('.rcrit').all()) await c.locator('.rscale__opt').nth(3).click();
+  const ticked = await a.p.locator('.rscore__tasks input').isChecked();
+  await a.p.getByRole('button', { name: 'Үнэлэх', exact: true }).click(); await a.wait(1500);
+  const plans = async () => Object.values((await b.rows()).tasks).filter(t => ['Үнийн санал авах', 'Гэрээ сунгах', 'Агуулах цэгцлэх'].includes(t.title));
+  let planned = await plans();
+  ok(reported.refused.length === 0 && ticked && planned.length === 2 && planned.every(t => t.by === me.id && t.assignees.join() === nominId) && await a.p.locator('.rsrc', { hasText: 'Ажил болгосон' }).count() === 2, 'a scored report\'s plan becomes the writer\'s tasks, given by whoever scored it');
+  await b.sync(); await b.go('tasks');
+  ok((await b.main()).includes('Үнийн санал авах') && (await b.main()).includes('Гэрээ сунгах'), 'which are in their Ажил');
+  await a.go(`insights-report-${nominId}-${before}-${co}`);
+  await a.p.locator('.rscore').getByRole('button', { name: 'Засах' }).click(); await a.wait(300);
+  const offered = await a.p.locator('.rscore__tasks').innerText(), off = !(await a.p.locator('.rscore__tasks input').isChecked());
+  await a.p.locator('.rscore__tasks input').check(); await a.p.getByRole('button', { name: 'Хадгалах', exact: true }).click(); await a.wait(1500);
+  planned = await plans();
+  ok(offered.includes('1 мөр ажил болж') && off && planned.length === 3 && (await a.rows()).reports.mr2.plan[0].task === planned.find(t => t.title === 'Агуулах цэгцлэх')?.id, 'a plan whose tasks were lost is made into them by changing the score, when asked');
+  // The personal file keeps the files themselves
+  const scan = await picture(a.p);
+  await a.go('hr-e2'); await a.p.locator('.emp-tabs').getByText('Хувийн хэрэг').click(); await a.wait(300);
+  const row = a.p.locator('.efile').first();
+  const [chooser] = await Promise.all([a.p.waitForEvent('filechooser'), row.getByRole('button', { name: 'Хавсаргах' }).click()]);
+  await chooser.setFiles({ name: 'unemleh.png', mimeType: 'image/png', buffer: scan });
+  queue = '';
+  for (let i = 0; i < 20 && queue !== '[]'; i++) { await a.wait(500); queue = await a.p.evaluate(() => localStorage.getItem('erp:uploads') ?? '[]'); }
+  const item = (await a.rows()).employees.e2.files[0];
+  const back = await a.p.evaluate(async id => { const r = await fetch(`/api/files/${id}`); return r.ok ? (await r.arrayBuffer()).byteLength : r.status; }, item?.id);
+  ok(item?.file === 'unemleh.png' && back === scan.length && (await b.rows()).employees.e2.files.length === 0, 'a file put in a personal file is kept on the server, and its colleagues\' browsers are told of none');
+  await row.getByRole('button', { name: 'Харах' }).click(); await a.wait(1200);
+  ok(await a.p.locator('dialog.viewer[open] img').evaluate(img => (img.complete ? img.naturalWidth : 0)).catch(() => 0) === 600, '«Харах» opens it');
+  await a.p.keyboard.press('Escape'); await a.wait(500);
+  const types = Object.values((await a.rows()).docTypes).filter(t => t.company === co && t.required && t.id !== item.type);
+  const counted = await a.p.locator('.emp-tabs').innerText();
+  await put([{ c: 'employees', id: 'e2', ops: [[['files'], [item, { type: types[0].id, file: 'diplom.pdf', added: '2026-12-01' }]]] }]);
+  await a.sync();
+  const lost = a.p.locator('.efile', { hasText: types[0].name });
+  ok((await lost.innerText()).includes('«diplom.pdf» файл хадгалагдаагүй байна. Дахин хавсаргана уу.') && await lost.getByRole('button', { name: 'Хавсаргах' }).count() === 1 && await a.p.locator('.emp-tabs').innerText() === counted, 'one attached when only names were kept is asked for again, and does not count as in place');
+  // A colleague's focus hours are not known, and not made up
+  await a.go('team'); await a.p.locator('.mcard', { hasText: 'Номин' }).getByRole('button', { name: 'Мэдээлэл харах' }).click(); await a.wait(600);
+  ok(!(await a.p.locator('dialog[open]').innerText()).includes('төвлөрсөн'), 'a colleague\'s window gives no focus hours');
+  await a.p.keyboard.press('Escape'); await a.wait(500);
+  // The process's people: nobody is proposed for a role whose holder is out of the admin's sight
+  await put([{ c: 'people', id: nominId, ops: [[['account', 'access', co, 'admin'], true]] }]);
+  await b.sync(); await b.go('docs-contracts'); await b.p.getByRole('button', { name: 'Үүрэг тохируулах' }).click(); await b.wait(600);
+  const roles = b.p.locator('dialog[open] select[id^="pr-"]:not(#pr-company)');
+  const empty = await roles.evaluateAll(l => l.every(x => x.value === ''));
+  await b.p.getByRole('button', { name: 'Хадгалах', exact: true }).click(); await b.wait(400);
+  ok(empty && await b.p.locator('.mform__errors li').count() === 5 && (await a.rows()).roles[co].director === me.id, 'a role nobody the admin can see holds starts empty, and is not saved so');
+  for (const r of await roles.all()) await r.selectOption(nominId);
+  await b.p.getByRole('button', { name: 'Хадгалах', exact: true }).click(); await b.wait(1500);
+  ok(Object.values((await a.rows()).roles[co]).every(x => x === nominId), 'all five chosen: saved');
+  await put([{ c: 'roles', id: co, ops: [[[], { finance: me.id, legal: me.id, clerk: me.id, director: me.id, supply: me.id }]] }, { c: 'people', id: nominId, ops: [[['account', 'access', co, 'admin'], false]] }]);
+  await a.sync(); await b.sync();
+
   // ---- The look is the device's own, and stays
   await a.p.locator('.tbtn--theme').click(); await a.wait(400);
   await a.p.reload({ waitUntil: 'networkidle' }); await a.wait(900);
