@@ -1,6 +1,6 @@
 // One employee: general details, employment history and the personal file
 import { useRef, useState } from 'react'
-import { CalendarCheck, ChevronLeft, CircleDashed, Download, FileCheck2, FileClock, FileX2, KeyRound, Pencil, Stamp, TriangleAlert, Upload, UserRound, X } from 'lucide-react'
+import { CalendarCheck, ChevronLeft, CircleDashed, Download, FileCheck2, FileClock, FileX2, KeyRound, Paperclip, Pencil, Stamp, TriangleAlert, User, X } from 'lucide-react'
 import type { DocType, Employee, Id } from '../../lib/types'
 import { actions, useApp } from '../../lib/store'
 import { open, toast } from '../../lib/ui'
@@ -35,7 +35,7 @@ export default function EmployeePage({ id }: { id: string }) {
       <div ref={ref}>
         <PageHead title="Ажилтан олдсонгүй" />
         <div className="card glass">
-          <Empty icon={<UserRound className="ico" />} title="Ийм ажилтан алга" text="Бүртгэл нь устсан эсвэл танд харагдахгүй байж магадгүй.">
+          <Empty icon={<User className="ico" />} title="Ийм ажилтан алга" text="Бүртгэл нь устсан эсвэл танд харагдахгүй байж магадгүй.">
             <a className="btn btn--glass" href="#hr-employees">Бүх ажилтан</a>
           </Empty>
         </div>
@@ -275,7 +275,7 @@ function PersonalFile({ e, types, edit }: { e: Employee; types: DocType[]; edit:
                 {item?.id && <button type="button" className="btn btn--glass btn--sm" onClick={() => setView({ id: item.id!, name: item.file, sub: `${short(e)}, ${t.name}` })}>Харах<span className="sr-only">: {t.name}</span></button>}
                 {edit && (
                   <button type="button" className="btn btn--glass btn--sm" onClick={() => pick(t)}>
-                    <Upload className="ico" />{item?.id ? 'Солих' : 'Хавсаргах'}<span className="sr-only">: {t.name}</span>
+                    <Paperclip className="ico" />{item?.id ? 'Солих' : 'Хавсаргах'}<span className="sr-only">: {t.name}</span>
                   </button>
                 )}
                 {!edit ? null : item ? (

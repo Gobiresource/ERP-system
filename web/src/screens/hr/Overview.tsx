@@ -1,6 +1,6 @@
 // HR overview: headcount, alerts, recent movement and who works here
 import { useLayoutEffect, useRef, useState } from 'react'
-import { ArrowRight, Award, Cake, Car, CircleCheck, FilePen, FileWarning, HeartPulse, Hourglass, IdCard, UsersRound } from 'lucide-react'
+import { ArrowRight, Award, Cake, Car, CircleCheck, FilePen, FileWarning, HeartPulse, Hourglass, IdCard, Users } from 'lucide-react'
 import type { Employee, State } from '../../lib/types'
 import { enter, usePageEnter } from '../../lib/motion'
 import { ALERT_DAYS, EMP_STATUS, MOVE, ageOn, alertsOf, current, dots, fileScore, persons, readRegNo, whenEnds, type Alert } from '../../lib/hr'
@@ -169,7 +169,7 @@ function Movement({ s }: { s: State }) {
         </div>
       </div>
       {events.length === 0 ? (
-        <Empty icon={<UsersRound className="ico" />} title="Сүүлийн 12 сард орсон, гарсан хүн алга" />
+        <Empty icon={<Users className="ico" />} title="Сүүлийн 12 сард орсон, гарсан хүн алга" />
       ) : (
         <ul className="hr-people">
           {shown.map(({ e, date, joined, note }) => {

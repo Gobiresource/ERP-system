@@ -1,6 +1,6 @@
 // Task details: status, people and dates, subtasks, comments, done / reopen, delete.
 import { useState } from 'react'
-import { Clock, Hourglass, Pencil, RotateCcw, Target, Trash, User } from 'lucide-react'
+import { Clock, Hourglass, Pencil, RotateCcw, Target, Trash2, User } from 'lucide-react'
 import '../styles/screens/tasks.css'
 import type { TaskStatus } from '../lib/types'
 import { actions, pickable, scoped, useApp } from '../lib/store'
@@ -187,7 +187,7 @@ function Body({ id }: { id: string }) {
           ))}
           {sets && <button type="button" className="btn btn--glass" onClick={() => open({ kind: 'editTask', id: t.id })}><Pencil className="ico" />Засах</button>}
           <button type="button" className="btn btn--ghost tp__del" style={{ color: 'var(--bad-ink)' }} onClick={() => setConfirm(true)}>
-            <Trash className="ico" />
+            <Trash2 className="ico" />
             Устгах
           </button>
         </div>

@@ -263,11 +263,11 @@ async function up(url) {
   await put([{ c: 'chats', id: 'chg', ops: [[[], { id: 'chg', kind: 'group', name: 'Хамт олон', hue: 'green', members: [me.id, nominId], by: me.id, created: at, read: {} }]], pos: 2 }]);
   const mark = x => x.p.locator('.citem', { hasText: 'Хамт олон' }).locator('.cmark svg').getAttribute('class');
   await b.sync(); await b.go('chat-chg');
-  const before = await mark(b);
+  const plain = await mark(b);
   await b.p.getByRole('button', { name: 'Бүлэг засах' }).click(); await b.wait(500);
   await b.p.locator('.cmarks label[title="Тээвэр"]').click(); await b.p.getByRole('button', { name: 'Хадгалах', exact: true }).click(); await b.wait(900);
   await b.sync(); await a.sync(); await a.go('chat');
-  ok(before.includes('lucide-users') && (await mark(a)).includes('lucide-truck'), 'a group without an icon shows people; the icon a member picks for it reaches the others');
+  ok(plain.includes('lucide-users') && (await mark(a)).includes('lucide-truck'), 'a group without an icon shows people; the icon a member picks for it reaches the others');
   await addTask(b, 'Тайлан нэгтгэх');
   await a.sync(); await a.go('tasks');
   ok(!(await a.main()).includes('Тайлан нэгтгэх') && (await a.main()).includes('Гэрээний төсөл бэлтгэх'), 'the other\'s own task stays out of the admin\'s Ажил, though the system admin may see every task');

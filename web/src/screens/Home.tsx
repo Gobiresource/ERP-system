@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { ArrowUpRight, AtSign, BadgeCheck, CalendarClock, CircleCheck, Eye, Pause, Play, Plus, Square, UserPlus } from 'lucide-react'
+import { ArrowUpRight, AtSign, BadgeCheck, CalendarClock, CalendarDays, CircleCheck, Eye, Pause, Play, Plus, Square, UserPlus } from 'lucide-react'
 import '../styles/screens/home.css'
 import type { NoteKind, Task } from '../lib/types'
 import { scoped, useApp } from '../lib/store'
@@ -64,7 +64,7 @@ export default function Home() {
                 {next.start.startsWith(t) ? `Дараагийн тов: ${hm(parse(next.start))}` : `Дараагийн тов: ${dueLabel(next.start.slice(0, 10))}`}
               </button>
             ) : (
-              <button type="button" className="btn btn--accent" onClick={() => go('calendar')}><CalendarClock className="ico" />Календарь</button>
+              <button type="button" className="btn btn--accent" onClick={() => go('calendar')}><CalendarDays className="ico" />Календарь</button>
             )}
           </>
         }

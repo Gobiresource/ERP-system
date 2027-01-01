@@ -3,7 +3,7 @@
 // Timely's employees are matched to ours by registration number; those in one system only are listed apart. Without
 // Timely, a made-up month says "Жишээ" (lib/attendance.ts, docs/decisions.md, 2026-10-31).
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
-import { ArrowDown, ArrowUp, ChevronLeft, CircleAlert, CircleCheck, LoaderCircle, LockKeyhole, RefreshCw, TreePalm, UserRound } from 'lucide-react'
+import { ArrowDown, ArrowUp, ChevronLeft, CircleAlert, CircleCheck, LoaderCircle, Lock, RefreshCw, TreePalm, User } from 'lucide-react'
 import '../../styles/screens/attendance.css'
 import type { State, TimelyDay, TimelyEmployee, TimelyMonth } from '../../lib/types'
 import { actions, useApp } from '../../lib/store'
@@ -197,7 +197,7 @@ function TimelyBar({ a }: { a: Att }) {
   if (timely.locked) {
     return (
       <div className="sbar" role="status">
-        <LockKeyhole className="ico" />
+        <Lock className="ico" />
         <span><b>Ирц кодоор хамгаалагдсан.</b> Жинхэнэ ирцийг харахын тулд кодоо бичнэ үү.{demo}</span>
         <Unlock onOpen={a.check} />
         {showDemo}
@@ -281,7 +281,7 @@ function Waiting({ a }: { a: Att }) {
   }
   return (
     <section className="card glass" data-enter>
-      <Empty icon={<UserRound className="ico" />} title="Ирцийн мэдээлэл алга"
+      <Empty icon={<User className="ico" />} title="Ирцийн мэдээлэл алга"
         text={a.timely.locked
           ? 'Кодоо бичсэний дараа ажилтан бүрийн ажилласан өдөр, цаг, ээлжийн амралтын үлдэгдэл энд харагдана.'
           : 'Timely холбогдсоны дараа ажилтан бүрийн ажилласан өдөр, цаг, ээлжийн амралтын үлдэгдэл энд харагдана.'} />
@@ -294,7 +294,7 @@ function Who({ r, sub }: { r: Row; sub?: string }) {
   const hr = hrView(useApp())
   return (
     <span className="etable__who">
-      {r.e ? <EmpAvatar e={r.e} size="sm" /> : <span className="att-stranger" aria-hidden="true"><UserRound className="ico" /></span>}
+      {r.e ? <EmpAvatar e={r.e} size="sm" /> : <span className="att-stranger" aria-hidden="true"><User className="ico" /></span>}
       <span>
         <a href={`#hr-attendance-${keyOf(r)}`}>{r.e ? short(r.e) : tname(r.t)}</a>
         <small>{sub ?? (r.e ? hr.position(r.e.position)?.name : r.t.position)}</small>
@@ -385,8 +385,8 @@ function Everyone({ s, rows }: { s: State; rows: Row[] }) {
     return (
       <section className="card glass span-12" data-enter>
         {hr.access.attendance === 'all'
-          ? <Empty icon={<UserRound className="ico" />} title="Ирцийн мэдээлэл алга" text="Timely-д энэ сарын ирц бүртгэгдээгүй байна." />
-          : <Empty icon={<UserRound className="ico" />} title="Таны хариуцсан ажилтны ирц алга" text="Ажилтан Хүний нөөцөд бүртгэгдэж, шууд удирдлагаар нь та сонгогдсон үед ирц нь энд харагдана." />}
+          ? <Empty icon={<User className="ico" />} title="Ирцийн мэдээлэл алга" text="Timely-д энэ сарын ирц бүртгэгдээгүй байна." />
+          : <Empty icon={<User className="ico" />} title="Таны хариуцсан ажилтны ирц алга" text="Ажилтан Хүний нөөцөд бүртгэгдэж, шууд удирдлагаар нь та сонгогдсон үед ирц нь энд харагдана." />}
       </section>
     )
   }
@@ -559,7 +559,7 @@ export function AttendanceOne({ id }: { id: string }) {
         <Waiting a={a} />
       ) : !row ? (
         <section className="card glass" data-enter>
-          <Empty icon={<UserRound className="ico" />} title="Энэ ажилтан Timely-д олдсонгүй"
+          <Empty icon={<User className="ico" />} title="Энэ ажилтан Timely-д олдсонгүй"
             text={ours ? ours.regNo ? `Timely-д ${ours.regNo} регистрийн дугаартай ажилтан байхгүй. Дугаарыг хоёр системд шалгана уу.` : ours.card && ours.user !== a.s.me ? 'Регистрийн дугаарыг хоёр системд шалгана уу.' : 'Регистрийн дугаар нь Хүний нөөцөд бүртгэгдээгүй байна.' : 'Ажилтан бүртгэлээс хасагдсан эсвэл өөр ХХК-д байж магадгүй.'}>
             <a className="btn btn--glass" href="#hr-attendance">Бүх ажилтны ирц харах</a>
           </Empty>

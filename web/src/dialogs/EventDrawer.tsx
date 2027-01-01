@@ -1,5 +1,5 @@
 // Event details: when, where, project, people; delete with Undo.
-import { CalendarClock, MapPin, Target, Trash } from 'lucide-react'
+import { CalendarClock, MapPin, Target, Trash2 } from 'lucide-react'
 import '../styles/screens/calendar.css'
 import '../styles/screens/team.css'
 import { actions, scoped, useApp } from '../lib/store'
@@ -82,7 +82,7 @@ function Body({ id }: { id: string }) {
       </section>
       <div className="tp__foot">
         <button type="button" className="btn btn--ghost tp__del" style={{ color: 'var(--bad-ink)' }} onClick={remove}>
-          <Trash className="ico" />
+          <Trash2 className="ico" />
           Устгах
         </button>
       </div>

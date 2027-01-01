@@ -28,7 +28,7 @@ mark { background: var(--accent-soft); color: inherit; border-radius: 4px; paddi
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .tnum { font-variant-numeric: tabular-nums; }
 .muted { color: var(--text-2); }
-/* Icons come in four sizes (erp-ui-guidelines, «Icon»): 16 beside text of 14 px or less, 20 for the rest, 24 alone in a
+/* Icons come in four sizes (erp-ui-guidelines, references/icons.md): 16 beside text of 14 px or less, 20 for the rest, 24 alone in a
    button or the menu, 32 alone in a big place. A rule sets only --ico; the line follows it, 2.1 at 16 and 1.8 from 20 up,
    so that all look equally heavy. */
 .ico { --ico: 20px; width: var(--ico); height: var(--ico); flex: none; stroke-width: max(1.8px, 6.9px - .3 * var(--ico)); }
