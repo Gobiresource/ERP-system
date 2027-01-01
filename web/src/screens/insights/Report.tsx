@@ -10,7 +10,7 @@ import { here } from '../../lib/company'
 import { open, toast } from '../../lib/ui'
 import { usePageEnter } from '../../lib/motion'
 import { cid } from '../../lib/draft'
-import { POINTS, bandOf, blankReport, dueName, factsOf, findReport, fromSystem, isLate, kpiOf, managerOf, mayScore, nextMonth, ofMonth, prevMonth, recordOf, seesAll, stateOf, total, writers } from '../../lib/reports'
+import { POINTS, bandOf, blankReport, dueName, factsOf, findReport, fromSystem, isLate, kpiOf, managerOf, mayScore, nextMonth, ofMonth, prevMonth, recordOf, seesAll, stateOf, total, untasked, writers } from '../../lib/reports'
 import { ago, monthTitle, parse, short } from '../../lib/format'
 import { accessOf } from '../../lib/access'
 import { PageHead } from '../../ui/PageHead'
@@ -305,9 +305,10 @@ function Score({ r, who }: { r: MonthReport; who: Id }) {
   const criteria: Criterion[] = r.scores ?? rules.criteria
   const [points, setPoints] = useState<Record<Id, number>>(() => Object.fromEntries((r.scores ?? []).map(c => [c.id, c.points])))
   const [comment, setComment] = useState(r.comment ?? '')
-  const [tasks, setTasks] = useState(true)
+  // Changing a score makes tasks only when asked: one made before may have been removed since
+  const [tasks, setTasks] = useState(r.status === 'sent')
   const [error, setError] = useState('')
-  const open1 = r.plan.filter(l => !l.task).length
+  const open1 = untasked(s, r).length
   const sum = criteria.every(c => points[c.id]) ? total(criteria.map(c => ({ weight: c.weight, points: points[c.id] }))) : null
   if (!edit) {
     if (r.status !== 'scored' || !r.scores) return null

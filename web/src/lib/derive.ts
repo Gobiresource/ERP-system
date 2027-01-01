@@ -55,13 +55,6 @@ export const focusToday = (log: FocusLog[]) => {
   return { minutes: list.reduce((n, f) => n + f.minutes, 0), sessions: list.length }
 }
 
-/** Demo-only focus hours for colleagues (only your own sessions are recorded for now) */
-export function demoFocusHours(p: Person) {
-  let h = 0
-  for (const c of p.id) h = (h * 31 + c.charCodeAt(0)) % 997
-  return Math.round(((h % 50) / 10 + (p.presence === 'focus' ? 2 : 0.5)) * 10) / 10
-}
-
 export const isToday = (s: string) => s.slice(0, 10) === today()
 export const thisWeek = (s: string) => {
   const start = weekStart(new Date())
