@@ -22,8 +22,8 @@ export function DueTag({ task, className = 'tk-due' }: { task: Task; className?:
 }
 
 /**
- * Only the people responsible (хариуцагч) move a task to another state, finish it, change it or delete it; everyone else,
- * the one who sent it too, looks and comments (the user's choice, 2026-11-02)
+ * Only the people responsible (хариуцагч) move a task to another state, finish it and keep its subtasks (the user's
+ * choice, 2026-11-02). What it is and whose, whoever gave it changes too (lib/access.ts setsTask); the rest look and comment.
  */
 export const mayChange = (t: Task, me: Id) => t.assignees.includes(me)
 
