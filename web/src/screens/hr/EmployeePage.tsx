@@ -5,8 +5,8 @@ import type { DocType, Employee, Id } from '../../lib/types'
 import { actions, useApp } from '../../lib/store'
 import { open, toast } from '../../lib/ui'
 import { usePageEnter } from '../../lib/motion'
-import { ALERT_DAYS, CONTRACT, MOVE, MOVE_HUE, ageOn, alertsOf, current, dots, fileScore, fileState, readRegNo, tenure, whenEnds, type FileState } from '../../lib/hr'
-import { accessOf, docView, grants, hrView, noLogin } from '../../lib/access'
+import { ALERT_DAYS, CONTRACT, MOVE, MOVE_HUE, ageOn, alertsOf, current, dots, fileScore, fileState, isLate, readRegNo, tenure, userOf, whenEnds, type FileState } from '../../lib/hr'
+import { accessOf, docView, grants, hrView, managesAccount, noLogin } from '../../lib/access'
 import { coName } from '../../lib/company'
 import { addDays, daysFromToday, short, today, ymd } from '../../lib/format'
 import { bossOf } from '../../lib/reports'
@@ -50,7 +50,7 @@ export default function EmployeePage({ id }: { id: string }) {
   const dept = hr.dept(e.dept)
   const f = fileScore(e, types)
   const end = e.contract.end ? daysFromToday(e.contract.end) : null
-  const alerts = alertsOf([e], types)
+  const alerts = alertsOf(s, [e], types)
   const user = s.people.find(p => p.id === e.user && !p.account?.removed)
 
   return (
@@ -77,6 +77,8 @@ export default function EmployeePage({ id }: { id: string }) {
               {may.attendance !== 'none' && <a className="btn btn--glass" href={`#hr-attendance-${e.id}`}><CalendarCheck className="ico" />Ирц</a>}
               {may.hrEdit && <a className="btn btn--glass" href={`#hr-${e.id}-edit`}><Pencil className="ico" />Засах</a>}
               {grants(may) && current(e) && noLogin(s, e) && <button type="button" className="btn btn--glass" onClick={() => open({ kind: 'invite', employee: e.id })}><KeyRound className="ico" />Нэвтрэх эрх өгөх</button>}
+              {/* Left, with the way in still theirs, or things on them: closed here, and those handed over (lib/leaving.ts) */}
+              {!current(e) && userOf(s, e) && e.user !== s.me && managesAccount(s, s.me, e.user!) && <button type="button" className="btn btn--glass" onClick={() => open({ kind: 'removeUser', id: e.user!, company: e.company })}><KeyRound className="ico" />Нэвтрэх эрхийг хаах</button>}
             </>
           }
         />
@@ -92,12 +94,12 @@ export default function EmployeePage({ id }: { id: string }) {
         )}
       </div>
 
-      {alerts.length > 0 && e.status !== 'left' && (
+      {alerts.length > 0 && (
         <div className="emp-alerts" role="note" data-enter>
           {alerts.map(a => (
-            <p key={`${a.kind}-${a.what}`} className={a.days < 0 ? 'is-late' : undefined}>
+            <p key={`${a.kind}-${a.what}`} className={isLate(a) ? 'is-late' : undefined}>
               <TriangleAlert className="ico" />
-              <span><b>{a.what}</b> {whenEnds(a.days).toLowerCase()} ({dots(a.date)})</span>
+              <span><b>{a.what}</b>{a.ends && ` ${whenEnds(a.ends.days).toLowerCase()} (${dots(a.ends.date)})`}</span>
             </p>
           ))}
         </div>
@@ -155,7 +157,7 @@ function General({ e }: { e: Employee }) {
           <Row label="Ажилтны код"><span className="tnum">{e.code}</span></Row>
           <Row label="Хэлтэс">{hr.dept(e.dept)?.name}</Row>
           <Row label="Албан тушаал">{hr.position(e.position)?.name}</Row>
-          <Row label="Шууд удирдлага">{boss === 'none' ? 'Байхгүй, сарын тайлан өгөхгүй' : boss && `${short(boss)}, ${hr.position(boss.position)?.name}`}</Row>
+          <Row label="Шууд удирдлага">{boss === 'none' ? e.noBoss && 'Байхгүй, сарын тайлан өгөхгүй' : boss && `${short(boss)}, ${hr.position(boss.position)?.name}`}</Row>
           <Row label="Ажилд орсон огноо"><span className="tnum">{dots(e.hired)}</span></Row>
           <Row label="Туршилтын хугацаа">
             {e.probationEnd ? <span className="tnum">{dots(e.probationEnd)}{prob !== null && prob >= 0 ? ` хүртэл` : ''}</span> : e.moves.some(m => m.kind === 'confirmed') ? 'Дууссан' : e.status === 'probation' ? null : 'Туршилтгүй'}

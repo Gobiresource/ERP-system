@@ -181,7 +181,7 @@ export interface Notice {
   /** What a click opens (ui/notices.ts): a task, a project or something else; a report's `id` is its page's; `tasks` is Ажил itself, for several at once */
   task?: Id
   project?: Id
-  about?: { what: 'event' | 'hrRequest' | 'request' | 'contract' | 'report' | 'chat'; id: Id } | { what: 'tasks' }
+  about?: { what: 'event' | 'hrRequest' | 'request' | 'contract' | 'report' | 'chat' | 'employee'; id: Id } | { what: 'tasks' }
 }
 
 export interface FocusLog {
@@ -290,6 +290,8 @@ export interface Employee {
   hue: Hue
   /** Шууд удирдлага (an employee) when not the head of the department; 'none' for the top, who gives no monthly report */
   manager?: Id | 'none'
+  /** That 'none' is Хүний нөөц's own choice: a record made with someone's access starts without a manager, for them to set (hr.ts alertsOf) */
+  noBoss?: true
   /** On a day the status changed, the status the day began with: a second change that day replaces the first (store.ts) */
   dayStart?: { date: string; status: EmpStatus }
   /**

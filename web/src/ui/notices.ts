@@ -26,6 +26,7 @@ export function openNotice(n: Notice) {
     case 'contract': return go('docs', `contract-${id}`)
     case 'report': return go('insights', `report-${id}`)
     case 'chat': return go('chat', id)
+    case 'employee': return go('hr', `${id}-edit`)
     case 'tasks': return go('tasks')
   }
 }

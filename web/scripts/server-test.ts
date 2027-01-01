@@ -14,8 +14,9 @@ import { restDb } from './d1-rest.ts'
 import { PRESETS, NO_ACCESS, grants } from '../src/lib/access.ts'
 import { Mirror, type Answer, type Change } from '../src/lib/merge.ts'
 import { diff, type Op } from '../src/lib/patch.ts'
+import { alertsOf } from '../src/lib/hr.ts'
 import { LISTS, MAPS, type Shared, type Table } from '../src/lib/tables.ts'
-import type { Access, Employee, Person } from '../src/lib/types.ts'
+import type { Access, Employee, Person, State } from '../src/lib/types.ts'
 
 let failed = 0
 let passed = 0
@@ -1207,6 +1208,22 @@ async function main() {
     ok(r.j.refused.length === 0 && (await texts(top)).includes('Тушаалд гарын үсэг зурна уу.'), 'they approve the leave, and it goes on')
     r = await heir.push([{ c: 'reports', id: 'mr7', ops: [[['status'], 'scored'], [['scores'], [{ id: 'k1', name: '', weight: 1, points: 4 }]], [['manager'], 'u94']] }])
     ok(r.j.refused.length === 0 && (await texts(worker)).includes('Т.Залгамж таны 12-р сарын тайланг үнэллээ.'), 'and score the report')
+
+    // Someone new, by access alone: Хүний нөөц hears of the record, and has it before them until its place is set
+    r = await top.call('POST', 'invite', { person: at('u96', 'Шинэ', ''), hire: employee('e96', 'c7', 'u96', 'Шинэ', { dept: '', position: '', manager: 'none' }) })
+    ok(r.status === 200 && (await texts(keeper)) === 'Шинэ ажилтан бүртгэгдлээ: О.Шинэ. Хэлтэс, шууд удирдлагыг нь сонгоно уу.', 'a record made with the access is told to Хүний нөөц, who fills in the rest')
+    /** «Анхаарах зүйл» on that record, as Хүний нөөц's browser works it out */
+    const alerts = () => {
+      const s = { people: keeper.ids('people').map(id => keeper.get('people', id)), employees: keeper.ids('employees').map(id => keeper.get('employees', id)), roles: { c7: keeper.get('roles', 'c7') } } as unknown as State
+      return alertsOf(s, s.employees.filter(e => e.id === 'e96'), []).map(a => `${a.employee.given}: ${a.what}`).join(' | ')
+    }
+    ok(alerts() === 'Шинэ: Хэлтэс, албан тушаал, шууд удирдлага сонгоогүй', `and it stays on their list: ${alerts()}`)
+    const fill = async (more: Partial<Employee>) => (await keeper.edit<Employee>('employees', 'e96', e => ({ ...e, ...more })), alerts())
+    ok((await fill({ dept: 'd7', position: 'o1' })) === 'Шинэ: Шууд удирдлага сонгоогүй' && (await fill({ noBoss: true })) === '' && (await fill({ noBoss: undefined, manager: undefined })) === '', 'until the department is set, and a manager chosen, or that there is none')
+    ok((await fill({ status: 'left' })) === 'Шинэ: Ажлаас гарсан ч нэвтрэх эрхтэй', 'marked as having left, with the way in still open: that is on it')
+    await go(keeper, { who: 'u96', company: 'c7', to: {} })
+    await keeper.pull()
+    ok(alerts() === '', 'and goes once it is closed')
 
     // Out of one ХХК, working on in the other
     ok((await go(keeper, { who: 'u95', company: 'c7' })).status === 403, 'Хүний нөөц of one ХХК does not let go someone who works in another too')

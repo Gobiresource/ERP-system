@@ -82,30 +82,46 @@ export function fileScore(e: Employee, types: DocType[]) {
   return { done, total: req.length }
 }
 
-export type AlertKind = 'contract' | 'probation' | 'file'
+/** The person of an HR record, while they have a way into its ХХК; lib/leaving.ts takes it away */
+export const userOf = (s: Pick<State, 'people'>, e: Employee) => s.people.find(p => p.id === e.user && !!p.account && !p.account.removed && p.companies.includes(e.company))
+
+export type AlertKind = 'contract' | 'probation' | 'file' | 'place' | 'access'
 export interface Alert {
   kind: AlertKind
   employee: Employee
   what: string
-  date: string
-  /** Days left; below zero once the date has passed */
-  days: number
+  /** What ends, and the days left: below zero once the date has passed. What is missing or wrong today has neither. */
+  ends?: { date: string; days: number }
 }
+/** Red, before the rest: it has ended, or someone who left can still sign in */
+export const isLate = (a: Alert) => a.kind === 'access' || (!!a.ends && a.ends.days < 0)
 
-/** Contracts, probations and documents that end within ALERT_DAYS or have already ended, soonest first */
-export function alertsOf(employees: Employee[], types: DocType[]): Alert[] {
+/**
+ * What of these employees waits for Хүний нөөц: someone who left and can still sign in, contracts, probations and
+ * documents that have ended, a record without its place in the structure, then what ends within ALERT_DAYS, soonest
+ * first. Access makes a record without that place (store.ts invite): until it is set, no manager sees the person's
+ * requests and no monthly report is asked (docs/decisions.md, 2027-01-01).
+ */
+export function alertsOf(s: Pick<State, 'people' | 'employees' | 'roles'>, employees: Employee[], types: DocType[]): Alert[] {
   const out: Alert[] = []
   for (const e of employees) {
-    if (!current(e)) continue
+    const user = userOf(s, e)
+    if (!current(e)) {
+      if (user?.account?.active && !s.employees.some(x => x.user === e.user && x.company === e.company && current(x))) out.push({ kind: 'access', employee: e, what: 'Ажлаас гарсан ч нэвтрэх эрхтэй' })
+      continue
+    }
+    const place = [!e.dept && 'хэлтэс', !e.position && 'албан тушаал', user && e.manager === 'none' && !e.noBoss && s.roles[e.company]?.director !== user.id && 'шууд удирдлага'].filter(Boolean).join(', ')
+    if (place) out.push({ kind: 'place', employee: e, what: `${place[0].toUpperCase()}${place.slice(1)} сонгоогүй` })
     const add = (kind: AlertKind, what: string, date: string) => {
       const days = daysFromToday(date)
-      if (days <= ALERT_DAYS) out.push({ kind, employee: e, what, date, days })
+      if (days <= ALERT_DAYS) out.push({ kind, employee: e, what, ends: { date, days } })
     }
     if (e.contract.kind !== 'open' && e.contract.end) add('contract', 'Хөдөлмөрийн гэрээ', e.contract.end)
     if (e.status === 'probation' && e.probationEnd) add('probation', 'Туршилтын хугацаа', e.probationEnd)
     for (const f of e.files) if (f.expires) add('file', types.find(t => t.id === f.type)?.name ?? 'Баримт', f.expires)
   }
-  return out.sort((a, b) => a.days - b.days)
+  const order = (a: Alert) => (a.kind === 'access' ? -1e6 : a.ends?.days ?? -0.5)
+  return out.sort((a, b) => order(a) - order(b))
 }
 
 /** "9 хоногийн дараа дуусна", "Өнөөдөр дуусна", "3 хоногийн өмнө дууссан" */

@@ -201,6 +201,8 @@ export function noticesOf(s: State, by: Id, written: Written[], hide = false): {
     if (d?.head && d.head !== o?.head) teller(d.company, {})(s.employees.find(e => e.id === d.head)?.user, 'task', n => `${n(by)} таныг хэлтсийн даргаар томиллоо: ${d.name}. Ажилтнуудын хүсэлт, сарын тайлан танд ирнэ.`)
   }
   const employee = (o?: Employee, e?: Employee) => {
+    // Made with the access someone else gave (store.ts invite): its place in the structure is Хүний нөөц's to set
+    if (e && !o && !e.dept) for (const to of actorsOf(s, { company: e.company }, 'hr')) teller(e.company, { about: { what: 'employee', id: e.id } })(to, 'task', () => `Шинэ ажилтан бүртгэгдлээ: ${short(e)}. Хэлтэс, шууд удирдлагыг нь сонгоно уу.`)
     const to = e && current(e) && e.manager !== o?.manager && s.employees.find(x => x.id === e.manager)?.user
     if (to) pile(staff, to, e)
   }

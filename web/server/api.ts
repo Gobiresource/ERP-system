@@ -299,7 +299,7 @@ async function invite(db: Db, x: Ctx, b: Body) {
   if (h) changes.push({ c: 'employees', id: h.id, ops: [[[], h]], pos: x.s.employees.length + 1 })
   // By link: a password nobody knows, until the person sets their own
   const [salt, hash] = byLink ? [b64(crypto.getRandomValues(new Uint8Array(16))), random()] : [b.salt as string, await kept(b.hash as string)]
-  const refused = await push(db, null, changes, [db.prepare(`INSERT INTO accounts (person, login, salt, hash) VALUES (?, ?, ?, ?)`).bind(p.id, a.login, salt, hash)])
+  const refused = await push(db, null, changes, [db.prepare(`INSERT INTO accounts (person, login, salt, hash) VALUES (?, ?, ?, ?)`).bind(p.id, a.login, salt, hash)], x.me)
   if (refused.some(r => r[2])) return said('Хэрэглэгчийг нэмж чадсангүй. Дахин оролдоно уу.', 409)
   return json(byLink ? { link: await newLink(db, p.id) } : { ok: true })
 }
