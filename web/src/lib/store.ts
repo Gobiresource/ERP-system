@@ -135,11 +135,11 @@ const PREFS = 'erp:prefs'
 function tellThem(was: State, now: State): State {
   const written = TOLD.flatMap((c): Written[] => {
     if (was[c] === now[c]) return []
-    const before = new Map<Id, unknown>(was[c].map(r => [r.id, r]))
-    const after = new Set<Id>(now[c].map(r => r.id))
+    const rows = (s: State) => new Map<Id, unknown>(c === 'roles' ? Object.entries(s.roles) : s[c].map(r => [r.id, r]))
+    const [before, after] = [rows(was), rows(now)]
     return [
-      ...now[c].filter(r => before.get(r.id) !== r).map(r => ({ c, id: r.id, old: before.get(r.id), next: r, back: was.notices.some(n => n.id.startsWith(`off-${r.id}-`)) })),
-      ...was[c].filter(r => !after.has(r.id)).map(r => ({ c, id: r.id, old: r })),
+      ...[...after].filter(([id, r]) => before.get(id) !== r).map(([id, r]) => ({ c, id, old: before.get(id), next: r, back: was.notices.some(n => n.id.startsWith(`off-${id}-`)) })),
+      ...[...before].filter(([id]) => !after.has(id)).map(([id, r]) => ({ c, id, old: r })),
     ]
   })
   if (!written.length) return now

@@ -2,12 +2,12 @@
 // (docs/decisions.md, 2027-01-01). Worked out here from the records as they were written, so no screen has to remember
 // to tell anyone: by the server for whoever signs in there (server/data.ts), by the store without one (lib/store.ts).
 // Nobody is told what they did themselves. The server reads this, so it must load on Node as it is.
-import type { CalEvent, Contract, ContractStage, DocRequest, HrRequest, HrRequestKind, HrStep, Id, LeaveRequest, Message, MonthReport, NoteKind, Notice, Project, State, Task } from './types.ts'
+import type { CalEvent, Contract, ContractStage, Department, DocRequest, Employee, HrRequest, HrRequestKind, HrStep, Id, LeaveRequest, Message, MonthReport, NoteKind, Notice, ProcessRole, Project, State, Task } from './types.ts'
 import { accessOf, seesTask } from './access.ts'
-import { deciders, rolesOf } from './contracts.ts'
+import { ALL_ROLES, ROLE, deciders, rolesOf } from './contracts.ts'
 import { cid } from './draft.ts'
 import { UNSEEN, short } from './format.ts'
-import { dots } from './hr.ts'
+import { current, dots } from './hr.ts'
 import { actorsOf, hoursText, stepOf } from './hrRequests.ts'
 import { ofMonth } from './reports.ts'
 import type { Table } from './tables.ts'
@@ -15,7 +15,7 @@ import type { Table } from './tables.ts'
 /** A record as it was before a change and as it was written: no `old` when it is new, no `next` when it was removed */
 export interface Written { c: Table; id: Id; old?: unknown; next?: unknown; /** It had been removed: Буцаах brought it back */ back?: boolean }
 /** The tables whose changes concern someone */
-export const TOLD = ['tasks', 'events', 'projects', 'hrRequests', 'requests', 'contracts', 'reports', 'messages'] as const
+export const TOLD = ['tasks', 'events', 'projects', 'hrRequests', 'requests', 'contracts', 'reports', 'messages', 'departments', 'employees', 'roles'] as const
 
 /** How long a notice stays: nobody goes back further, and each page load brings them all */
 const DAYS = 60
@@ -65,8 +65,12 @@ export function noticesOf(s: State, by: Id, written: Written[], hide = false): {
   /** A removal's notice has an id of its own, so that Буцаах takes it back instead of telling the thing anew */
   const offId = (id: Id, to?: Id) => `off-${id}-${to}`
 
-  /** Tasks newly given to each person: several at once (a report's plan) are told together */
-  const given = new Map<Id, Task[]>()
+  /**
+   * What each person is told of together when there is more than one: tasks newly given to them (a report's plan), tasks
+   * that wait for them in place of whoever gave them (lib/leaving.ts), and people who work under them from now on
+   */
+  const [given, taken, staff] = [new Map<Id, Task[]>(), new Map<Id, Task[]>(), new Map<Id, Employee[]>()]
+  const pile = <T,>(m: Map<Id, T[]>, to: Id, x: T) => void m.set(to, [...(m.get(to) ?? []), x])
   const task = (o?: Task, t?: Task, back?: boolean) => {
     if (!t) {
       const tell = teller(o!.company, {})
@@ -76,8 +80,9 @@ export function noticesOf(s: State, by: Id, written: Written[], hide = false): {
     if (back) return void drop.push(...[t.by, ...t.assignees].map(to => offId(t.id, to)))
     const had = o?.assignees ?? []
     const fresh = t.status === 'done' ? [] : t.assignees.filter(a => !had.includes(a))
-    for (const to of fresh) given.set(to, [...(given.get(to) ?? []), t])
+    for (const to of fresh) pile(given, to, t)
     if (!o) return
+    if (t.by && t.by !== o.by && !fresh.includes(t.by)) pile(taken, t.by, t)
     const tell = teller(t.company, { task: t.id })
     const [q, stay, off] = [`«${t.title}»`, t.assignees.filter(a => had.includes(a)), had.filter(a => !t.assignees.includes(a))]
     for (const to of off) tell(to, 'off', n => `${n(by)} таныг ${q} ажлын хариуцагчаас хаслаа.`, { link: seesTask(s, to, t) ? { task: t.id } : {} })
@@ -157,6 +162,7 @@ export function noticesOf(s: State, by: Id, written: Written[], hide = false): {
     if (!o || !c) return // a new one waits only for whoever began it
     const tell = teller(c.company, { about: { what: 'contract', id: c.id } })
     const q = `«${c.title}»`
+    if (c.owner !== o.owner) tell(c.owner, 'task', n => `${n(by)} танд ${q} гэрээг хариуцууллаа.`)
     if (c.stage !== o.stage) {
       if (c.stage === 'draft') tell(c.owner, 'returned', n => `${n(by)} ${q} гэрээг буцаалаа. Засаад дахин илгээнэ үү.`)
       else for (const to of deciders(c, rolesOf(s, c.company))) tell(to, 'approval', () => `${q} ${CONTRACT[c.stage]}`)
@@ -190,12 +196,34 @@ export function noticesOf(s: State, by: Id, written: Written[], hide = false): {
     }
   }
 
-  const by_ = { tasks: task, events: event, projects: project, hrRequests: hrRequest, requests: request, contracts: contract, reports: report, messages: message } as Record<string, (o?: unknown, n?: unknown, back?: boolean) => void>
-  for (const w of written) by_[w.c]?.(w.old, w.next, w.back)
+  /** Who heads a department, whom people work under and who has a role in a ХХК's processes: what others ask for comes to them */
+  const department = (o?: Department, d?: Department) => {
+    if (d?.head && d.head !== o?.head) teller(d.company, {})(s.employees.find(e => e.id === d.head)?.user, 'task', n => `${n(by)} таныг хэлтсийн даргаар томиллоо: ${d.name}. Ажилтнуудын хүсэлт, сарын тайлан танд ирнэ.`)
+  }
+  const employee = (o?: Employee, e?: Employee) => {
+    const to = e && current(e) && e.manager !== o?.manager && s.employees.find(x => x.id === e.manager)?.user
+    if (to) pile(staff, to, e)
+  }
+  const roles = (o: Record<ProcessRole, Id> | undefined, r: Record<ProcessRole, Id> | undefined, _: boolean | undefined, company: Id) => {
+    const tell = teller(company, {})
+    for (const to of new Set(Object.values(r ?? {}))) {
+      const now = ALL_ROLES.filter(k => r![k] === to && o?.[k] !== to)
+      if (now.length) tell(to, 'task', n => `${n(by)} танд процессын үүрэг оноолоо: ${now.map(k => ROLE[k]).join(', ')}.`)
+    }
+  }
+
+  const by_ = { tasks: task, events: event, projects: project, hrRequests: hrRequest, requests: request, contracts: contract, reports: report, messages: message, departments: department, employees: employee, roles } as Record<string, (o: unknown, n: unknown, back: boolean | undefined, id: Id) => void>
+  for (const w of written) by_[w.c]?.(w.old, w.next, w.back, w.id)
   for (const [to, list] of given) {
     const [t] = list
     if (list.length === 1) teller(t.company, { task: t.id })(to, 'task', n => `${n(by)} танд «${t.title}» ажлыг оноолоо. Дуусах өдөр: ${dots(t.due)}.`)
     else teller(t.company, { about: { what: 'tasks' } })(to, 'task', n => `${n(by)} танд ${list.length} ажил оноолоо.`)
   }
+  for (const [to, list] of taken) {
+    const [t] = list
+    if (list.length === 1) teller(t.company, { task: t.id })(to, 'task', n => `${n(by)} танд «${t.title}» ажлын хяналтыг шилжүүллээ. Хариуцагч: ${t.assignees.map(n).join(', ')}.`)
+    else teller(t.company, { about: { what: 'tasks' } })(to, 'task', n => `${n(by)} танд ${list.length} ажлын хяналтыг шилжүүллээ.`)
+  }
+  for (const [to, list] of staff) teller(list[0].company, {})(to, 'task', n => `${n(by)} танд ${list.length > 3 ? `${list.length} ажилтан хариуцууллаа` : `ажилтан хариуцууллаа: ${list.map(short).join(', ')}`}. Хүсэлт, сарын тайлан нь танд ирнэ.`)
   return { add, drop }
 }

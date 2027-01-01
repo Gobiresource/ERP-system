@@ -153,6 +153,7 @@ export default function EmployeeForm({ id }: { id?: string }) {
 
   /** Whoever signs in with the record, once it says they have left */
   const gone = editing && f.status === 'left' && editing.status !== 'left' && editing.user !== s.me && !noLogin(s, editing) ? editing.user : undefined
+  const closes = !!gone && managesAccount(s, s.me, gone)
 
   const submit = (ev: FormEvent) => {
     ev.preventDefault()
@@ -179,7 +180,7 @@ export default function EmployeeForm({ id }: { id?: string }) {
       actions.updateEmployee(editing.id, data)
       go('hr', editing.id)
       // Their sign-in does not end with the record: closed next, and what is on them goes to someone else
-      if (gone && managesAccount(s, s.me, gone)) return open({ kind: 'removeUser', id: gone, company: editing.company })
+      if (closes) return open({ kind: 'removeUser', id: gone, company: editing.company })
       toast(gone ? 'Өөрчлөлт хадгалагдлаа. Нэвтрэх эрхийг нь удирдлагын эрхтэй хүн хаана.' : 'Өөрчлөлт хадгалагдлаа.')
     } else {
       const emp = actions.addEmployee(data, co)
@@ -330,7 +331,7 @@ export default function EmployeeForm({ id }: { id?: string }) {
               <input {...aria('code')} className="eform__w10" value={f.code} onChange={set('code')} spellCheck={false} />
             </Field>
             {editing && (
-              <Field id="ef-status" label="Төлөв" hint={gone && 'Хадгалсны дараа нэвтрэх эрхийг нь хааж, ажлыг нь өөр хүнд шилжүүлнэ.'}>
+              <Field id="ef-status" label="Төлөв" hint={gone && (closes ? 'Хадгалсны дараа нэвтрэх эрхийг нь хааж, ажлыг нь өөр хүнд шилжүүлнэ.' : 'Нэвтрэх эрхийг нь удирдлагын эрхтэй хүн хаана.')}>
                 <select {...aria('status', !!gone)} value={f.status} onChange={set('status')}>
                   {EMP_STATUSES.map(st => <option key={st} value={st}>{EMP_STATUS[st]}</option>)}
                 </select>

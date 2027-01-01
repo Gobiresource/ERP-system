@@ -93,6 +93,8 @@ export function RemoveUser({ id, company }: { id: Id; company?: Id }) {
     const first = [to[c], ...Object.values(to), b && b !== 'none' ? b.user : undefined, rolesOf(s, c)?.director]
     return first.find(x => people(c).some(y => y.id === x)) ?? ''
   }
+  /** Who decides in the processes is for the ХХК's admin to say (lib/leaving.ts) */
+  const hint = (c: Id) => (on![c].roles.length && !accessOf(s, s.me, c).admin ? 'Процессын үүрэг нь захиралд шилжинэ.' : undefined)
 
   const submit = () => {
     const none = places.filter(c => !heir(c))
@@ -120,8 +122,8 @@ export function RemoveUser({ id, company }: { id: Id; company?: Id }) {
             {ON_THEM.map(([k, Icon, label]) => on![c][k] > 0 && <li key={k}><Icon className="ico" /><span>{label}</span><b className="tnum">{on![c][k]}</b></li>)}
             {on![c].roles.length > 0 && <li><UserCog className="ico" /><span>Процессын үүрэг: {on![c].roles.map(r => ROLE[r]).join(', ')}</span></li>}
           </ul>
-          <Field id={`gone-${c}`} label="Хэнд шилжүүлэх" hint={on![c].roles.length > 0 && !accessOf(s, s.me, c).admin ? 'Сонгосон хүнд мэдэгдэл очно. Процессын үүрэг захиралд шилжинэ.' : 'Сонгосон хүнд мэдэгдэл очно.'} error={errors[`gone-${c}`]}>
-            <select {...fieldAria(`gone-${c}`, errors[`gone-${c}`], true)} value={heir(c)} onChange={e => { setTo({ ...to, [c]: e.target.value }); setErrors({}) }}>
+          <Field id={`gone-${c}`} label="Хэнд шилжүүлэх" hint={hint(c)} error={errors[`gone-${c}`]}>
+            <select {...fieldAria(`gone-${c}`, errors[`gone-${c}`], !!hint(c))} value={heir(c)} onChange={e => { setTo({ ...to, [c]: e.target.value }); setErrors({}) }}>
               {!heir(c) && <option value="">Сонгоно уу</option>}
               {people(c).map(x => <option key={x.id} value={x.id}>{[short(x), scoped(s).person(x.id)?.role].filter(Boolean).join(', ')}</option>)}
             </select>
@@ -130,6 +132,7 @@ export function RemoveUser({ id, company }: { id: Id; company?: Id }) {
       ))}
       <div className="field field--wide adm-gone">
         <ul>
+          {places.length > 0 && <li>Ажлыг нь хүлээж авсан хүнд мэдэгдэл очно.</li>}
           {stays ? <li>Зөвхөн энэ компанид нэвтрэх эрхгүй болно: {named(company)}. Бусад компанид эрх нь хэвээр үлдэнэ.</li> : (
             <>
               <li>Нэвтэрч чадахгүй болж, хэрэглэгчдийн жагсаалт, сонголтоос хасагдана.</li>
@@ -138,7 +141,7 @@ export function RemoveUser({ id, company }: { id: Id; company?: Id }) {
           )}
           <li>Хийсэн ажил, бичсэн зурвас, бичиг баримт нь нэрээрээ хадгалагдана.{s.employees.some(e => e.user === id) && ' Хүний нөөцийн бүртгэл нь хэвээр үлдэнэ.'}</li>
         </ul>
-        <p className="field__hint">{company ? 'Ажилдаа эргэн орвол «Нэвтрэх эрх өгөх»-өөр дахин нэвтрүүлнэ.' : 'Дараа нь сэргээх боломжгүй. Түр хаах бол «Идэвхгүй болгох»-ыг сонгоно уу.'}</p>
+        <p className="field__hint">{stays ? 'Дараа нь Удирдлага дээр дахин нэмж болно.' : company ? 'Ажилдаа эргэн орвол «Нэвтрэх эрх өгөх»-өөр дахин нэвтрүүлнэ.' : 'Дараа нь сэргээх боломжгүй. Түр хаах бол «Идэвхгүй болгох»-ыг сонгоно уу.'}</p>
       </div>
     </FormSheet>
   )
