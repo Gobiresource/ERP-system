@@ -349,11 +349,13 @@ export const actions = {
   addComment: (id: Id, text: string) =>
     patchTask(id, t => ({ ...t, comments: [...t.comments, { id: uid('k'), author: state.me, text, at: new Date().toISOString() }] })),
 
-  addEvent({ company = state.company, ...e }: Omit<CalEvent, 'id' | 'company'> & { company?: Id }) {
-    const ev = { ...e, id: uid('e'), company }
+  addEvent({ company = state.company, ...e }: Omit<CalEvent, 'id' | 'company' | 'by'> & { company?: Id }) {
+    const ev = { ...e, id: uid('e'), company, by: state.me }
     set(s => ({ ...s, events: [...s.events, ev] }))
     return ev
   },
+  updateEvent: (id: Id, patch: Partial<CalEvent>) =>
+    set(s => ({ ...s, events: s.events.map(e => (e.id === id && worksIn(e.company) ? { ...e, ...patch } : e)) })),
   removeEvent(id: Id) {
     const e = state.events.find(x => x.id === id)!
     if (!e || !worksIn(e.company)) return () => {}

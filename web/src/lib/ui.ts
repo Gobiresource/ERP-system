@@ -13,6 +13,7 @@ export type Dialog =
   | { kind: 'newTask'; defaults?: Partial<Task> }
   | { kind: 'editTask'; id: Id }
   | { kind: 'newEvent'; defaults?: Partial<CalEvent> }
+  | { kind: 'editEvent'; id: Id }
   | { kind: 'newProject' }
   | { kind: 'projectTeam'; id: Id }
   | { kind: 'milestone'; project: Id; id?: Id }

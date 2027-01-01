@@ -37,6 +37,7 @@ export function Dialogs() {
     case 'milestone': return <MilestoneForm key={dialog.id ?? 'new'} project={dialog.project} id={dialog.id} />
     case 'event': return <EventDrawer key={dialog.id} id={dialog.id} />
     case 'newEvent': return <NewEvent defaults={dialog.defaults} />
+    case 'editEvent': return <NewEvent key={dialog.id} id={dialog.id} />
     case 'dept': return <DeptForm id={dialog.id} company={dialog.company} />
     case 'position': return <PositionForm id={dialog.id} dept={dialog.dept} />
     case 'doc': return <DocSheet key={dialog.id} id={dialog.id} />

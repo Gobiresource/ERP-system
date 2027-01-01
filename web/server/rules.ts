@@ -4,8 +4,8 @@
 //
 // Reading follows the screens exactly. Changing is checked by who may touch a record at all (its ХХК, its owner, its
 // part in a process); the finer order of a process's steps is still the browser's to keep (docs/decisions.md, 2026-11-15).
-import type { Chat, Contract, Doc, DocRequest, Draft, Employee, HrRequest, Id, Message, MonthReport, Person, Project, ScanItem, State, Task } from '../src/lib/types.ts'
-import { PHONE_FORMAT, accessOf, changesTask, docView, grants, inProject, managesAccount, managesCompanies, seer, seesTask, teamOf } from '../src/lib/access.ts'
+import type { CalEvent, Chat, Contract, Doc, DocRequest, Draft, Employee, HrRequest, Id, Message, MonthReport, Person, Project, ScanItem, State, Task } from '../src/lib/types.ts'
+import { PHONE_FORMAT, accessOf, changesEvent, changesTask, docView, grants, inProject, managesAccount, managesCompanies, seer, seesTask, teamOf } from '../src/lib/access.ts'
 import { rolesOf } from '../src/lib/contracts.ts'
 import { OWN_DATA } from '../src/lib/hr.ts'
 import { actorsOf, involves } from '../src/lib/hrRequests.ts'
@@ -212,9 +212,10 @@ function person(x: Ctx, old: Person, next: Person, ops: Op[]): string | null {
 
 /**
  * Whether the person may make this change: `old` is the record as kept (undefined when new), `next` as it would be
- * (undefined when removed), `ops` the places that change. Null when they may; else why not, to show them.
+ * (undefined when removed), `ops` the places that change, `back` when it had been removed and comes back (Буцаах).
+ * Null when they may; else why not, to show them.
  */
-export function may(x: Ctx, c: Table, id: Id, old: unknown, next: unknown, ops: Op[]): string | null {
+export function may(x: Ctx, c: Table, id: Id, old: unknown, next: unknown, ops: Op[], back = false): string | null {
   if (!next && (!old || KEPT.includes(c))) return NO
   /** The rule holds for the record as it was and as it will be: nobody moves a record out of, or into, their reach */
   const both = <T>(f: (r: T) => boolean) => ((!old || f(old as T)) && (!next || f(next as T)) ? null : NO)
@@ -226,8 +227,13 @@ export function may(x: Ctx, c: Table, id: Id, old: unknown, next: unknown, ops: 
     case 'people':
       // New people come through Нэвтрэх эрх өгөх (server/api.ts), with what they sign in with
       return old && next ? person(x, old as Person, next as Person, ops) : NO
-    case 'events':
-      return both<{ company: Id }>(r => member(x, co(r)))
+    case 'events': {
+      const [o, e] = [old as CalEvent | undefined, next as CalEvent | undefined]
+      // Who makes an entry is noted on it and stays, also when someone else takes their own removal of it back. It is
+      // changed by whoever made it or is in it. Who may remove it the owner has not said: anyone of the ХХК, as before.
+      if (e && (o ? e.by !== o.by || !changesEvent(x.me, o) : !!e.by && e.by !== x.me && !back)) return NO
+      return both<CalEvent>(r => member(x, co(r)))
+    }
     case 'projects':
       // Its people change it; a new one has whoever makes it in it, or they could not see their own project
       return both<Project>(p => member(x, p.company) && (x.sys || inProject(p, x.me)))

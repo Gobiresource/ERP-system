@@ -175,7 +175,7 @@ async function round(db: Db, x: Ctx | null, changes: Change[], refused: Refused[
       let why: string | null = next !== undefined && !shaped(ch.c, ch.id, next) ? BAD : null
       try {
         // Nobody changes what they may not see; then the table's own rule
-        why ??= x && ((row?.data && see(x, ch.c, row) === null ? NO : null) ?? may(x, ch.c, ch.id, old, next, ops))
+        why ??= x && ((row?.data && see(x, ch.c, row) === null ? NO : null) ?? may(x, ch.c, ch.id, old, next, ops, !!row && !row.data))
       } catch {
         why = BAD
       }

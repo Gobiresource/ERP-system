@@ -1234,6 +1234,28 @@ async function main() {
     const left = admin.get<Person>('people', 'u95')!
     ok(r.status === 200 && left.companies.join() === 'c1' && Object.keys(left.account!.access).join() === 'c1' && left.account!.active && (await both.pull()).status === 200 && !both.get('companies', 'c7') && !both.ids('people').includes('u93'), 'they leave it and its people, and go on signing in')
     ok((await go(admin, { who: 'u95', company: 'c7' })).j.error === 'Энэ хэрэглэгч аль хэдийн хасагдсан байна.', 'once only')
+
+    // An entry of the calendar: whoever is asked to it is told, and so is everyone in it when it changes
+    const entry = (id: string, more = {}) => ({ id, company: 'c7', title: 'Хурал', kind: 'meeting', start: '2099-01-05T10:00', minutes: 60, where: 'Өрөө 1', attendees: ['u93', 'u94'], by: 'u93', ...more })
+    for (const b of [keeper, worker, heir]) await news(b)
+    r = await worker.put('events', entry('ev1'))
+    const asked = await news(heir)
+    ok(r.j.refused.length === 0 && asked.length === 1 && asked[0].text === 'Т.Ажилтан таныг «Хурал» товд урилаа: 2099.01.05, 10:00. Байршил: Өрөө 1.' && asked[0].about?.what === 'event' && asked[0].about.id === 'ev1' && !(await texts(worker)) && !(await texts(keeper)),
+      'whoever is asked to an entry is told when and where, nobody else')
+    ok((await worker.put('events', entry('ev2', { by: 'u94' }))).j.refused.length === 1 && (await worker.put('events', entry('ev3', { by: undefined, attendees: ['u93'] }))).j.refused.length === 0, "nobody makes one in another's name; a browser still on an older version names nobody")
+    interface Entry { start: string; attendees: string[]; by?: string; where?: string }
+    await keeper.pull()
+    ok((await keeper.edit<Entry>('events', 'ev1', e => ({ ...e, start: '2099-01-06T10:00' }))).j.refused.length === 1 && (await worker.edit<Entry>('events', 'ev1', e => ({ ...e, by: undefined }))).j.refused.length === 1, 'someone not in it does not move it, and its maker stays its maker')
+    r = await heir.edit<Entry>('events', 'ev1', e => ({ ...e, start: '2099-01-05T14:00', where: undefined }))
+    ok(r.j.refused.length === 0 && (await texts(worker)) === 'Т.Залгамж «Хурал» товыг өөрчиллөө: 2099.01.05, 14:00.' && !(await texts(heir)), 'moved by someone in it, the others are told')
+    await worker.edit<Entry>('events', 'ev1', e => ({ ...e, attendees: ['u93', 'u91'] }))
+    ok((await texts(heir)) === 'Т.Ажилтан таныг «Хурал» товоос хаслаа: 2099.01.05, 14:00.' && (await texts(keeper)) === 'Т.Ажилтан таныг «Хурал» товд урилаа: 2099.01.05, 14:00.', 'who is taken off and who is added hear it')
+    const ev1 = keeper.get<{ id: string }>('events', 'ev1')!
+    await keeper.push([{ c: 'events', id: 'ev1', gone: true }])
+    ok((await texts(worker)) === 'Т.Нөөц «Хурал» товыг цуцаллаа: 2099.01.05, 14:00.', 'called off, its people are told')
+    r = await keeper.put('events', ev1)
+    await worker.pull()
+    ok(r.j.refused.length === 0 && worker.get<Entry>('events', 'ev1')?.by === 'u93' && worker.ids('notices').every(id => !worker.get<Told>('notices', id)!.text.includes('цуцаллаа')), "and no longer when it is put back, still its maker's")
   }
 
   console.log(`\n${passed} passed, ${failed} failed`)

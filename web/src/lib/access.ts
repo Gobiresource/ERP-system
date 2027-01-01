@@ -3,7 +3,7 @@
 // удирдлага: a branch director's or a department head's own people (docs/decisions.md, 2026-10-31). Screens and actions
 // check these, and a server that holds the data asks them again itself (server/rules.ts), so this file must load on Node
 // as it is: imports with their .ts ending, and nothing of the browser.
-import type { Access, Account, Contract, Doc, Employee, Id, Person, Project, Scope, State, Task } from './types.ts'
+import type { Access, Account, CalEvent, Contract, Doc, Employee, Id, Person, Project, Scope, State, Task } from './types.ts'
 import { here } from './company.ts'
 import { current, hrScoped, type HrScoped } from './hr.ts'
 import { bossOf } from './reports.ts'
@@ -291,3 +291,6 @@ export function changesTask(s: Pick<State, 'people' | 'projects'>, who: Id, t: T
  * maker was noted is its people's own.
  */
 export const setsTask = (s: Pick<State, 'people' | 'projects'>, who: Id, t: Task) => changesTask(s, who, t.by ? { ...t, assignees: [] } : t)
+
+/** Whether the person may change a calendar entry (Засах): whoever made it, and whoever is in it */
+export const changesEvent = (who: Id, e: CalEvent) => e.by === who || e.attendees.includes(who)
