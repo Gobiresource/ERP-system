@@ -149,6 +149,8 @@ export interface Project {
 }
 
 export type ProjectIcon = 'building' | 'file' | 'clipboard' | 'monitor' | 'graduation' | 'truck' | 'boxes' | 'handshake' | 'receipt' | 'rocket'
+/** A group chat shows a project's icon or one of its own two */
+export type GroupIcon = ProjectIcon | 'users' | 'briefcase'
 
 export type EventKind = 'meeting' | 'focus' | 'review' | 'deadline' | 'social'
 
@@ -527,9 +529,10 @@ export interface Contract {
 export interface Chat {
   id: Id
   kind: 'direct' | 'group'
-  /** Groups only */
+  /** Groups only. One made before it could have an icon shows people. */
   name?: string
   hue?: Hue
+  icon?: GroupIcon
   members: Id[]
   by: Id
   created: string // ISO

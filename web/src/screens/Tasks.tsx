@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react'
-import { ChevronDown, Columns3, Flag, Folder, List as ListIcon, Plus, Search, X } from 'lucide-react'
+import { ChevronDown, Columns3, Flag, List as ListIcon, Plus, Search, Target, X } from 'lucide-react'
 import '../styles/screens/tasks.css'
 import type { Id, Priority, Task } from '../lib/types'
 import { scoped, useApp } from '../lib/store'
@@ -101,7 +101,7 @@ export default function Tasks() {
         <div className="tk-bar__chips">
           <CompanyPick value={co} onChange={c => { setCo(c); setProject('all') }} />
           <button ref={projPop.anchor} type="button" className={`tk-chip${project !== 'all' ? ' is-on' : ''}`} aria-haspopup="menu" aria-expanded={projPop.open} onClick={projPop.toggle}>
-            {current ? <span className={`tk-hue hue--${current.hue}`} aria-hidden="true" /> : <Folder className="ico" />}
+            {current ? <span className={`tk-hue hue--${current.hue}`} aria-hidden="true" /> : <Target className="ico" />}
             <span className="tk-chip__label">{current ? current.name : project === 'none' ? 'Төсөлгүй' : 'Бүх төсөл'}</span>
             <ChevronDown className="ico caret" />
           </button>

@@ -85,7 +85,7 @@
 .etable .num { text-align: right; }
 .etable td.is-warn { font-weight: 650; color: var(--bad-ink); }
 .etable__sort { display: inline-flex; align-items: center; gap: 4px; font: inherit; color: inherit; }
-.etable__sort .ico { width: 14px; height: 14px; }
+.etable__sort .ico { --ico: 16px; }
 .etable th.num .etable__sort { flex-direction: row-reverse; }
 .etable__who { display: flex; align-items: center; gap: 10px; }
 .etable__who > span { display: grid; }
@@ -118,7 +118,7 @@
 .emp-user:hover { text-decoration: underline; text-underline-offset: 2px; }
 .emp-alerts { display: grid; gap: 6px; margin-bottom: 14px; }
 .emp-alerts p { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-radius: 14px; background: color-mix(in srgb, var(--orange) 14%, transparent); font-size: 14px; }
-.emp-alerts p .ico { flex: none; width: 18px; height: 18px; color: var(--prio-high); }
+.emp-alerts p .ico { color: var(--prio-high); }
 .emp-alerts p.is-late { background: color-mix(in srgb, var(--danger) 12%, transparent); }
 .emp-alerts p.is-late .ico { color: var(--bad-ink); }
 .emp-tabs { display: flex; margin-bottom: 16px; overflow-x: auto; }

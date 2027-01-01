@@ -11,9 +11,9 @@ import { addDaysYmd, collator, dateDots, parse, short, today } from '../lib/form
 import { Field, FormSheet, fieldAria, type Errors } from '../ui/FormSheet'
 import { PeoplePick } from '../ui/PeoplePick'
 import { CompanyField } from '../ui/Company'
+import { PROJECT_ICONS, iconName } from '../ui/bits'
 
 const HUES: [Hue, string][] = [['blue', 'Цэнхэр'], ['indigo', 'Хөх'], ['purple', 'Нил ягаан'], ['pink', 'Ягаан'], ['orange', 'Улбар шар'], ['yellow', 'Шар'], ['green', 'Ногоон'], ['teal', 'Усан цэнхэр']]
-const ICONS: [ProjectIcon, string][] = [['rocket', 'Шинэ эхлэл'], ['building', 'Барилга'], ['file', 'Баримт бичиг'], ['clipboard', 'Жагсаалт'], ['monitor', 'Компьютер'], ['graduation', 'Сургалт'], ['truck', 'Тээвэр'], ['boxes', 'Агуулах'], ['handshake', 'Гэрээ'], ['receipt', 'Төлбөр']]
 
 interface Team { lead: Id; members: Id[] }
 /** The lead first, then everyone ticked: the lead is always on the team */
@@ -95,7 +95,7 @@ export function NewProject() {
       </Field>
       <Field id="np-icon" label="Дүрс">
         <select id="np-icon" value={f.icon} onChange={set('icon')}>
-          {ICONS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+          {PROJECT_ICONS.map(v => <option key={v} value={v}>{iconName(v)}</option>)}
         </select>
       </Field>
       <CompanyField id="np-company" value={place.company} among={place.fits.length ? place.fits : here(s)} onChange={id => setF({ ...f, company: id })} wide />

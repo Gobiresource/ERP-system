@@ -240,7 +240,10 @@
   --ibtn: 40px;
   --seg-h: 34px;
   --touch: 44px;
+  --icon-sm: 16px;
   --icon: 20px;
+  --icon-lg: 24px;
+  --icon-xl: 32px;
   --focus-ring: 2.5px;
   --font-sans: "Golos Text", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
